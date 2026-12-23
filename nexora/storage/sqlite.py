@@ -457,4 +457,139 @@ class SQLiteStore:
             )
             return changed.rowcount
 
+
+    def create_schedule(self, schedule: dict[str, Any]) -> dict[str, Any]:
+        with self._lock, self._db() as db:
+            db.execute(
+                """INSERT INTO scheduled_jobs
+                   (job_id,agent_name,tool_name,input_json,approved,interval_seconds,
+                    max_attempts,enabled,next_run_at,created_at,updated_at)
+                   VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
+                (schedule["job_id"], schedule["agent_name"], schedule["tool_name"],
+                 json.dumps(schedule["input_data"]), int(schedule["approved"]),
+                 schedule["interval_seconds"], schedule["max_attempts"],
+                 int(schedule["enabled"]), schedule["next_run_at"],
+                 schedule["created_at"], schedule["updated_at"]),
+            )
+        return schedule
+
+    @staticmethod
+    def _schedule_dict(row: sqlite3.Row) -> dict[str, Any]:
+        return {
+            "job_id": row["job_id"], "agent_name": row["agent_name"],
+            "tool_name": row["tool_name"], "input_data": json.loads(row["input_json"]),
+            "approved": bool(row["approved"]), "interval_seconds": row["interval_seconds"],
+            "max_attempts": row["max_attempts"], "enabled": bool(row["enabled"]),
+            "next_run_at": row["next_run_at"], "created_at": row["created_at"],
+            "updated_at": row["updated_at"],
+        }
+
+    def get_schedule(self, job_id: str) -> dict[str, Any] | None:
+        with self._lock, self._db() as db:
+            row = db.execute("SELECT * FROM scheduled_jobs WHERE job_id=?", (job_id,)).fetchone()
+        return self._schedule_dict(row) if row else None
+
+    def list_schedules(self, limit: int = 100) -> list[dict[str, Any]]:
+        bounded = max(1, min(int(limit), 500))
+        with self._lock, self._db() as db:
+            rows = db.execute(
+                "SELECT * FROM scheduled_jobs ORDER BY created_at DESC LIMIT ?", (bounded,)
+            ).fetchall()
+        return [self._schedule_dict(row) for row in rows]
+
+    def set_schedule_enabled(self, job_id: str, enabled: bool) -> bool:
+        now = datetime.now(timezone.utc)
+        with self._lock, self._db() as db:
+            row = db.execute(
+                "SELECT interval_seconds FROM scheduled_jobs WHERE job_id=?", (job_id,)
+            ).fetchone()
+            if row is None:
+                return False
+            next_run = (now + timedelta(seconds=row["interval_seconds"])).isoformat()
+            if enabled:
+                db.execute(
+                    "UPDATE scheduled_jobs SET enabled=1,next_run_at=?,updated_at=? WHERE job_id=?",
+                    (next_run, now.isoformat(), job_id),
+                )
+            else:
+                db.execute(
+                    "UPDATE scheduled_jobs SET enabled=0,updated_at=? WHERE job_id=?",
+                    (now.isoformat(), job_id),
+                )
+        return True
+
+    def delete_schedule(self, job_id: str) -> bool:
+        with self._lock, self._db() as db:
+            changed = db.execute("DELETE FROM scheduled_jobs WHERE job_id=?", (job_id,))
+            return changed.rowcount == 1
+
+    def enqueue_due_schedules(self, now: datetime | None = None,
+                              limit: int = 50) -> list[dict[str, Any]]:
+        current = now or datetime.now(timezone.utc)
+        if current.tzinfo is None:
+            current = current.replace(tzinfo=timezone.utc)
+        current = current.astimezone(timezone.utc)
+        current_text = current.isoformat()
+        bounded = max(1, min(int(limit), 200))
+        queued: list[dict[str, Any]] = []
+        with self._lock, self._db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            rows = db.execute(
+                """SELECT * FROM scheduled_jobs
+                   WHERE enabled=1 AND next_run_at<=?
+                   ORDER BY next_run_at,job_id LIMIT ?""",
+                (current_text, bounded),
+            ).fetchall()
+            for row in rows:
+                scheduled_for = row["next_run_at"]
+                task_id = str(uuid4())
+                created_at = current_text
+                db.execute(
+                    """INSERT INTO agent_tasks
+                       (task_id,agent_name,tool_name,input_json,status,created_at,result_json,error,
+                        attempts,max_attempts,updated_at,worker_id,lease_expires_at)
+                       VALUES(?,?,?,?, 'queued', ?,NULL,NULL,0,?,?,NULL,NULL)""",
+                    (task_id, row["agent_name"], row["tool_name"], row["input_json"],
+                     created_at, row["max_attempts"], created_at),
+                )
+                db.execute(
+                    """INSERT INTO scheduled_job_runs
+                       (run_id,job_id,task_id,scheduled_for,enqueued_at)
+                       VALUES(?,?,?,?,?)""",
+                    (str(uuid4()), row["job_id"], task_id, scheduled_for, current_text),
+                )
+                next_run = datetime.fromisoformat(scheduled_for)
+                if next_run.tzinfo is None:
+                    next_run = next_run.replace(tzinfo=timezone.utc)
+                next_run += timedelta(seconds=row["interval_seconds"])
+                while next_run <= current:
+                    next_run += timedelta(seconds=row["interval_seconds"])
+                db.execute(
+                    "UPDATE scheduled_jobs SET next_run_at=?,updated_at=? WHERE job_id=?",
+                    (next_run.isoformat(), current_text, row["job_id"]),
+                )
+                queued.append({
+                    "task_id": task_id, "job_id": row["job_id"],
+                    "agent_name": row["agent_name"], "tool_name": row["tool_name"],
+                    "scheduled_for": scheduled_for,
+                })
+        return queued
+
+    def list_schedule_runs(self, job_id: str, limit: int = 50) -> list[dict[str, Any]]:
+        bounded = max(1, min(int(limit), 200))
+        with self._lock, self._db() as db:
+            rows = db.execute(
+                """SELECT r.job_id,r.task_id,r.scheduled_for,r.enqueued_at,
+                          t.status,t.attempts,t.error
+                   FROM scheduled_job_runs r
+                   JOIN agent_tasks t ON t.task_id=r.task_id
+                   WHERE r.job_id=? ORDER BY r.enqueued_at DESC LIMIT ?""",
+                (job_id, bounded),
+            ).fetchall()
+        return [{
+            "job_id": row["job_id"], "task_id": row["task_id"],
+            "scheduled_for": row["scheduled_for"], "enqueued_at": row["enqueued_at"],
+            "status": row["status"], "attempts": row["attempts"], "error": row["error"],
+        } for row in rows]
+
 store = SQLiteStore(settings.database_path)
