@@ -105,3 +105,14 @@ def test_agent_can_run_static_code_audit_without_execution():
     assert response.status_code == 202
     assert response.json()["status"] == "completed"
     assert response.json()["result"]["findings"][0]["rule"] == "DYN001"
+
+
+def test_agent_runs_photonic_mzi_tool():
+    response = client.post("/api/v1/agents/tasks", json={
+        "agent_name": "photonics-agent",
+        "tool_name": "photonic_mzi",
+        "input_data": {"phase_a_rad": 0, "phase_b_rad": 0, "input_power_mw": 1},
+        "approved": False
+    })
+    assert response.status_code == 202
+    assert response.json()["result"]["total_output_power_mw"] == 1
