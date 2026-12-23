@@ -28,6 +28,7 @@ This page describes the actual behavior present in the repository. "Implemented"
 - Allow-listed agent tools; no arbitrary shell, code execution or dynamic module loading.
 - Per-tool permission checks and explicit approval for selected actions.
 - Sequential multi-step workflows with up to 10 steps, stop-on-failure behavior and persistent workflow history.
+- Durable SQLite-backed agent queue with atomic worker claims, expiring worker leases, bounded retry attempts, stale-worker completion fencing, queued cancellation and failed-task retry.
 - Agent tools include capability lookup, energy simulation, DNA sequence analysis, orbit calculation, XRD d-spacing, quantum statevector simulation, robot simulation, EEG band-power estimation, spatial transforms, IoT telemetry validation and LIF neuron simulation.
 
 ### Research and simulation domains
@@ -47,7 +48,7 @@ This page describes the actual behavior present in the repository. "Implemented"
 ## Production integrations still requiring external systems
 
 - Multi-user identity, roles, tenant isolation, password recovery and session lifecycle.
-- Distributed asynchronous agent workers, parallel DAG execution, retries, scheduling, cancellation and worker isolation.
+- Continuously running external worker service, parallel DAG execution, scheduled jobs and OS/container-level worker isolation. The current queue is durable and lease-based, but workers are invoked through the authenticated run-next endpoint.
 - Advanced AI model lifecycle, evaluation, governance and additional provider adapters.
 - Physical robotics drivers, certified safety interlocks and hardware validation.
 - Quantum hardware accounts/providers and hardware-noise models.
