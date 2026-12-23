@@ -19,6 +19,7 @@ NEXORA-X is a modular platform for researching and integrating emerging technolo
 - Allow-listed local agent tools; energy simulation requires explicit approval.
 - Optional bearer-token protection for every `/api/*` endpoint.
 - Per-client API rate limit (default 120 requests per minute), configurable via `API_RATE_LIMIT_PER_MINUTE`.
+- Authenticated Prometheus request counters and latency histograms at `GET /api/v1/metrics` (process-local, bounded-memory).
 - Defensive AST-based source audit detects selected unsafe code patterns without executing or retaining submitted source.
 - Production mode refuses to start without an API access token.
 - Local echo demo, optional local Ollama model adapter, and optional OpenAI Responses API adapter using the operator's own `OPENAI_API_KEY`.
@@ -86,6 +87,7 @@ The application refuses to start in production mode if the token is missing. Kee
 | Endpoint | Purpose |
 |---|---|
 | `GET /health` | Health check |
+| `GET /api/v1/metrics` | Authenticated Prometheus request metrics |
 | `GET /api/v1/capabilities` | Technology catalog |
 | `GET, POST /api/v1/storage/research-notes` | Persistent research notes |
 | `POST /api/v1/agents/tasks` | Execute an allow-listed agent tool |
