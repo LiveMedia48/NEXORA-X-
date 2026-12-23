@@ -25,7 +25,7 @@ NEXORA-X is a modular platform for researching and integrating emerging technolo
 - Optional email password recovery with hashed one-time reset tokens, 15-minute expiry, per-account cooldown and session revocation after reset.
 - Optional email verification policy for admin-created accounts and new workspace owners, with hashed single-use tokens and dashboard verification links.
 - Optional OpenID Connect SSO with authorization-code flow, signed state sessions, verified-email linking, viewer provisioning and local-TOTP MFA-claim enforcement.
-- Optional workspace-scoped SCIM 2.0 Users and Groups provisioning with discovery, membership management, dedicated service token, least-privilege viewer role and session revocation on user deactivation.
+- Optional workspace-scoped SCIM 2.0 Users and Groups provisioning with discovery, membership management, dedicated service token, least-privilege viewer role, session revocation and opt-in group-to-role mapping.
 - Optional master bearer token for operator recovery and service automation; user sessions can authenticate API requests when configured.
 - Per-client API rate limit (default 120 requests per minute), configurable via `API_RATE_LIMIT_PER_MINUTE`; optional atomic Redis sliding-window backend shares limits across API replicas and fails closed if Redis becomes unavailable.
 - Authenticated Prometheus request counters and latency histograms at `GET /api/v1/metrics` (process-local, bounded-memory).
@@ -152,7 +152,7 @@ Administrators can provision a new isolated workspace and its first administrato
 | `POST /api/v1/auth/email-verification/request` | Send a verification link when the account needs verification |
 | `POST /api/v1/auth/email-verification/confirm` | Confirm a single-use verification token |
 | `GET /api/v1/auth/oidc/login` | Start the configured OpenID Connect authorization flow |
-| `/api/v1/scim/v2/*` | SCIM 2.0 discovery and Users provisioning/lifecycle API (requires `SCIM_TOKEN`) |
+| `/api/v1/scim/v2/*` | SCIM 2.0 discovery plus Users and Groups provisioning/lifecycle APIs (requires `SCIM_TOKEN`) |
 | `GET /api/v1/auth/oidc/callback` | Validate the OIDC response and create a NEXORA-X session |
 | `GET /api/v1/workspaces/current` | Read the authenticated workspace |
 | `POST /api/v1/workspaces` | Create an isolated workspace and its first administrator |
@@ -226,6 +226,18 @@ Create an interval schedule with `POST /api/v1/agents/schedules`:
 
 Intervals are bounded to 30 seconds–30 days. Sensitive tools still require explicit approval when the schedule is created. The standalone `nexora-worker` process enqueues due jobs transactionally before claiming tasks; run it continuously to execute schedules. Each occurrence is recorded once, and missed intervals are skipped rather than creating an unbounded catch-up backlog. Pause/resume with `PATCH /api/v1/agents/schedules/{job_id}` and `{"enabled":false}` or `{"enabled":true}`; inspect runs at `GET /api/v1/agents/schedules/{job_id}/runs`.
 
+
+## SCIM 2.0 identity provisioning
+
+Set a separate high-entropy SCIM_TOKEN (at least 32 characters) and SCIM_WORKSPACE_ID to an existing workspace. Register the base URL https://your-host.example/api/v1/scim/v2 with your identity provider and expose it only over HTTPS. SCIM Users and Groups support discovery, create/list/get/replace/patch/delete, filtered user/group listing and group membership updates. New users receive the viewer role and a random undisclosed password; existing accounts are linked only within the configured workspace and only when email is already verified. Deactivation revokes sessions.
+
+Optional role mapping is controlled by the server-side SCIM_ROLE_MAPPING JSON allow-list, mapping group display names to viewer, operator or admin, for example:
+
+```json
+{"NEXORA Operators":"operator","NEXORA Admins":"admin"}
+```
+
+Group membership alone does not grant privileges unless this allow-list is configured. Admin elevation is therefore explicit and operator-controlled; the last active workspace administrator cannot be demoted. SAML SSO is not included.
 
 ## API keys and external services
 
