@@ -104,6 +104,8 @@ def test_restore_aborts_when_destination_has_exclusive_writer_lock(tmp_path):
 
 
 def test_restore_removes_stale_wal_sidecars(tmp_path):
+    import shutil
+    import sqlite3
     from nexora.storage.maintenance import restore_database
     source = tmp_path / "source-wal.db"
     backup = tmp_path / "backup-wal.db"
@@ -111,11 +113,24 @@ def test_restore_removes_stale_wal_sidecars(tmp_path):
     source_store = SQLiteStore(str(source))
     source_store.create_note("fresh", "from backup", [], "2026-12-23T00:00:00Z")
     backup_database(str(source), str(backup))
-    SQLiteStore(str(destination))
+
+    fixture = tmp_path / "stale-fixture.db"
+    connection = sqlite3.connect(fixture)
+    connection.execute("PRAGMA journal_mode=WAL")
+    connection.execute("PRAGMA wal_autocheckpoint=0")
+    connection.execute("CREATE TABLE stale_data(value TEXT)")
+    connection.execute("INSERT INTO stale_data VALUES('must-not-replay')")
+    connection.commit()
+    wal_fixture = Path(f"{fixture}-wal")
+    shm_fixture = Path(f"{fixture}-shm")
+    assert wal_fixture.exists() and shm_fixture.exists()
+    destination.write_bytes(fixture.read_bytes())
+    shutil.copy2(wal_fixture, Path(f"{destination}-wal"))
+    shutil.copy2(shm_fixture, Path(f"{destination}-shm"))
+    connection.close()
+
     wal = Path(f"{destination}-wal")
     shm = Path(f"{destination}-shm")
-    wal.write_bytes(b"stale")
-    shm.write_bytes(b"stale")
     restore_database(str(backup), str(destination))
     assert not wal.exists()
     assert not shm.exists()
