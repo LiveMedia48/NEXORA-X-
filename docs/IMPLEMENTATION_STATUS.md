@@ -10,10 +10,12 @@ This page describes the actual behavior present in the repository. "Implemented"
 - FastAPI application, health endpoint, capability catalog, interactive OpenAPI documentation and browser dashboard.
 - SQLite storage for research notes, digital-twin current state and timestamped snapshot history, agent tasks, sequential workflows and audit events.
 - SQLite schema version and applied migration history are tracked in a dedicated `schema_migrations` table and exposed through a read-only status endpoint.
-- Verified SQLite backup and restore: integrity and foreign-key checks, schema-version compatibility, temporary-copy verification and atomic replacement. Restore is an offline operation and must be run with the server stopped.
+- Verified SQLite backup and restore: integrity and foreign-key checks, the shared live schema-version constant, temporary-copy verification, exclusive-lock refusal and atomic replacement. WAL/SHM sidecars are quarantined before replacement. Restore remains an offline operation and must be run with the server stopped.
 - Environment-based configuration and optional API bearer-token authentication.
 - Production mode refuses to start without a configured API token.
-- Browser security response headers and configurable per-client API rate limiting (default 120 requests per minute per process).
+- Browser security response headers including Content-Security-Policy; dashboard JavaScript is served as a same-origin external asset without inline event handlers.
+- Configurable per-client API rate limiting (default 120 requests per minute per process), with X-Forwarded-For honored only from explicitly configured trusted proxy IPs/CIDRs.
+- Production mode disables Swagger UI, ReDoc and the OpenAPI schema endpoints; startup validation enforces the API token before serving traffic.
 - Authenticated Prometheus-compatible HTTP request counters and latency histograms, labelled by route template to avoid exposing path identifiers.
 - `/ready` readiness endpoint runs SQLite quick-integrity and foreign-key checks and returns HTTP 503 when the database is unhealthy; `/health` remains a lightweight liveness check. Metrics are process-local; aggregate collection across multiple workers requires an external metrics backend or scraping each worker.
 - Windows PowerShell setup, run and test scripts.
@@ -51,7 +53,7 @@ This page describes the actual behavior present in the repository. "Implemented"
 - Quantum hardware accounts/providers and hardware-noise models.
 - Authorized cybersecurity scanning, endpoint telemetry, SIEM and incident-response integrations.
 - XR headset runtimes, BCI device streaming, advanced biotech/lab instruments, spacecraft telemetry and live IoT/edge-device connectors.
-- Multi-user identity, database schema migration framework, encryption-at-rest policy, centralized secrets management, distributed rate limiting, observability, load testing and independent security review.
+- Multi-user identity, database schema migration framework, encryption-at-rest policy, centralized secrets management, distributed rate limiting, centralized/distributed observability, load testing and independent security review.
 - Commercial licensing service, if a separate proprietary edition is developed. AGPL-3.0-only community use is not license-key gated.
 
 ## Security and credential boundary
