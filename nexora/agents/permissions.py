@@ -61,3 +61,6 @@ default_permissions.register(ToolPermission("iot_telemetry_validation", True, Fa
     "Validate an IoT telemetry record without connecting to a device."))
 default_permissions.register(ToolPermission("lif_neuron_simulation", True, False,
     "Run a bounded educational leaky integrate-and-fire neuron simulation."))
+
+default_permissions.register(ToolPermission("static_code_audit", True, False,
+    "Run AST-based static source checks without executing the submitted code."))
