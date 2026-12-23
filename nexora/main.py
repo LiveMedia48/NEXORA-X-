@@ -161,3 +161,9 @@ def capabilities() -> dict[str, object]:
 def dashboard() -> FileResponse:
     page = Path(__file__).parent / "dashboard" / "index.html"
     return FileResponse(page, media_type="text/html")
+
+
+@app.get("/dashboard.js", include_in_schema=False)
+def dashboard_script() -> FileResponse:
+    script = Path(__file__).parent / "dashboard" / "dashboard.js"
+    return FileResponse(script, media_type="text/javascript")
