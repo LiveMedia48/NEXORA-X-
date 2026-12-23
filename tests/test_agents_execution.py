@@ -93,3 +93,15 @@ def test_agent_workflow_can_run_domain_research_tools():
     assert data["status"] == "completed"
     assert data["results"][0]["result"]["length"] == 8
     assert data["results"][2]["result"]["orbital_period_minutes"] > 90
+
+
+def test_agent_can_run_static_code_audit_without_execution():
+    response = client.post("/api/v1/agents/tasks", json={
+        "agent_name": "security-review-agent",
+        "tool_name": "static_code_audit",
+        "input_data": {"source": "value = eval('2 + 2')"},
+        "approved": False
+    })
+    assert response.status_code == 202
+    assert response.json()["status"] == "completed"
+    assert response.json()["result"]["findings"][0]["rule"] == "DYN001"
