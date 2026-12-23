@@ -479,7 +479,7 @@ def current_user(request: Request) -> dict[str, object]:
     principal = getattr(request.state, "principal", None)
     if principal is None:
         raise HTTPException(status_code=401, detail="Authentication required")
-    return {key: principal[key] for key in ("user_id", "email", "role", "auth_type")
+    return {key: principal[key] for key in ("user_id", "email", "role", "auth_type", "workspace_id")
             if key in principal}
 
 
