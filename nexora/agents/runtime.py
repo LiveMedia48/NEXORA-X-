@@ -57,7 +57,8 @@ class AgentRuntime:
                 max_attempts: int = 3) -> AgentTask:
         self.permissions.check(tool_name, approved=approved)
         task = AgentTask(str(uuid4()), agent_name, tool_name, input_data,
-                         "queued", datetime.now(timezone.utc).isoformat())
+                         "queued", datetime.now(timezone.utc).isoformat(),
+                         max_attempts=max_attempts)
         store.enqueue_task(task.__dict__, max_attempts=max_attempts)
         audit_log.record(agent_name, "agent_task_queued", tool_name,
                          details={"task_id": task.task_id})
