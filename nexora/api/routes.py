@@ -1089,21 +1089,32 @@ def scim_service_provider_config() -> dict[str, object]:
 
 @router.get("/scim/v2/ResourceTypes", tags=["SCIM"])
 def scim_resource_types() -> dict[str, object]:
-    return {
-        "schemas": ["urn:ietf:params:scim:api:messages:2.0:ListResponse"],
-        "totalResults": 1, "startIndex": 1, "itemsPerPage": 1,
-        "Resources": [{
+    resources = [
+        {
             "schemas": ["urn:ietf:params:scim:schemas:core:2.0:ResourceType"],
             "id": "User", "name": "User", "endpoint": "/api/v1/scim/v2/Users",
             "schema": "urn:ietf:params:scim:schemas:core:2.0:User",
             "schemaExtensions": [],
-        }],
+        },
+        {
+            "schemas": ["urn:ietf:params:scim:schemas:core:2.0:ResourceType"],
+            "id": "Group", "name": "Group", "endpoint": "/api/v1/scim/v2/Groups",
+            "schema": "urn:ietf:params:scim:schemas:core:2.0:Group",
+            "schemaExtensions": [],
+        },
+    ]
+    return {
+        "schemas": ["urn:ietf:params:scim:api:messages:2.0:ListResponse"],
+        "totalResults": len(resources), "startIndex": 1,
+        "itemsPerPage": len(resources), "Resources": resources,
     }
 
 
 @router.get("/scim/v2/Schemas", tags=["SCIM"])
 def scim_schemas() -> dict[str, object]:
-    attributes = [
+    user_attributes = [
+        {"name": "id", "type": "string", "multiValued": False, "required": True,
+         "mutability": "readOnly", "returned": "always", "uniqueness": "global"},
         {"name": "userName", "type": "string", "multiValued": False,
          "required": True, "caseExact": False, "mutability": "readWrite",
          "returned": "always", "uniqueness": "server"},
@@ -1111,7 +1122,7 @@ def scim_schemas() -> dict[str, object]:
          "required": False, "caseExact": False, "mutability": "readWrite",
          "returned": "default"},
         {"name": "externalId", "type": "string", "multiValued": False,
-         "required": False, "caseExact": True, "mutability": "readWrite",
+         "required": True, "caseExact": True, "mutability": "readWrite",
          "returned": "default", "uniqueness": "server"},
         {"name": "active", "type": "boolean", "multiValued": False,
          "required": False, "mutability": "readWrite", "returned": "default"},
@@ -1123,16 +1134,38 @@ def scim_schemas() -> dict[str, object]:
              {"name": "primary", "type": "boolean", "multiValued": False},
          ]},
     ]
+    group_attributes = [
+        {"name": "id", "type": "string", "multiValued": False, "required": True,
+         "mutability": "readOnly", "returned": "always", "uniqueness": "global"},
+        {"name": "externalId", "type": "string", "multiValued": False,
+         "required": True, "caseExact": True, "mutability": "readWrite",
+         "returned": "default", "uniqueness": "server"},
+        {"name": "displayName", "type": "string", "multiValued": False,
+         "required": True, "caseExact": False, "mutability": "readWrite",
+         "returned": "always"},
+        {"name": "members", "type": "complex", "multiValued": True,
+         "required": False, "mutability": "readWrite", "returned": "default",
+         "subAttributes": [
+             {"name": "value", "type": "string", "multiValued": False},
+             {"name": "$ref", "type": "reference", "referenceTypes": ["User"]},
+             {"name": "type", "type": "string", "multiValued": False},
+             {"name": "display", "type": "string", "multiValued": False},
+         ]},
+    ]
+    resources = [
+        {"schemas": ["urn:ietf:params:scim:schemas:core:2.0:Schema"],
+         "id": "urn:ietf:params:scim:schemas:core:2.0:User", "name": "User",
+         "description": "NEXORA-X workspace user resource",
+         "attributes": user_attributes, "meta": {"resourceType": "Schema"}},
+        {"schemas": ["urn:ietf:params:scim:schemas:core:2.0:Schema"],
+         "id": "urn:ietf:params:scim:schemas:core:2.0:Group", "name": "Group",
+         "description": "NEXORA-X workspace group resource",
+         "attributes": group_attributes, "meta": {"resourceType": "Schema"}},
+    ]
     return {
         "schemas": ["urn:ietf:params:scim:api:messages:2.0:ListResponse"],
-        "totalResults": 1, "startIndex": 1, "itemsPerPage": 1,
-        "Resources": [{
-            "schemas": ["urn:ietf:params:scim:schemas:core:2.0:Schema"],
-            "id": "urn:ietf:params:scim:schemas:core:2.0:User",
-            "name": "User", "description": "NEXORA-X workspace user resource",
-            "attributes": attributes,
-            "meta": {"resourceType": "Schema"},
-        }],
+        "totalResults": len(resources), "startIndex": 1,
+        "itemsPerPage": len(resources), "Resources": resources,
     }
 
 
