@@ -52,12 +52,18 @@ def _base_url(provider: str) -> str | None:
 def bridge_status() -> list[dict[str, object]]:
     result = []
     for provider, spec in PROVIDERS.items():
-        configured = bool(_base_url(provider))
+        configuration_error = None
+        try:
+            configured = bool(_base_url(provider))
+        except ValueError as exc:
+            configured = False
+            configuration_error = str(exc)
         result.append({
             "provider": provider,
             "configured": configured,
             "authentication_configured": bool(os.getenv(
                 f"NEXORA_BRIDGE_{spec['env']}_TOKEN", "").strip()),
+            "configuration_error": configuration_error,
             "supported_operations": list(spec["operations"]),
             "hardware_validation": "required" if configured else "not_configured",
         })
