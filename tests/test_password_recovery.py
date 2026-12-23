@@ -1,6 +1,5 @@
 import sqlite3
 
-from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
 
 from nexora.main import app
