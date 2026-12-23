@@ -54,7 +54,7 @@ This page describes the actual behavior present in the repository. "Implemented"
 - Quantum hardware accounts/providers and hardware-noise models.
 - Authorized cybersecurity scanning, endpoint telemetry, SIEM and incident-response integrations.
 - XR headset runtimes, BCI device streaming, advanced biotech/lab instruments, spacecraft telemetry and live IoT/edge-device connectors.
-- Multi-user identity, database schema migration framework, encryption-at-rest policy, centralized secrets management, distributed rate limiting, centralized/distributed observability, load testing and independent security review.
+- Encryption-at-rest policy, centralized secrets management, distributed rate limiting, centralized/distributed observability, load testing and independent security review. SQLite schema migrations are already versioned and tracked; additional migration tooling may be needed if the storage backend changes.
 - Commercial licensing service, if a separate proprietary edition is developed. AGPL-3.0-only community use is not license-key gated.
 
 ## Security and credential boundary
