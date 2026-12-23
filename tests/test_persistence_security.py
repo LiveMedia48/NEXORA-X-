@@ -37,10 +37,12 @@ def test_api_requires_bearer_token_when_configured(monkeypatch):
 
 
 def test_production_mode_rejects_missing_api_token(monkeypatch):
+    import pytest
+    from nexora.main import validate_startup_security
     monkeypatch.setattr(settings, 'api_access_token', None)
     monkeypatch.setattr(settings, 'app_env', 'production')
-    response = client.get('/api/v1/capabilities')
-    assert response.status_code == 503
+    with pytest.raises(RuntimeError, match="API_ACCESS_TOKEN"):
+        validate_startup_security()
 
 
 def test_audit_events_are_persistent(tmp_path):
@@ -124,3 +126,34 @@ def test_database_schema_status_api():
     payload = response.json()
     assert payload["current_version"] == 1
     assert payload["migrations"][0]["name"] == "initial_schema"
+
+
+def test_non_ascii_bearer_token_returns_401_not_500(monkeypatch):
+    from nexora import main
+    main._REQUEST_BUCKETS.clear()
+    monkeypatch.setattr(settings, "api_access_token", "valid-ascii-token-0123456789012345")
+    monkeypatch.setattr(settings, "app_env", "development")
+    response = client.get("/api/v1/capabilities", headers={"Authorization": "Bearer മലയാളം"})
+    assert response.status_code == 401
+    main._REQUEST_BUCKETS.clear()
+
+
+def test_production_app_disables_openapi_and_docs(monkeypatch):
+    from nexora.main import create_app
+    monkeypatch.setattr(settings, "app_env", "production")
+    production_app = create_app()
+    assert production_app.docs_url is None
+    assert production_app.redoc_url is None
+    assert production_app.openapi_url is None
+
+
+def test_trusted_proxy_forwarded_ip_is_used_only_for_trusted_peer(monkeypatch):
+    from types import SimpleNamespace
+    from nexora import main
+    monkeypatch.setattr(settings, "trusted_proxy_ips", ["10.0.0.0/8"])
+    trusted = SimpleNamespace(client=SimpleNamespace(host="10.0.0.2"),
+                              headers={"x-forwarded-for": "198.51.100.10, 10.0.0.1"})
+    untrusted = SimpleNamespace(client=SimpleNamespace(host="203.0.113.9"),
+                                headers={"x-forwarded-for": "198.51.100.10"})
+    assert main._client_ip(trusted) == "198.51.100.10"
+    assert main._client_ip(untrusted) == "203.0.113.9"
