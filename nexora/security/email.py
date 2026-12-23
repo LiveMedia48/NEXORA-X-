@@ -4,7 +4,7 @@ from __future__ import annotations
 from email.message import EmailMessage
 import smtplib
 import ssl
-from urllib.parse import quote
+from urllib.parse import quote, urlparse
 
 from nexora.config import settings
 
@@ -18,7 +18,17 @@ def send_password_reset_email(recipient: str, token: str) -> None:
         raise RuntimeError("SMTP_HOST and SMTP_FROM must be configured for password recovery")
     if settings.smtp_use_ssl and settings.smtp_use_tls:
         raise ValueError("Configure either SMTP implicit SSL or STARTTLS, not both")
+    if not settings.smtp_use_ssl and not settings.smtp_use_tls:
+        raise ValueError("SMTP delivery must use SSL or STARTTLS")
+    if settings.smtp_username and not settings.smtp_password:
+        raise ValueError("SMTP_PASSWORD is required when SMTP_USERNAME is set")
     base_url = settings.app_public_url.rstrip("/")
+    parsed = urlparse(base_url)
+    if (parsed.scheme not in {"http", "https"} or not parsed.hostname
+            or parsed.username or parsed.password or parsed.query or parsed.fragment):
+        raise ValueError("APP_PUBLIC_URL must be an absolute HTTP(S) origin/path without credentials or query")
+    if settings.app_env == "production" and parsed.scheme != "https":
+        raise ValueError("APP_PUBLIC_URL must use HTTPS in production")
     reset_url = f"{base_url}/dashboard?password_reset_token={quote(token)}"
     message = EmailMessage()
     message["Subject"] = "NEXORA-X account password reset"
