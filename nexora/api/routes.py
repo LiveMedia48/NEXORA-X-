@@ -16,6 +16,7 @@ from nexora.integrations.registry import integration_registry
 from nexora.security.audit import audit_log
 from nexora.simulation.scenarios import simulate_energy_balance
 from nexora.ai.providers import get_provider
+from nexora.ai.governance import evaluate_provider, model_catalog
 from nexora.api.health import diagnostics
 from nexora.cybersecurity.baseline import assess_baseline
 from nexora.digital_twin.engine import digital_twin
@@ -128,6 +129,11 @@ class AIRequest(APIInput):
     provider: str = Field(default="local", pattern="^(local|ollama|openai|anthropic|gemini)$")
 
 
+class AIEvaluationInput(APIInput):
+    provider: str = Field(default="local", pattern="^(local|ollama|openai|anthropic|gemini)$")
+    cases: list[dict[str, str]] = Field(min_length=1, max_length=25)
+
+
 class TwinInput(APIInput):
     twin_id: str = Field(min_length=1, max_length=120)
     state: dict[str, object] = Field(default_factory=dict)
@@ -154,6 +160,24 @@ class QuantumSimulationInput(APIInput):
 @router.get("/system/diagnostics", tags=["system"])
 def system_diagnostics() -> dict[str, object]:
     return diagnostics()
+
+
+@router.get("/ai/models", tags=["ai"])
+def list_ai_models() -> dict[str, object]:
+    """List provider/model profiles and configuration status without exposing keys."""
+    return {"items": model_catalog(settings)}
+
+
+@router.post("/ai/evaluate", tags=["ai"])
+def evaluate_ai_provider(payload: AIEvaluationInput) -> dict[str, object]:
+    """Run caller-supplied deterministic smoke/regression cases against a provider."""
+    try:
+        return evaluate_provider(
+            payload.provider, payload.cases,
+            lambda prompt: get_provider(payload.provider).generate(prompt),
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @router.post("/ai/generate", tags=["ai"])
