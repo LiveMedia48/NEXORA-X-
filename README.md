@@ -6,7 +6,7 @@ Created by **Mani Thrissur 48** · GitHub: [@LiveMedia48](https://github.com/Liv
 
 NEXORA-X is a modular platform for researching and integrating emerging technologies: AI, AGI research, autonomous agents, robotics, quantum computing, cybersecurity, biotechnology, spatial computing, digital twins, brain-computer interfaces, edge AI/IoT, advanced materials, future energy, space technology and advanced computing.
 
-> **Version: 0.15.0.** The repository contains a runnable FastAPI backend, browser dashboard, SQLite persistence, durable agent task history, a permission-gated local tool runtime, optional bearer-token API protection, Ollama/OpenAI/Anthropic/Gemini AI adapters, digital-twin history, dependency-aware agent workflow DAGs with bounded parallel execution, research calculators across multiple technology domains, secure Docker deployment and automated CI tests.
+> **Version: 0.16.0.** The repository contains a runnable FastAPI backend, browser dashboard, SQLite persistence, durable agent task history, a permission-gated local tool runtime, optional bearer-token API protection, Ollama/OpenAI/Anthropic/Gemini AI adapters, digital-twin history, dependency-aware agent workflow DAGs with bounded parallel execution, research calculators across multiple technology domains, secure Docker deployment and automated CI tests.
 
 ## Current features
 
@@ -33,7 +33,7 @@ NEXORA-X is a modular platform for researching and integrating emerging technolo
 - Local echo demo plus Ollama, OpenAI Responses API, Anthropic Messages API and Google Gemini generateContent adapters; cloud provider keys remain server-side.
 - AI provider registry, configurable fallback order, sanitized fallback outcomes and a bounded evaluation API with latency and response-quality checks.
 - Model-driven function calling for OpenAI, Anthropic and Gemini, restricted to registered non-approval tools with a five-call ceiling, argument/output bounds and audit events.
-- Tenant-scoped AI model registry with provider/model/version tracking, enable/disable controls and persistent evaluation history (pass rate, mean/p95 latency and case checks).
+- Tenant-scoped AI model registry with provider/model/version tracking, enable/disable controls, persistent evaluation history and a versioned internal smoke benchmark suite.
 - Tenant-scoped AI model registry with provider/model/version tracking, enable/disable controls and persistent evaluation history (pass rate, mean/p95 latency and case checks).
 - Deterministic energy simulation, defensive configuration baseline, bounded robot simulator and a pure-Python quantum statevector simulator (up to 12 qubits).
 - Research calculators for DNA sequence statistics, IoT telemetry validation, 3D spatial transforms, ideal circular orbits, offline EEG band-power analysis, leaky integrate-and-fire neurons, photonic Mach-Zehnder simulation and XRD d-spacing.
@@ -169,6 +169,7 @@ Administrators can provision a new isolated workspace and its first administrato
 | `GET /api/v1/ai/tools` | Safe model-callable tool catalog (approval-required tools excluded) |
 | `POST /api/v1/ai/agent-run` | Run a bounded AI tool-calling session with OpenAI, Anthropic or Gemini |
 | `GET /api/v1/ai/models` | View provider inventory and registered model versions |
+| `GET /api/v1/ai/benchmarks` | List versioned built-in smoke benchmark suites |
 | `POST /api/v1/ai/models` | Register a provider model/version (workspace admin) |
 | `PATCH /api/v1/ai/models/{model_id}` | Enable or disable a registered model (workspace admin) |
 | `POST /api/v1/ai/models/{model_id}/evaluate` | Run an operator-supplied evaluation suite and persist metrics |
