@@ -75,8 +75,12 @@ def _security_headers(response):
     return response
 
 
-if settings.app_env.lower() == "production" and not settings.api_access_token:
-    raise RuntimeError("API_ACCESS_TOKEN must be configured when APP_ENV=production")
+def validate_startup_security() -> None:
+    if settings.app_env.lower() == "production" and not settings.api_access_token:
+        raise RuntimeError("API_ACCESS_TOKEN must be configured when APP_ENV=production")
+
+
+validate_startup_security()
 
 from nexora.api.routes import router
 
