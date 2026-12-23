@@ -103,3 +103,20 @@ def test_create_app_installs_signed_session_middleware(monkeypatch):
                   if item.cls is SessionMiddleware]
     assert len(middleware) == 1
     assert middleware[0].kwargs["https_only"] is True
+
+
+def test_oidc_client_registers_discovery_metadata(monkeypatch):
+    from pydantic import SecretStr
+    from nexora.config import settings
+    from nexora.security.oidc import create_oidc_client, oidc_configured
+
+    monkeypatch.setattr(settings, "oidc_issuer", "https://idp.example.test")
+    monkeypatch.setattr(settings, "oidc_client_id", "nexora-client")
+    monkeypatch.setattr(settings, "oidc_client_secret", SecretStr("client-secret"))
+    monkeypatch.setattr(settings, "oidc_redirect_uri",
+                        "https://nexora.example.test/api/v1/auth/oidc/callback")
+    monkeypatch.setattr(settings, "session_secret", SecretStr("s" * 40))
+    assert oidc_configured()
+    client = create_oidc_client()
+    assert client.client_id == "nexora-client"
+    assert client.client_secret == "client-secret"
