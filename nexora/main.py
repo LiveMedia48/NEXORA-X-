@@ -9,6 +9,7 @@ from pathlib import Path
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
+from starlette.middleware.sessions import SessionMiddleware
 
 from nexora.observability import request_metrics
 
@@ -89,7 +90,7 @@ from nexora.api.routes import router
 
 def create_app() -> FastAPI:
     production = settings.app_env.lower() == "production"
-    return FastAPI(
+    application = FastAPI(
         title=settings.app_name,
         version=__version__,
         description=(
@@ -100,6 +101,16 @@ def create_app() -> FastAPI:
         redoc_url=None if production else "/redoc",
         openapi_url=None if production else "/openapi.json",
     )
+    if settings.session_secret:
+        application.add_middleware(
+            SessionMiddleware,
+            secret_key=settings.session_secret.get_secret_value(),
+            session_cookie="nexora_oidc_state",
+            max_age=600,
+            same_site="lax",
+            https_only=production,
+        )
+    return application
 
 
 app = create_app()
@@ -133,7 +144,7 @@ async def protect_api(request: Request, call_next):
             return _security_headers(response)
 
         path = request.url.path
-        public_auth = path in {"/api/v1/auth/bootstrap", "/api/v1/auth/login", "/api/v1/auth/password-reset/request", "/api/v1/auth/password-reset/confirm", "/api/v1/auth/email-verification/request", "/api/v1/auth/email-verification/confirm"}
+        public_auth = path in {"/api/v1/auth/bootstrap", "/api/v1/auth/login", "/api/v1/auth/password-reset/request", "/api/v1/auth/password-reset/confirm", "/api/v1/auth/email-verification/request", "/api/v1/auth/email-verification/confirm", "/api/v1/auth/oidc/login", "/api/v1/auth/oidc/callback"}
         principal = None
         if not public_auth:
             supplied = request.headers.get("authorization", "")
