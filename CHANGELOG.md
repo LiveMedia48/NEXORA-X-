@@ -1,0 +1,13 @@
+# Changelog
+
+## 0.2.0 — 2026-12-23
+
+- Added SQLite persistence for research notes, digital-twin state/history, agent tasks, workflows and audit events.
+- Added sequential multi-step agent workflows with per-tool approval checks and durable history.
+- Added local echo, loopback-only Ollama and optional OpenAI Responses API providers.
+- Added pure-Python quantum statevector simulation for up to 12 qubits.
+- Added DNA sequence, EEG band-power, IoT telemetry, spatial transform, circular orbit, LIF neuron and XRD d-spacing research modules.
+- Added bounded robot motion simulation and static AST-based defensive source code audit.
+- Added bearer-token API protection, configurable rate limiting and browser security headers.
+- Added Windows setup/run/test/backup scripts and hardened Docker Compose deployment.
+- Added CI validation for Python 3.11–3.13, Windows PowerShell and Docker image builds.
