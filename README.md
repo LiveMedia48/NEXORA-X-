@@ -89,7 +89,7 @@ The application refuses to start in production mode if the token is missing. Kee
 | `GET /api/v1/agents/permissions` | Tool permission list |
 | `POST /api/v1/ai/generate` | Local demo, local Ollama model or optional OpenAI generation |
 | `POST /api/v1/digital-twins/state` | Save twin state |
-| `GET /api/v1/digital-twins/{twin_id}` | Read twin state |
+| `GET /api/v1/digital-twins/{twin_id}` | Read twin state |\n| `GET /api/v1/digital-twins/{twin_id}/history` | Read twin snapshot history |
 | `POST /api/v1/simulations/energy-balance` | Energy balance simulation |
 | `POST /api/v1/hardware/robot-simulator` | Software-only robot demo |
 | `POST /api/v1/quantum/circuit-validation` | Quantum statevector simulation (up to 12 qubits) |\n| `POST /api/v1/biotech/dna/analyze` | Basic DNA sequence analysis |\n| `POST /api/v1/edge-iot/telemetry/validate` | IoT telemetry validation |\n| `POST /api/v1/spatial/transforms/compose` | 3D rigid transform calculation |\n| `POST /api/v1/space/orbits/circular` | Ideal circular Earth orbit calculation |\n| `POST /api/v1/bci/eeg/bandpower` | Offline EEG frequency-band power estimation |\n| `POST /api/v1/advanced-computing/lif-neuron` | Neuromorphic LIF neuron simulation |\n| `POST /api/v1/materials/xrd/d-spacing` | Bragg-law XRD d-spacing calculation |
