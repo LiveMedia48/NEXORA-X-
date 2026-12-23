@@ -18,6 +18,14 @@ class Settings(BaseSettings):
     google_ai_api_key: SecretStr | None = None
     ai_provider_order: list[str] = Field(default_factory=lambda: ["openai", "anthropic", "gemini", "ollama"])
     mfa_encryption_key: SecretStr | None = None
+    smtp_host: str | None = None
+    smtp_port: int = Field(default=587, ge=1, le=65535)
+    smtp_username: str | None = None
+    smtp_password: SecretStr | None = None
+    smtp_from: str | None = None
+    smtp_use_tls: bool = True
+    smtp_use_ssl: bool = False
+    app_public_url: str = "http://127.0.0.1:8000"
     anthropic_model: str = "claude-haiku-4-5"
     google_ai_model: str = "gemini-2.5-flash"
     ollama_base_url: str = "http://127.0.0.1:11434"
