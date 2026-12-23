@@ -105,3 +105,18 @@ def test_response_has_browser_security_headers():
     assert response.headers["x-content-type-options"] == "nosniff"
     assert response.headers["x-frame-options"] == "DENY"
     assert response.headers["referrer-policy"] == "no-referrer"
+
+
+def test_api_rate_limit_returns_429(monkeypatch):
+    from nexora import main
+    from nexora.config import settings
+    main._REQUEST_BUCKETS.clear()
+    monkeypatch.setattr(settings, "api_rate_limit_per_minute", 2)
+    first = client.get("/api/v1/capabilities")
+    second = client.get("/api/v1/capabilities")
+    third = client.get("/api/v1/capabilities")
+    assert first.status_code == 200
+    assert second.status_code == 200
+    assert third.status_code == 429
+    assert third.headers["retry-after"] == "60"
+    main._REQUEST_BUCKETS.clear()
