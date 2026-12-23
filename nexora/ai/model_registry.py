@@ -62,6 +62,10 @@ def set_model_enabled(model_id: str, enabled: bool) -> dict[str, Any] | None:
     return store.get_ai_model(model_id)
 
 
+def get_model(model_id: str) -> dict[str, Any] | None:
+    return store.get_ai_model(model_id)
+
+
 def list_models(limit: int = 100) -> list[dict[str, Any]]:
     return store.list_ai_models(limit)
 
