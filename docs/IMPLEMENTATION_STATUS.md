@@ -1,32 +1,41 @@
 # Implementation status
 
-This document distinguishes working local code from integration contracts and roadmap items.
+This document separates code that runs locally from simulations, integration contracts and future work.
 
-## Implemented in this repository
+## Implemented and testable locally
 
-- FastAPI backend, health and capability endpoints.
-- In-memory research notes and audit events; permission-gated local agent runtime with explicit registered tools, execution results and task lookup.
-- SQLite persistence primitives for research notes and digital-twin snapshots.
-- Provider-neutral AI interface with local echo and optional OpenAI Responses API adapter.
-- Digital-twin state snapshots in SQLite (software state only).
-- Defensive configuration baseline checks over caller-supplied values (not vulnerability scanning).
+- FastAPI backend, health endpoint, capability catalog and interactive API documentation.
+- SQLite persistence for research notes, digital-twin snapshots and agent task records.
+- Agent task history survives service restarts; bounded task listing and task lookup endpoints.
+- Permission-gated agent execution using explicitly registered local tools only. No arbitrary code execution, shell access or dynamic code loading.
+- Optional bearer-token protection for every `/api/*` route when `API_ACCESS_TOKEN` is configured. Production mode refuses to start without a token.
+- Environment-configurable SQLite path.
+- Provider-neutral AI interface with local echo provider and optional OpenAI Responses API adapter using the operator's own `OPENAI_API_KEY`.
+- Software-state digital twin snapshots; not connected to live industrial systems.
+- Defensive configuration baseline checks over caller-supplied values; not vulnerability scanning or penetration testing.
 - Deterministic energy-balance simulation.
-- Robot command simulator that cannot operate physical hardware.
-- Quantum gate-sequence validator; it does not calculate a quantum statevector.
-- Browser dashboard for status, catalog, local AI test, twin state, agent tasks and safe simulations.
+- Robot command simulator; cannot operate physical hardware.
+- Quantum gate-sequence validator; does not calculate a quantum statevector or connect to quantum hardware.
+- Browser dashboard for status, catalog, AI test, twin state, agent tasks and simulations.
 - Pytest suite and GitHub Actions CI workflow.
 
-## Not yet implemented / requires separate engineering
+## Not yet production-complete
 
-- Production-grade identity, authentication, authorization, multi-tenant isolation and session management.
-- Durable queue, distributed multi-agent orchestration, tool sandboxing and model evaluation.
-- Full quantum simulator, quantum hardware provider connections and real robotics drivers.
-- Real cybersecurity scanning, SIEM integrations, incident response and compliance certification.
+- Full identity lifecycle, multi-user accounts, password recovery, roles, tenant isolation and session management. The current bearer token is a single-operator API gate, not a multi-user identity system.
+- Asynchronous durable queue, distributed multi-agent orchestration, retries, scheduling, cancellation and worker isolation. Tasks currently execute synchronously.
+- Full AI model lifecycle, provider adapters beyond the implemented optional OpenAI adapter, evaluation datasets and model governance.
+- Real robotics drivers, safety-rated motion control, hardware interlocks and device certification.
+- Full quantum simulation, quantum hardware provider connections and verified quantum algorithms.
+- Real cybersecurity scanning, endpoint telemetry, SIEM, incident response and compliance certification.
 - Live XR, BCI, biotechnology, space, IoT, edge-device and laboratory integrations.
-- Production database migrations, backups, encryption-at-rest policy and operational monitoring.
+- Production database migrations, backup/restore automation, encryption-at-rest policy, secrets vault, rate limiting, observability and load testing.
 - Commercial license server / paid edition. AGPL-3.0-only community use is not gated by a key.
-- Production deployment hardening, threat modeling, independent security review and load testing.
+- Production deployment hardening, threat modeling and independent security review.
 
-## Credential boundary
+## Run modes and credential boundary
 
-The local echo provider, local API and simulations need no external key. The optional OpenAI adapter requires the operator's own OPENAI_API_KEY in the server environment. Never place provider secrets in browser code or commit them to Git.
+- Development mode with no `API_ACCESS_TOKEN`: convenient for localhost development only. Do not expose it to a public network.
+- Any mode with `API_ACCESS_TOKEN`: all `/api/*` routes require an `Authorization: Bearer ...` header.
+- Production mode: `API_ACCESS_TOKEN` is mandatory; the application refuses to start without it.
+- Local echo provider, local API and simulations need no external key.
+- Optional OpenAI integration requires the operator's own `OPENAI_API_KEY` in the server environment. Never put provider secrets in browser code or commit them to Git.
