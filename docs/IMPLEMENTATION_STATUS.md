@@ -1,6 +1,6 @@
 # NEXORA-X implementation status
 
-Last updated: 2026-12-23 · Package version: 0.14.0
+Last updated: 2026-12-23 · Package version: 0.15.0
 
 This page describes the actual behavior present in the repository. "Implemented" means a local function or API exists and is covered by automated tests; it does not imply a live connection to external equipment or a certified engineering model.
 
@@ -16,6 +16,7 @@ This page describes the actual behavior present in the repository. "Implemented"
 - Workspace provisioning creates an isolated workspace and its first administrator. The standalone worker iterates all workspaces for queued and scheduled tasks.
 - Password recovery: optional SMTP delivery, non-enumerating request responses, 15-minute single-use hashed tokens, per-account cooldown and revocation of all existing sessions after reset.
 - Optional email verification: `REQUIRE_EMAIL_VERIFICATION=true` requires verified email for admin-created accounts and new workspace owners; 30-minute single-use hashed tokens, 60-second resend cooldown and generic request responses. Bootstrap admin and pre-existing users remain verified.
+- Optional OpenID Connect SSO: Authlib discovery, authorization-code flow with signed short-lived state cookie, verified-email account linking, default-workspace viewer provisioning and MFA-claim enforcement for accounts with local TOTP enabled.
 - Full-workspace backup/restore includes the central identity database, each existing tenant database and a validated manifest; PowerShell backup/restore scripts use this format.
 - Optional RFC 6238 TOTP MFA with Fernet-encrypted secrets, one-time hashed recovery codes, MFA-enforced login and authenticated enrollment/disable APIs. Requires a persistent `MFA_ENCRYPTION_KEY` backup.
 - Production mode refuses to start without a configured API token.
@@ -61,7 +62,7 @@ This page describes the actual behavior present in the repository. "Implemented"
 
 ## Production integrations still requiring external systems
 
-- Enterprise SSO. Email verification is optional and requires SMTP credentials when enabled; password recovery and TOTP MFA are also implemented. SSO still requires an identity-provider integration.
+- Enterprise SAML, SCIM provisioning, IdP group/role mapping and production validation with a real identity provider. Generic OIDC SSO is implemented but requires operator-supplied issuer/client credentials, redirect URI and a strong session secret.
 - Multi-host worker coordination and hardened OS/container-level worker isolation. Multiple worker threads/containers can coordinate on a same-host local SQLite volume; network filesystems and multi-host SQLite are not supported. Multi-host deployment requires a server database/queue backend such as PostgreSQL plus a deployment-specific worker topology.
 - Full AI model lifecycle/version governance, standardized benchmark datasets, statistically meaningful quality baselines and production model monitoring. The current registry and user-supplied evaluation harness provide version tracking and repeatable smoke checks, not a standardized benchmark.
 - Physical robotics drivers, certified safety interlocks and hardware validation.
