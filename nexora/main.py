@@ -32,7 +32,19 @@ def _rate_limited(client_ip: str, now: float | None = None) -> bool:
                        if not values or values[-1] <= cutoff]
             for key in expired:
                 _REQUEST_BUCKETS.pop(key, None)
+            while len(_REQUEST_BUCKETS) > 4096:
+                _REQUEST_BUCKETS.pop(next(iter(_REQUEST_BUCKETS)))
         return False
+
+
+def _security_headers(response):
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    response.headers["X-Permitted-Cross-Domain-Policies"] = "none"
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 if settings.app_env.lower() == "production" and not settings.api_access_token:
@@ -54,24 +66,23 @@ async def protect_api(request: Request, call_next):
     if request.url.path.startswith("/api/"):
         client_ip = request.client.host if request.client else "unknown"
         if _rate_limited(client_ip):
-            return JSONResponse(status_code=429, content={"detail": "API rate limit exceeded"},
-                                headers={"Retry-After": "60"})
+            response = JSONResponse(status_code=429, content={"detail": "API rate limit exceeded"},
+                                     headers={"Retry-After": "60"})
+            return _security_headers(response)
         expected = settings.api_access_token
         if settings.app_env.lower() == "production" and not expected:
-            return JSONResponse(status_code=503, content={"detail": "API authentication is not configured"})
+            return _security_headers(JSONResponse(
+                status_code=503, content={"detail": "API authentication is not configured"}))
         if expected:
             supplied = request.headers.get("authorization", "")
             prefix = "Bearer "
             token = supplied[len(prefix):] if supplied.startswith(prefix) else ""
             if not token or not hmac.compare_digest(token, expected):
-                return JSONResponse(status_code=401, content={"detail": "Valid bearer token required"},
-                                    headers={"WWW-Authenticate": "Bearer"})
+                return _security_headers(JSONResponse(
+                    status_code=401, content={"detail": "Valid bearer token required"},
+                    headers={"WWW-Authenticate": "Bearer"}))
     response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    response.headers["X-Frame-Options"] = "DENY"
-    response.headers["Referrer-Policy"] = "no-referrer"
-    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
-    return response
+    return _security_headers(response)
 
 
 app.include_router(router)
