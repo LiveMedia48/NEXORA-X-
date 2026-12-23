@@ -10,11 +10,19 @@ NEXORA-X is a modular platform for researching and integrating emerging technolo
 
 ## Current features
 
+- Browser control dashboard at `http://127.0.0.1:8000/dashboard`.
+- SQLite persistence for research notes and digital-twin snapshots.
+- Local AI demo provider; optional OpenAI Responses API adapter using the operator's own `OPENAI_API_KEY`.
+- Digital-twin state API, defensive configuration baseline checks, robot command simulator and quantum gate-sequence validator.
+- Dockerfile and GitHub Actions CI workflow.
+
 - FastAPI service with root and health endpoints.
 - Technology capability catalog: `GET /api/v1/capabilities`.
 - Environment-based configuration.
 - No API key required to run the local foundation.
 - Automated API smoke tests and secret-safe Git configuration.
+
+See [implementation status](docs/IMPLEMENTATION_STATUS.md) for the exact boundary between implemented features and roadmap items.
 
 ## Planned technology domains
 
@@ -42,6 +50,7 @@ uvicorn nexora.main:app --reload
 
 Open:
 - API: http://127.0.0.1:8000
+- Dashboard: http://127.0.0.1:8000/dashboard
 - Interactive API documentation: http://127.0.0.1:8000/docs
 - Health: http://127.0.0.1:8000/health
 - Capability catalog: http://127.0.0.1:8000/api/v1/capabilities
