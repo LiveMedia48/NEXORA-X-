@@ -2,6 +2,8 @@
 
 import math
 import hmac
+from datetime import datetime, timedelta, timezone
+from uuid import uuid4
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import Response
@@ -515,6 +517,86 @@ def change_user_status(user_id: str, payload: UserStatusInput,
     audit_log.record(actor, "identity_user_status_changed", user_id,
                      details={"disabled": payload.disabled})
     return {"user_id": user_id, "disabled": payload.disabled}
+
+
+class AgentScheduleInput(APIInput):
+    agent_name: str = Field(default="scheduled-agent", min_length=1, max_length=100)
+    tool_name: str = Field(min_length=1, max_length=100)
+    input_data: dict[str, object] = Field(default_factory=dict)
+    approved: bool = False
+    interval_seconds: int = Field(ge=30, le=2_592_000)
+    max_attempts: int = Field(default=3, ge=1, le=10)
+    enabled: bool = True
+
+
+class AgentScheduleStatusInput(APIInput):
+    enabled: bool
+
+
+@router.post("/agents/schedules", tags=["agents"], status_code=201)
+def create_agent_schedule(payload: AgentScheduleInput, request: Request) -> dict[str, object]:
+    try:
+        agent_runtime.permissions.check(payload.tool_name, approved=payload.approved)
+    except PermissionDenied as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    now = datetime.now(timezone.utc)
+    schedule = {
+        "job_id": str(uuid4()), "agent_name": payload.agent_name,
+        "tool_name": payload.tool_name, "input_data": payload.input_data,
+        "approved": payload.approved, "interval_seconds": payload.interval_seconds,
+        "max_attempts": payload.max_attempts, "enabled": payload.enabled,
+        "next_run_at": (now + timedelta(seconds=payload.interval_seconds)).isoformat(),
+        "created_at": now.isoformat(), "updated_at": now.isoformat(),
+    }
+    store.create_schedule(schedule)
+    actor = getattr(request.state, "principal", {}).get("email", payload.agent_name)
+    audit_log.record(actor, "agent_schedule_created", schedule["job_id"],
+                     details={"tool_name": payload.tool_name,
+                              "interval_seconds": payload.interval_seconds})
+    return schedule
+
+
+@router.get("/agents/schedules", tags=["agents"])
+def list_agent_schedules(limit: int = Query(default=100, ge=1, le=500)) -> dict[str, object]:
+    items = store.list_schedules(limit)
+    return {"count": len(items), "items": items}
+
+
+@router.get("/agents/schedules/{job_id}", tags=["agents"])
+def get_agent_schedule(job_id: str) -> dict[str, object]:
+    schedule = store.get_schedule(job_id)
+    if schedule is None:
+        raise HTTPException(status_code=404, detail="Scheduled job not found")
+    return schedule
+
+
+@router.patch("/agents/schedules/{job_id}", tags=["agents"])
+def set_agent_schedule_status(job_id: str, payload: AgentScheduleStatusInput,
+                              request: Request) -> dict[str, object]:
+    if not store.set_schedule_enabled(job_id, payload.enabled):
+        raise HTTPException(status_code=404, detail="Scheduled job not found")
+    actor = getattr(request.state, "principal", {}).get("email", "agent-scheduler")
+    audit_log.record(actor, "agent_schedule_status_changed", job_id,
+                     details={"enabled": payload.enabled})
+    return store.get_schedule(job_id) or {"job_id": job_id, "enabled": payload.enabled}
+
+
+@router.delete("/agents/schedules/{job_id}", tags=["agents"])
+def delete_agent_schedule(job_id: str, request: Request) -> dict[str, object]:
+    if not store.delete_schedule(job_id):
+        raise HTTPException(status_code=404, detail="Scheduled job not found")
+    actor = getattr(request.state, "principal", {}).get("email", "agent-scheduler")
+    audit_log.record(actor, "agent_schedule_deleted", job_id)
+    return {"job_id": job_id, "deleted": True}
+
+
+@router.get("/agents/schedules/{job_id}/runs", tags=["agents"])
+def list_agent_schedule_runs(job_id: str,
+                             limit: int = Query(default=50, ge=1, le=200)) -> dict[str, object]:
+    if store.get_schedule(job_id) is None:
+        raise HTTPException(status_code=404, detail="Scheduled job not found")
+    items = store.list_schedule_runs(job_id, limit)
+    return {"job_id": job_id, "count": len(items), "items": items}
 
 
 @router.get("/metrics", tags=["system"], include_in_schema=True)

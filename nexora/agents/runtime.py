@@ -64,7 +64,17 @@ class AgentRuntime:
                          details={"task_id": task.task_id})
         return task
 
+    def enqueue_due_schedules(self, limit: int = 50) -> list[dict[str, object]]:
+        queued = store.enqueue_due_schedules(limit=limit)
+        for item in queued:
+            audit_log.record(
+                str(item["agent_name"]), "scheduled_agent_task_queued", str(item["job_id"]),
+                details={"task_id": item["task_id"], "scheduled_for": item["scheduled_for"]},
+            )
+        return queued
+
     def run_next(self, lease_seconds: int = 300) -> AgentTask | None:
+        self.enqueue_due_schedules()
         worker_id = str(uuid4())
         record = store.claim_next_task(worker_id, lease_seconds=lease_seconds)
         if record is None:

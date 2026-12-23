@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0 — 2026-12-23
+
+- Added SQLite schema v4 for persistent interval-based agent schedules and execution history.
+- Added transactional, idempotent due-job enqueueing integrated into the standalone worker.
+- Added schedule create/list/pause/resume/delete/history APIs with bounded intervals and approval checks.
+- Skip missed schedule intervals instead of producing unbounded catch-up queues.
+- Added tests for schedule persistence, due-job deduplication, pause/resume, deletion, approval and interval bounds.
+
 ## 0.4.0 — 2026-12-23
 
 - Added one-time administrator bootstrap and multi-user login with PBKDF2-HMAC-SHA256 password hashing.

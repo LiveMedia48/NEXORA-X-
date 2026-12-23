@@ -6,7 +6,7 @@ Created by **Mani Thrissur 48** · GitHub: [@LiveMedia48](https://github.com/Liv
 
 NEXORA-X is a modular platform for researching and integrating emerging technologies: AI, AGI research, autonomous agents, robotics, quantum computing, cybersecurity, biotechnology, spatial computing, digital twins, brain-computer interfaces, edge AI/IoT, advanced materials, future energy, space technology and advanced computing.
 
-> **Version: 0.4.0.** The repository contains a runnable FastAPI backend, browser dashboard, SQLite persistence, durable agent task history, a permission-gated local tool runtime, optional bearer-token API protection, Ollama/OpenAI AI adapters, digital-twin history, dependency-aware agent workflow DAGs with bounded parallel execution, research calculators across multiple technology domains, secure Docker deployment and automated CI tests.
+> **Version: 0.5.0.** The repository contains a runnable FastAPI backend, browser dashboard, SQLite persistence, durable agent task history, a permission-gated local tool runtime, optional bearer-token API protection, Ollama/OpenAI AI adapters, digital-twin history, dependency-aware agent workflow DAGs with bounded parallel execution, research calculators across multiple technology domains, secure Docker deployment and automated CI tests.
 
 ## Current features
 
@@ -122,6 +122,11 @@ The application refuses to start in production mode if the token is missing. Pro
 | `POST /api/v1/agents/workflows` | Run a bounded dependency-aware workflow DAG |
 | `GET /api/v1/agents/workflows` | Workflow history |
 | `GET /api/v1/agents/workflows/{workflow_id}` | Read workflow results |
+| `POST /api/v1/agents/schedules` | Create a recurring interval-based agent job |
+| `GET /api/v1/agents/schedules` | List recurring jobs |
+| `PATCH /api/v1/agents/schedules/{job_id}` | Pause or resume a recurring job |
+| `DELETE /api/v1/agents/schedules/{job_id}` | Delete a recurring job |
+| `GET /api/v1/agents/schedules/{job_id}/runs` | Read scheduled execution history |
 | `GET /api/v1/agents/permissions` | Tool permission list |
 | `POST /api/v1/auth/bootstrap` | One-time initial administrator setup |
 | `POST /api/v1/auth/login` | Create an expiring bearer session |
@@ -160,6 +165,23 @@ docker compose up -d --build
 ```
 
 Open `http://127.0.0.1:8000/dashboard`; enter the generated token in the dashboard. Keep the token in your terminal/session and do not commit it. See [deployment guide](docs/DEPLOYMENT.md).
+
+### Persistent scheduled agent jobs
+
+Create an interval schedule with `POST /api/v1/agents/schedules`:
+
+```json
+{
+  "agent_name": "research-agent",
+  "tool_name": "circular_orbit",
+  "input_data": {"altitude_km": 400},
+  "interval_seconds": 3600,
+  "max_attempts": 3
+}
+```
+
+Intervals are bounded to 30 seconds–30 days. Sensitive tools still require explicit approval when the schedule is created. The standalone `nexora-worker` process enqueues due jobs transactionally before claiming tasks; run it continuously to execute schedules. Each occurrence is recorded once, and missed intervals are skipped rather than creating an unbounded catch-up backlog. Pause/resume with `PATCH /api/v1/agents/schedules/{job_id}` and `{"enabled":false}` or `{"enabled":true}`; inspect runs at `GET /api/v1/agents/schedules/{job_id}/runs`.
+
 
 ## API keys and external services
 
