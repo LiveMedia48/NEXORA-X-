@@ -801,6 +801,9 @@ class SQLiteStore:
             "model_id": row["model_id"], "provider": row["provider"],
             "model_name": row["model_name"], "version": row["version"],
             "enabled": bool(row["enabled"]), "metadata": json.loads(row["metadata_json"]),
+            "lifecycle_stage": row["lifecycle_stage"],
+            "stage_updated_at": row["stage_updated_at"],
+            "stage_updated_by": row["stage_updated_by"],
             "created_by": row["created_by"], "created_at": row["created_at"],
             "updated_at": row["updated_at"],
         }
@@ -808,12 +811,13 @@ class SQLiteStore:
     def create_ai_model(self, record: dict[str, Any]) -> dict[str, Any]:
         with self._lock, self._db() as db:
             db.execute("""INSERT INTO ai_models
-                (model_id,provider,model_name,version,enabled,metadata_json,created_by,created_at,updated_at)
-                VALUES(?,?,?,?,?,?,?,?,?)""",
+                (model_id,provider,model_name,version,enabled,metadata_json,created_by,created_at,
+                 updated_at,lifecycle_stage,stage_updated_at,stage_updated_by)
+                VALUES(?,?,?,?,?,?,?,?,?,'development',?,?)""",
                 (record["model_id"], record["provider"], record["model_name"],
                  record["version"], int(record.get("enabled", True)),
                  json.dumps(record.get("metadata", {}), allow_nan=False), record["created_by"],
-                 record["created_at"], record["updated_at"]))
+                 record["created_at"], record["updated_at"], record["created_at"], record["created_by"]))
             row = db.execute("SELECT * FROM ai_models WHERE model_id=?",
                              (record["model_id"],)).fetchone()
         return self._ai_model_dict(row)
@@ -832,12 +836,103 @@ class SQLiteStore:
         return [self._ai_model_dict(row) for row in rows]
 
     def set_ai_model_enabled(self, model_id: str, enabled: bool) -> bool:
+        now = datetime.now(timezone.utc).isoformat()
         with self._lock, self._db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT * FROM ai_models WHERE model_id=?", (model_id,)).fetchone()
+            if row is None:
+                return False
             result = db.execute(
                 "UPDATE ai_models SET enabled=?,updated_at=? WHERE model_id=?",
-                (int(enabled), datetime.now(timezone.utc).isoformat(), model_id),
+                (int(enabled), now, model_id),
             )
+            if not enabled and row["lifecycle_stage"] == "production":
+                db.execute("""UPDATE ai_models SET lifecycle_stage='candidate',
+                    stage_updated_at=?,stage_updated_by='system',updated_at=?
+                    WHERE model_id=?""", (now, now, model_id))
+                db.execute("""INSERT INTO ai_model_stage_history
+                    (history_id,model_id,from_stage,to_stage,changed_at,changed_by,reason)
+                    VALUES(?,?,?,?,?,?,?)""",
+                    (str(uuid4()), model_id, "production", "candidate", now,
+                     "system", "Automatically demoted because the model was disabled"))
             return result.rowcount == 1
+
+    def transition_ai_model_stage(self, model_id: str, target_stage: str,
+                                  changed_by: str, reason: str,
+                                  minimum_pass_rate: float = 0.9) -> dict[str, Any] | None:
+        allowed = {"development", "candidate", "production", "retired"}
+        if target_stage not in allowed:
+            raise ValueError("Unsupported AI model lifecycle stage")
+        if not isinstance(reason, str) or not 5 <= len(reason.strip()) <= 500:
+            raise ValueError("Lifecycle transition reason must contain 5 to 500 characters")
+        if not 0.5 <= float(minimum_pass_rate) <= 1.0:
+            raise ValueError("minimum_pass_rate must be between 0.5 and 1.0")
+        now = datetime.now(timezone.utc).isoformat()
+        transitions = {
+            "development": {"candidate", "retired"},
+            "candidate": {"development", "production", "retired"},
+            "production": {"candidate", "retired"},
+            "retired": set(),
+        }
+        with self._lock, self._db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            model = db.execute("SELECT * FROM ai_models WHERE model_id=?", (model_id,)).fetchone()
+            if model is None:
+                return None
+            current = model["lifecycle_stage"]
+            if target_stage == current:
+                return self._ai_model_dict(model)
+            if target_stage not in transitions[current]:
+                raise ValueError(f"Lifecycle transition {current} -> {target_stage} is not allowed")
+            if target_stage in {"candidate", "production"}:
+                if not model["enabled"]:
+                    raise ValueError("Disabled models cannot be promoted")
+                evaluation = db.execute("""SELECT total,failed,pass_rate FROM ai_evaluation_runs
+                    WHERE model_id=? ORDER BY finished_at DESC LIMIT 1""",
+                    (model_id,)).fetchone()
+                if (evaluation is None or evaluation["total"] < 1
+                        or evaluation["failed"] != 0
+                        or float(evaluation["pass_rate"]) < float(minimum_pass_rate)):
+                    raise ValueError(
+                        f"Promotion requires a latest evaluation with zero failures and pass rate >= {minimum_pass_rate:.2f}"
+                    )
+            if target_stage == "production":
+                previous = db.execute("""SELECT model_id FROM ai_models
+                    WHERE provider=? AND lifecycle_stage='production' AND model_id<>?""",
+                    (model["provider"], model_id)).fetchall()
+                for old_model in previous:
+                    db.execute("""UPDATE ai_models SET lifecycle_stage='candidate',
+                        stage_updated_at=?,stage_updated_by=?,updated_at=? WHERE model_id=?""",
+                        (now, changed_by, now, old_model["model_id"]))
+                    db.execute("""INSERT INTO ai_model_stage_history
+                        (history_id,model_id,from_stage,to_stage,changed_at,changed_by,reason)
+                        VALUES(?,?,?,?,?,?,?)""",
+                        (str(uuid4()), old_model["model_id"], "production", "candidate",
+                         now, changed_by, f"Superseded by production model {model_id}"))
+            db.execute("""UPDATE ai_models SET lifecycle_stage=?,stage_updated_at=?,
+                stage_updated_by=?,updated_at=? WHERE model_id=?""",
+                (target_stage, now, changed_by, now, model_id))
+            db.execute("""INSERT INTO ai_model_stage_history
+                (history_id,model_id,from_stage,to_stage,changed_at,changed_by,reason)
+                VALUES(?,?,?,?,?,?,?)""",
+                (str(uuid4()), model_id, current, target_stage, now, changed_by, reason.strip()))
+            updated = db.execute("SELECT * FROM ai_models WHERE model_id=?",
+                                 (model_id,)).fetchone()
+        return self._ai_model_dict(updated)
+
+    def list_ai_model_stage_history(self, model_id: str,
+                                    limit: int = 50) -> list[dict[str, Any]]:
+        bounded = max(1, min(int(limit), 200))
+        with self._lock, self._db() as db:
+            rows = db.execute("""SELECT * FROM ai_model_stage_history
+                WHERE model_id=? ORDER BY changed_at DESC LIMIT ?""",
+                (model_id, bounded)).fetchall()
+        return [{
+            "history_id": row["history_id"], "model_id": row["model_id"],
+            "from_stage": row["from_stage"], "to_stage": row["to_stage"],
+            "changed_at": row["changed_at"], "changed_by": row["changed_by"],
+            "reason": row["reason"],
+        } for row in rows]
 
     def create_ai_evaluation_run(self, record: dict[str, Any]) -> dict[str, Any]:
         with self._lock, self._db() as db:
