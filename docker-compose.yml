@@ -1,7 +1,7 @@
 services:
   nexora:
     build: .
-    image: nexora-x:0.2.0
+    image: nexora-x:0.3.0
     container_name: nexora-x
     restart: unless-stopped
     environment:
