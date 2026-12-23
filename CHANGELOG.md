@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0 — 2026-12-23
+## 0.3.0 — 2026-12-23
 
 - Added SQLite persistence for research notes, digital-twin state/history, agent tasks, workflows and audit events.
 - Added sequential multi-step agent workflows with per-tool approval checks and durable history.
