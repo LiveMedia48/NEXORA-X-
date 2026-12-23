@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.20.0 — 2026-12-23
+
+- Added opt-in SCIM group-to-role mapping configured as an explicit JSON allow-list of group display names to viewer/operator/admin roles.
+- Role changes are recomputed transactionally on group create, rename, membership changes and deletion; multiple mapped groups use the highest configured role.
+- Admin elevation occurs only when explicitly configured; the last active workspace administrator cannot be demoted, and failed demotions roll back the group change.
+- Added startup validation and regression tests for role mapping configuration, role precedence and last-admin protection.
+
 ## 0.19.0 — 2026-12-23
 
 - Added SCIM 2.0 Groups resources with workspace-scoped create/list/get/PUT/PATCH/delete operations.
