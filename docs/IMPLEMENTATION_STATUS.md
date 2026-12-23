@@ -1,6 +1,6 @@
 # NEXORA-X implementation status
 
-Last updated: 2026-12-23 · Package version: 0.9.0
+Last updated: 2026-12-23 · Package version: 0.10.0
 
 This page describes the actual behavior present in the repository. "Implemented" means a local function or API exists and is covered by automated tests; it does not imply a live connection to external equipment or a certified engineering model.
 
@@ -31,6 +31,7 @@ This page describes the actual behavior present in the repository. "Implemented"
 - OpenAI Responses API, Anthropic Messages API and Google Gemini generateContent adapters using operator-supplied server-side credentials.
 - Provider registry reports model/configuration state without revealing credentials; reachability is explicitly marked unknown until a real call succeeds.
 - Policy-ordered AI fallback skips unconfigured providers, records sanitized attempt outcomes and never silently substitutes the local echo demo.
+- Bounded model-driven function calling for OpenAI Responses, Anthropic Messages and Gemini; only allow-listed registered tools without an approval requirement are exposed, with a five-call ceiling, input/output size bounds and audit events.
 - Operator-triggered evaluation runs bounded user-supplied cases with non-empty, exact-match and contains checks plus latency measurements; prompts and generated text are not retained in the evaluation report.
 - Allow-listed agent tools; no arbitrary shell, code execution or dynamic module loading.
 - Per-tool permission checks and explicit approval for selected actions.
@@ -58,7 +59,7 @@ This page describes the actual behavior present in the repository. "Implemented"
 
 - Password recovery, email verification and enterprise SSO. TOTP MFA is implemented; enterprise SSO still requires an identity-provider integration.
 - Distributed worker coordination and OS/container-level worker isolation. The standalone queue worker is single-process; queue claims, schedule due-enqueueing and leases are coordinated transactionally through SQLite.
-- AI model lifecycle/version governance, standardized benchmark datasets, quality baselines and production model monitoring. The current evaluation endpoint is a bounded smoke-test harness, not a standardized benchmark.
+- AI model lifecycle/version governance, standardized benchmark datasets, quality baselines and production model monitoring. The current evaluation endpoint remains a bounded smoke-test harness, not a standardized benchmark.
 - Physical robotics drivers, certified safety interlocks and hardware validation.
 - Quantum hardware accounts/providers and hardware-noise models.
 - Authorized cybersecurity scanning, endpoint telemetry, SIEM and incident-response integrations.
