@@ -26,11 +26,18 @@ class IntegrationRegistry:
         self._items[item.provider_id] = item
 
     @staticmethod
-    def _configured(provider_id: str) -> bool:
+    def _has_secret(value: object) -> bool:
+        if value is None:
+            return False
+        secret = value.get_secret_value() if hasattr(value, "get_secret_value") else value
+        return bool(str(secret).strip())
+
+    @classmethod
+    def _configured(cls, provider_id: str) -> bool:
         return {
-            "openai": settings.openai_api_key is not None,
-            "anthropic": settings.anthropic_api_key is not None,
-            "gemini": settings.google_ai_api_key is not None,
+            "openai": cls._has_secret(settings.openai_api_key),
+            "anthropic": cls._has_secret(settings.anthropic_api_key),
+            "gemini": cls._has_secret(settings.google_ai_api_key),
             # Ollama availability is runtime-dependent and is not inferred from its URL.
             "ollama": False,
         }.get(provider_id, False)
