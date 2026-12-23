@@ -15,7 +15,7 @@ This document separates code that runs locally from simulations, integration con
 - Defensive configuration baseline checks over caller-supplied values; not vulnerability scanning or penetration testing.
 - Deterministic energy-balance simulation.
 - Robot command simulator; cannot operate physical hardware.
-- Quantum gate-sequence validator; does not calculate a quantum statevector or connect to quantum hardware.
+- Pure-Python ideal noiseless quantum statevector simulator for up to 12 qubits (H, X, Y, Z, CNOT); no hardware noise model or physical quantum backend.\n- DNA sequence base counts, GC content and reverse complement; not clinical interpretation.\n- IoT telemetry schema validation; no live device connector.\n- Right-handed 3D rigid-transform calculator; no XR headset runtime.\n- Ideal two-body circular Earth orbit calculator; no mission-grade perturbation model.\n- Discrete-time leaky integrate-and-fire neuron simulation.\n- Bragg-law XRD d-spacing calculator; no materials database or laboratory integration.
 - Browser dashboard for status, catalog, AI test, twin state, agent tasks and simulations.
 - Pytest suite and GitHub Actions CI workflow.
 
