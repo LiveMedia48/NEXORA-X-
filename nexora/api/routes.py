@@ -506,7 +506,7 @@ def create_user(payload: UserCreateInput, request: Request) -> dict[str, object]
 
 
 @router.get("/auth/users", tags=["identity"])
-def list_users(limit: int = Query(default=100, ge=1, le=500)) -> dict[str, object]:
+def list_users(request: Request, limit: int = Query(default=100, ge=1, le=500)) -> dict[str, object]:
     workspace_id = getattr(request.state, "principal", {}).get("workspace_id", "default")
     items = identity_store.list_users(limit, workspace_id)
     return {"count": len(items), "items": items}
