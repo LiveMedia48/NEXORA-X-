@@ -1,6 +1,6 @@
 # NEXORA-X implementation status
 
-Last updated: 2026-12-23 · Package version: 0.5.0
+Last updated: 2026-12-23 · Package version: 0.6.0
 
 This page describes the actual behavior present in the repository. "Implemented" means a local function or API exists and is covered by automated tests; it does not imply a live connection to external equipment or a certified engineering model.
 
@@ -24,7 +24,7 @@ This page describes the actual behavior present in the repository. "Implemented"
 ### AI and agent execution
 - Local echo provider for connectivity tests (not a language model).
 - Optional local Ollama model provider restricted to loopback URLs.
-- Optional OpenAI Responses API provider using the operator's own API key.
+- OpenAI Responses API, Anthropic Messages API and Google Gemini generateContent adapters using operator-supplied server-side credentials.
 - Allow-listed agent tools; no arbitrary shell, code execution or dynamic module loading.
 - Per-tool permission checks and explicit approval for selected actions.
 - Multi-user roles (admin/operator/viewer), admin-only user provisioning/role changes/account disable, role-based API method access and last-active-admin safeguards. The initial administrator can be bootstrapped once; raw session tokens are not stored.
@@ -51,7 +51,7 @@ This page describes the actual behavior present in the repository. "Implemented"
 
 - Workspace/tenant isolation, password recovery, email verification, SSO and MFA; the current identity store supports one shared installation with role separation and expiring/revocable sessions.
 - Distributed worker coordination and OS/container-level worker isolation. The standalone queue worker is single-process; queue claims, schedule due-enqueueing and leases are coordinated transactionally through SQLite.
-- Advanced AI model lifecycle, evaluation, governance and additional provider adapters.
+- AI model lifecycle/version governance, systematic evaluation/benchmark datasets and policy-based provider routing.
 - Physical robotics drivers, certified safety interlocks and hardware validation.
 - Quantum hardware accounts/providers and hardware-noise models.
 - Authorized cybersecurity scanning, endpoint telemetry, SIEM and incident-response integrations.

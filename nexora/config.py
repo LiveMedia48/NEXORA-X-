@@ -14,6 +14,10 @@ class Settings(BaseSettings):
     session_ttl_hours: int = Field(default=12, ge=1, le=720)
     trusted_proxy_ips: list[str] = Field(default_factory=list)
     openai_api_key: SecretStr | None = None
+    anthropic_api_key: SecretStr | None = None
+    google_ai_api_key: SecretStr | None = None
+    anthropic_model: str = "claude-haiku-4-5"
+    google_ai_model: str = "gemini-2.5-flash"
     ollama_base_url: str = "http://127.0.0.1:11434"
     ollama_model: str = "qwen2.5:3b"
 

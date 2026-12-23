@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.0 — 2026-12-23
+
+- Added Anthropic Messages API and Google Gemini generateContent adapters alongside OpenAI and Ollama.
+- Added server-side provider credential/model configuration and provider-selection support in the API and dashboard.
+- Added integration registry reporting for configured OpenAI, Anthropic and Gemini credentials.
+- Added mocked adapter tests for request construction, response parsing, missing credentials and API routing.
+
 ## 0.5.0 — 2026-12-23
 
 - Added SQLite schema v4 for persistent interval-based agent schedules and execution history.
