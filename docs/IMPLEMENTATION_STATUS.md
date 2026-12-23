@@ -5,7 +5,7 @@ This document separates code that runs locally from simulations, integration con
 ## Implemented and testable locally
 
 - FastAPI backend, health endpoint, capability catalog and interactive API documentation.
-- SQLite persistence for research notes, digital-twin snapshots, agent task records and audit events.
+- SQLite persistence for research notes, current digital-twin state plus append-only snapshot history, agent task records, sequential workflows and audit events.
 - Agent task history survives service restarts; bounded task listing and task lookup endpoints.
 - Permission-gated agent execution using explicitly registered local tools only. No arbitrary code execution, shell access or dynamic code loading.
 - Optional bearer-token protection for every `/api/*` route when `API_ACCESS_TOKEN` is configured. Production mode refuses to start without a token.
