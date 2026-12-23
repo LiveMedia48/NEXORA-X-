@@ -3,6 +3,7 @@
 from fastapi import FastAPI
 
 from nexora import __version__
+from nexora.api.routes import router
 from nexora.config import settings
 from nexora.technology_catalog import list_capabilities
 
@@ -14,6 +15,7 @@ app = FastAPI(
         "that external hardware or provider services are already connected."
     ),
 )
+app.include_router(router)
 
 
 @app.get("/", tags=["system"])
