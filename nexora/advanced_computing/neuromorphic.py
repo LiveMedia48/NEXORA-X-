@@ -10,8 +10,8 @@ def simulate_lif_neuron(currents: list[float], dt_ms: float = 1.0,
         raise ValueError("currents must contain 1 to 10000 samples")
     params = [float(dt_ms), float(tau_ms), float(resistance_mohm),
               float(threshold_mv), float(reset_mv)]
-    if any(not math.isfinite(x) for x in params) or dt_ms <= 0 or tau_ms <= 0 or resistance_mohm <= 0:
-        raise ValueError("time constants and resistance must be finite and positive")
+    if any(not math.isfinite(x) for x in params) or dt_ms <= 0 or tau_ms <= 0 or resistance_mohm <= 0 or dt_ms > tau_ms:
+        raise ValueError("time constants and resistance must be finite and positive, with dt_ms <= tau_ms")
     values = [float(x) for x in currents]
     if any(not math.isfinite(x) for x in values):
         raise ValueError("current samples must be finite")
