@@ -32,5 +32,5 @@ loadStatus();loadDomains();
 async function requestPasswordReset(){try{show('authStatus',await fetch(api+'/auth/password-reset/request',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:document.getElementById('loginEmail').value})}).then(async r=>{const d=await r.json();if(!r.ok)throw Error(d.detail||r.statusText);return d}))}catch(e){err(e)}}
 async function completePasswordReset(){try{show('authStatus',await fetch(api+'/auth/password-reset/confirm',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:document.getElementById('passwordResetToken').value,new_password:document.getElementById('newPassword').value})}).then(async r=>{const d=await r.json();if(!r.ok)throw Error(d.detail||r.statusText);return d}));document.getElementById('passwordResetToken').value='';document.getElementById('newPassword').value='';document.getElementById('loginPassword').value=''}catch(e){err(e)}}
 
-const resetTokenFromUrl = new URLSearchParams(window.location.search).get('password_reset_token');
+const resetTokenFromUrl = new URLSearchParams(window.location.hash.slice(1)).get('password_reset_token');
 if (resetTokenFromUrl) { document.getElementById('passwordResetToken').value = resetTokenFromUrl; window.history.replaceState(null, '', window.location.pathname); }
