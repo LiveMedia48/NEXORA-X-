@@ -99,6 +99,15 @@ def test_scim_api_requires_dedicated_token_and_supports_lifecycle(monkeypatch):
     assert listed.status_code == 200
     assert listed.json()["totalResults"] == 1
 
+    replaced = client.put(path + "/" + body["id"], headers=headers, json={
+        "externalId": "scim-api-test-1",
+        "userName": "scim.api.user@example.test",
+        "displayName": "Replaced SCIM Name",
+        "active": True,
+    })
+    assert replaced.status_code == 200
+    assert replaced.json()["displayName"] == "Replaced SCIM Name"
+
     patched = client.patch(path + "/" + body["id"], headers=headers, json={
         "Operations": [{"op": "replace", "path": "active", "value": False}]
     })
@@ -106,3 +115,11 @@ def test_scim_api_requires_dedicated_token_and_supports_lifecycle(monkeypatch):
     assert patched.json()["active"] is False
     deleted = client.delete(path + "/" + body["id"], headers=headers)
     assert deleted.status_code == 204
+
+
+def test_scim_token_requires_high_entropy_secret(monkeypatch):
+    from nexora.main import validate_startup_security
+    monkeypatch.setattr(settings, "app_env", "development")
+    monkeypatch.setattr(settings, "scim_token", SecretStr("too-short"))
+    with pytest.raises(RuntimeError, match="SCIM_TOKEN"):
+        validate_startup_security()
