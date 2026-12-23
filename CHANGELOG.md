@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.17.0 — 2026-12-23
+
+- Added optional Redis-backed atomic sliding-window API rate limiting shared across application replicas.
+- Configured Docker Compose to run a private bounded-memory Redis service for shared API limits.
+- Redis failures fail closed with HTTP 503 instead of silently downgrading to per-process protection.
+- Retained the local in-memory limiter for development when `REDIS_URL` is unset.
+- Added tests for atomic key/window arguments, local fallback and Redis outage behavior.
+
 ## 0.16.0 — 2026-12-23
 
 - Added the versioned `nexora_core_smoke_v1` evaluation suite covering exact instruction following and arithmetic checks.

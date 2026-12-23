@@ -2,6 +2,7 @@
 import hmac
 import ipaddress
 import time
+import uuid
 from urllib.parse import urlparse
 from collections import deque
 from threading import Lock
@@ -23,9 +24,42 @@ from nexora.storage.tenancy import set_current_workspace, reset_current_workspac
 
 _REQUEST_BUCKETS: dict[str, deque[float]] = {}
 _REQUEST_BUCKETS_LOCK = Lock()
+_REDIS_CLIENT = None
+_REDIS_CLIENT_LOCK = Lock()
+
+_RATE_LIMIT_LUA = """
+local clock = redis.call('TIME')
+local now = (tonumber(clock[1]) * 1000) + math.floor(tonumber(clock[2]) / 1000)
+local window = tonumber(ARGV[1])
+redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', now - window)
+redis.call('ZADD', KEYS[1], now, ARGV[2])
+local count = redis.call('ZCARD', KEYS[1])
+redis.call('PEXPIRE', KEYS[1], window)
+return count
+"""
+
+
+def _redis_rate_limited(client_ip: str) -> bool:
+    global _REDIS_CLIENT
+    if _REDIS_CLIENT is None:
+        with _REDIS_CLIENT_LOCK:
+            if _REDIS_CLIENT is None:
+                import redis
+                _REDIS_CLIENT = redis.Redis.from_url(
+                    settings.redis_url, socket_connect_timeout=1,
+                    socket_timeout=1, health_check_interval=30,
+                    decode_responses=True,
+                )
+    count = _REDIS_CLIENT.eval(
+        _RATE_LIMIT_LUA, 1, f"nexora:rate-limit:{client_ip}",
+        60_000, uuid.uuid4().hex,
+    )
+    return int(count) > settings.api_rate_limit_per_minute
 
 
 def _rate_limited(client_ip: str, now: float | None = None) -> bool:
+    if settings.redis_url:
+        return _redis_rate_limited(client_ip)
     current = time.monotonic() if now is None else now
     cutoff = current - 60.0
     with _REQUEST_BUCKETS_LOCK:
@@ -155,7 +189,18 @@ async def protect_api(request: Request, call_next):
     if request.url.path.startswith("/api/"):
         started = time.perf_counter()
         client_ip = _client_ip(request)
-        if _rate_limited(client_ip):
+        try:
+            limited = _rate_limited(client_ip)
+        except Exception:
+            # Never silently downgrade a configured distributed limiter to per-process limits.
+            request_metrics.observe(request.method, "__rate_limit_backend_unavailable__", 503,
+                                    time.perf_counter() - started)
+            return _security_headers(JSONResponse(
+                status_code=503,
+                content={"detail": "Rate-limit service temporarily unavailable"},
+                headers={"Retry-After": "5"},
+            ))
+        if limited:
             response = JSONResponse(status_code=429, content={"detail": "API rate limit exceeded"},
                                      headers={"Retry-After": "60"})
             request_metrics.observe(request.method, "__rate_limited__", 429,

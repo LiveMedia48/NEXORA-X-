@@ -29,6 +29,7 @@ docker compose up -d --build
 ```
 
 The Compose configuration:
+- Starts a private Redis 7 service for atomic shared API rate limiting. Redis is not published to the host; the API connects over the Compose network. The limiter fails closed with HTTP 503 if Redis is unavailable. For a custom Redis endpoint set `REDIS_URL`.
 - Requires `API_ACCESS_TOKEN` and sets `APP_ENV=production`.
 - Binds the service to `127.0.0.1:8000`, not all network interfaces.
 - Runs the container as an unprivileged user.
@@ -71,14 +72,14 @@ For a custom database path, pass `-DatabasePath` too. For a custom backup path:
 
 Use `GET /health` for liveness and `GET /ready` for database-backed readiness. The readiness endpoint runs SQLite quick-check and foreign-key validation and returns HTTP 503 if the database is unhealthy. Configure container orchestration or reverse proxies to use `/ready` for traffic readiness and `/health` for process liveness.
 
-NEXORA-X exposes Prometheus text-format request counters and latency histograms at `GET /api/v1/metrics`. The endpoint is covered by the same bearer-token authentication and rate limit as other API routes. Configure your Prometheus scraper with an `Authorization: Bearer <API_ACCESS_TOKEN>` header and protect that secret as a deployment credential. Metrics are held in process memory and reset on restart; when running multiple workers or replicas, scrape each process or use an external aggregation layer. Avoid publishing this endpoint to unauthenticated networks.
+NEXORA-X exposes Prometheus text-format request counters and latency histograms at `GET /api/v1/metrics`. The endpoint is covered by the same bearer-token authentication and rate limit as other API routes. Configure your Prometheus scraper with an `Authorization: Bearer <API_ACCESS_TOKEN>` header and protect that secret as a deployment credential. Metrics are held in process memory and reset on restart; when running multiple workers or replicas, scrape each process or use an external aggregation layer. API rate limits can be shared across replicas with the optional Redis backend; task queue coordination still uses same-host SQLite and is not multi-host safe. Avoid publishing this endpoint to unauthenticated networks.
 
 ## Reverse proxy and public hosting
 
 The Compose file intentionally binds to loopback. If publishing behind a reverse proxy:
 - Terminate TLS at the proxy and enable HTTPS.
 - Keep the upstream private on the host/container network.
-- Add request-size limits, rate limiting, monitoring and access logs at the proxy.
+- Add request-size limits, edge rate limiting, monitoring and access logs at the proxy. The application rate limiter uses Redis in Compose; set `REDIS_URL` for a shared backend outside Compose.
 - Store `API_ACCESS_TOKEN` in the deployment platform's secret manager.
 - Restrict dashboard and API access to intended operators.
 - Set TRUSTED_PROXY_IPS to a JSON list of exact proxy IPs/CIDRs (for example ["10.0.0.10","10.0.1.0/24"]). Only those peers may supply X-Forwarded-For. Leave it empty for direct connections; never trust forwarded headers from arbitrary peers.
