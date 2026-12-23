@@ -13,7 +13,7 @@ NEXORA-X is a modular platform for researching and integrating emerging technolo
 - Dashboard: `http://127.0.0.1:8000/dashboard`
 - API docs: `http://127.0.0.1:8000/docs`
 - SQLite persistence for research notes, digital-twin snapshots, agent tasks and audit events.
-- Agent task listing and lookup across application restarts.
+- Agent task listing and lookup across application restarts.\n- Sequential multi-step agent workflows (up to 10 steps), persisted workflow history and per-tool approval enforcement.\n- Agent tools for DNA analysis, circular orbit calculation, XRD d-spacing and quantum statevector simulation; robot simulation requires approval.
 - Allow-listed local agent tools; energy simulation requires explicit approval.
 - Optional bearer-token protection for every `/api/*` endpoint.
 - Production mode refuses to start without an API access token.
@@ -85,7 +85,7 @@ The application refuses to start in production mode if the token is missing. Kee
 | `GET, POST /api/v1/storage/research-notes` | Persistent research notes |
 | `POST /api/v1/agents/tasks` | Execute an allow-listed agent tool |
 | `GET /api/v1/agents/tasks` | Recent durable task history |
-| `GET /api/v1/agents/tasks/{task_id}` | Read a task result |
+| `GET /api/v1/agents/tasks/{task_id}` | Read a task result |\n| `POST /api/v1/agents/workflows` | Run a bounded sequential multi-tool workflow |\n| `GET /api/v1/agents/workflows` | Workflow history |\n| `GET /api/v1/agents/workflows/{workflow_id}` | Read workflow results |
 | `GET /api/v1/agents/permissions` | Tool permission list |
 | `POST /api/v1/ai/generate` | Local demo, local Ollama model or optional OpenAI generation |
 | `POST /api/v1/digital-twins/state` | Save twin state |
