@@ -43,3 +43,8 @@ default_permissions.register(ToolPermission(
     tool_name="read_capabilities", allowed=True, requires_approval=False,
     description="Read the public capability catalog."
 ))
+
+default_permissions.register(ToolPermission(
+    tool_name="energy_balance", allowed=True, requires_approval=True,
+    description="Run a bounded local energy-balance simulation."
+))
