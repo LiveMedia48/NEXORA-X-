@@ -487,13 +487,13 @@ class IdentityStore:
                 (workspace_id, scim_id)).fetchone()
             if row is None:
                 continue
-            groups = db.execute("""SELECT g.display_name FROM scim_group_members m
+            groups = db.execute("""SELECT g.external_id FROM scim_group_members m
                 JOIN scim_groups g ON g.workspace_id=m.workspace_id AND g.group_id=m.group_id
                 WHERE m.workspace_id=? AND m.scim_id=?""",
                 (workspace_id, scim_id)).fetchall()
-            mapped_roles = [mapping[name["display_name"].strip().casefold()]
+            mapped_roles = [mapping[name["external_id"].strip().casefold()]
                             for name in groups
-                            if name["display_name"].strip().casefold() in mapping]
+                            if name["external_id"].strip().casefold() in mapping]
             desired = max(mapped_roles, key=lambda role: rank[role]) if mapped_roles else "viewer"
             if row["role"] == desired:
                 continue
