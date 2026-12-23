@@ -33,7 +33,7 @@ This page describes the actual behavior present in the repository. "Implemented"
 - IoT telemetry payload validation; no live device connector.
 - Right-handed 3D rigid-transform calculator; no XR headset runtime.
 - Ideal two-body circular Earth orbit calculator; excludes mission-grade perturbations.
-- Discrete-time leaky integrate-and-fire neuron simulator.
+- Discrete-time leaky integrate-and-fire neuron and ideal lossless Mach-Zehnder photonic interferometer simulators.
 - Bragg-law XRD d-spacing calculator; no materials database or laboratory integration.
 - Defensive configuration baseline checks over supplied values; not a vulnerability scanner or penetration test.
 - Digital-twin state snapshots and history; no live industrial sensor connection.
