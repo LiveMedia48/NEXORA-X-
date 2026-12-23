@@ -72,12 +72,12 @@ async def protect_api(request: Request, call_next):
         if _rate_limited(client_ip):
             response = JSONResponse(status_code=429, content={"detail": "API rate limit exceeded"},
                                      headers={"Retry-After": "60"})
-            request_metrics.observe(request.method, request.url.path, 429,
+            request_metrics.observe(request.method, "__rate_limited__", 429,
                                     time.perf_counter() - started)
             return _security_headers(response)
         expected = settings.api_access_token
         if settings.app_env.lower() == "production" and not expected:
-            request_metrics.observe(request.method, request.url.path, 503,
+            request_metrics.observe(request.method, "__auth_not_configured__", 503,
                                     time.perf_counter() - started)
             return _security_headers(JSONResponse(
                 status_code=503, content={"detail": "API authentication is not configured"}))
@@ -86,7 +86,7 @@ async def protect_api(request: Request, call_next):
             prefix = "Bearer "
             token = supplied[len(prefix):] if supplied.startswith(prefix) else ""
             if not token or not hmac.compare_digest(token, expected):
-                request_metrics.observe(request.method, request.url.path, 401,
+                request_metrics.observe(request.method, "__unauthorized__", 401,
                                         time.perf_counter() - started)
                 return _security_headers(JSONResponse(
                     status_code=401, content={"detail": "Valid bearer token required"},
@@ -94,7 +94,7 @@ async def protect_api(request: Request, call_next):
     response = await call_next(request)
     if request.url.path.startswith("/api/") and request.url.path != "/api/v1/metrics":
         route = request.scope.get("route")
-        route_label = getattr(route, "path", request.url.path)
+        route_label = getattr(route, "path", "__unmatched__")
         request_metrics.observe(request.method, route_label, response.status_code,
                                 time.perf_counter() - started)
     return _security_headers(response)
