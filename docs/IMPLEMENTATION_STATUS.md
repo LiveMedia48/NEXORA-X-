@@ -48,7 +48,7 @@ This page describes the actual behavior present in the repository. "Implemented"
 ## Production integrations still requiring external systems
 
 - Multi-user identity, roles, tenant isolation, password recovery and session lifecycle.
-- Parallel DAG execution, scheduled jobs, distributed worker coordination and OS/container-level worker isolation. A standalone single-process polling worker is included; queue claims and leases are coordinated through SQLite.
+- Scheduled jobs, distributed worker coordination and OS/container-level worker isolation. Agent workflows support bounded in-process DAG execution; the standalone queue worker is single-process and queue claims/leases are coordinated through SQLite.
 - Advanced AI model lifecycle, evaluation, governance and additional provider adapters.
 - Physical robotics drivers, certified safety interlocks and hardware validation.
 - Quantum hardware accounts/providers and hardware-noise models.
