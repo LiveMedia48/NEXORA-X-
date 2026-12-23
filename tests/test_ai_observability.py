@@ -97,3 +97,21 @@ def test_model_health_detects_same_suite_quality_drift(tmp_path, monkeypatch):
     assert health["alert"] is True
     assert health["runs_compared"] == 2
     assert health["drift_delta"] == -0.1
+
+
+
+def test_runtime_event_retention_prunes_records_older_than_90_days(tmp_path):
+    from datetime import datetime, timedelta, timezone
+    database = SQLiteStore(str(tmp_path / "runtime-retention.db"))
+    old = (datetime.now(timezone.utc) - timedelta(days=91)).isoformat()
+    now = datetime.now(timezone.utc).isoformat()
+    database.record_ai_runtime_event({
+        "event_id": "old-event", "provider": "openai", "model_name": "gpt-old",
+        "status": "success", "latency_ms": 10, "occurred_at": old,
+    })
+    database.record_ai_runtime_event({
+        "event_id": "new-event", "provider": "openai", "model_name": "gpt-new",
+        "status": "success", "latency_ms": 10, "occurred_at": now,
+    })
+    events = database.list_ai_runtime_events("0000")
+    assert [item["model_name"] for item in events] == ["gpt-new"]
