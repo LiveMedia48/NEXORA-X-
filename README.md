@@ -23,7 +23,7 @@ NEXORA-X is a modular platform for researching and integrating emerging technolo
 - Authenticated Prometheus request counters and latency histograms at `GET /api/v1/metrics` (process-local, bounded-memory).
 - Defensive AST-based source audit detects selected unsafe code patterns without executing or retaining submitted source.
 - Production mode refuses to start without an API access token.
-- Local echo demo, optional local Ollama model adapter, and optional OpenAI Responses API adapter using the operator's own `OPENAI_API_KEY`.
+- Local echo demo plus Ollama, OpenAI Responses API, Anthropic Messages API and Google Gemini generateContent adapters; cloud provider keys remain server-side.
 - Deterministic energy simulation, defensive configuration baseline, bounded robot simulator and a pure-Python quantum statevector simulator (up to 12 qubits).
 - Research calculators for DNA sequence statistics, IoT telemetry validation, 3D spatial transforms, ideal circular orbits, offline EEG band-power analysis, leaky integrate-and-fire neurons, photonic Mach-Zehnder simulation and XRD d-spacing.
 - Windows PowerShell setup/run/test scripts, non-root Docker image and Docker Compose deployment.
