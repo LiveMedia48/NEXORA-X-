@@ -6,7 +6,7 @@ Created by **Mani Thrissur 48** · GitHub: [@LiveMedia48](https://github.com/Liv
 
 NEXORA-X is a modular platform for researching and integrating emerging technologies: AI, AGI research, autonomous agents, robotics, quantum computing, cybersecurity, biotechnology, spatial computing, digital twins, brain-computer interfaces, edge AI/IoT, advanced materials, future energy, space technology and advanced computing.
 
-> **Version: 0.6.0.** The repository contains a runnable FastAPI backend, browser dashboard, SQLite persistence, durable agent task history, a permission-gated local tool runtime, optional bearer-token API protection, Ollama/OpenAI/Anthropic/Gemini AI adapters, digital-twin history, dependency-aware agent workflow DAGs with bounded parallel execution, research calculators across multiple technology domains, secure Docker deployment and automated CI tests.
+> **Version: 0.7.0.** The repository contains a runnable FastAPI backend, browser dashboard, SQLite persistence, durable agent task history, a permission-gated local tool runtime, optional bearer-token API protection, Ollama/OpenAI/Anthropic/Gemini AI adapters, digital-twin history, dependency-aware agent workflow DAGs with bounded parallel execution, research calculators across multiple technology domains, secure Docker deployment and automated CI tests.
 
 ## Current features
 
@@ -24,6 +24,7 @@ NEXORA-X is a modular platform for researching and integrating emerging technolo
 - Defensive AST-based source audit detects selected unsafe code patterns without executing or retaining submitted source.
 - Production mode refuses to start without an API access token.
 - Local echo demo plus Ollama, OpenAI Responses API, Anthropic Messages API and Google Gemini generateContent adapters; cloud provider keys remain server-side.
+- AI provider registry, configurable fallback order, sanitized fallback outcomes and a bounded evaluation API with latency and response-quality checks.
 - Deterministic energy simulation, defensive configuration baseline, bounded robot simulator and a pure-Python quantum statevector simulator (up to 12 qubits).
 - Research calculators for DNA sequence statistics, IoT telemetry validation, 3D spatial transforms, ideal circular orbits, offline EEG band-power analysis, leaky integrate-and-fire neurons, photonic Mach-Zehnder simulation and XRD d-spacing.
 - Windows PowerShell setup/run/test scripts, non-root Docker image and Docker Compose deployment.
@@ -135,7 +136,10 @@ The application refuses to start in production mode if the token is missing. Pro
 | `GET, POST /api/v1/auth/users` | List users / create user (admin only) |
 | `PATCH /api/v1/auth/users/{user_id}/role` | Change user role (admin only) |
 | `PATCH /api/v1/auth/users/{user_id}/status` | Disable or re-enable a user (admin only) |
-| `POST /api/v1/ai/generate` | Local demo, local Ollama model or optional OpenAI generation |
+| `POST /api/v1/ai/generate` | Explicit provider generation |
+| `GET /api/v1/ai/providers` | Provider/model configuration inventory (no secrets; reachability not assumed) |
+| `POST /api/v1/ai/generate/auto` | Policy-ordered generation using configured providers only |
+| `POST /api/v1/ai/evaluate` | Bounded operator-supplied evaluation cases; may incur provider charges |
 | `POST /api/v1/digital-twins/state` | Save twin state |
 | `GET /api/v1/digital-twins/{twin_id}` | Read twin state |
 | `GET /api/v1/digital-twins/{twin_id}/history` | Read twin snapshot history |
@@ -185,7 +189,7 @@ Intervals are bounded to 30 seconds–30 days. Sensitive tools still require exp
 
 ## API keys and external services
 
-The local foundation runs without API keys or paid subscriptions. To use a real local model, install Ollama, pull a model (for example `ollama pull qwen2.5:3b`), and select `ollama` in the dashboard. The Ollama adapter accepts loopback URLs only. When an optional module uses an external AI provider, cloud platform, database, robot, XR/BCI device or other service, each installer/developer must provide their own credentials, SDKs, drivers and permissions. Store real values only in your local, untracked `.env`; never commit secrets or expose provider keys in frontend code.
+The local foundation runs without API keys or paid subscriptions. To use a real local model, install Ollama, pull a model (for example `ollama pull qwen2.5:3b`), and select `ollama` in the dashboard. The Ollama adapter accepts loopback URLs only. Set `AI_PROVIDER_ORDER` to a JSON array such as `[\"openai\",\"anthropic\",\"gemini\",\"ollama\"]` to control automatic fallback. Only configured providers are attempted; provider reachability is checked only by an actual request. `POST /api/v1/ai/evaluate` sends each supplied prompt to the selected provider and may incur charges. When an optional module uses an external AI provider, cloud platform, database, robot, XR/BCI device or other service, each installer/developer must provide their own credentials, SDKs, drivers and permissions. Store real values only in your local, untracked `.env`; never commit secrets or expose provider keys in frontend code.
 
 ## Security principles
 
