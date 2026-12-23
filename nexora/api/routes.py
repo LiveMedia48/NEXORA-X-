@@ -1384,7 +1384,7 @@ def scim_create_group(payload: SCIMGroupInput, response: Response) -> dict[str, 
         item = identity_store.create_scim_group(
             payload.external_id, payload.display_name,
             _scim_member_ids(payload.members), settings.scim_workspace_id,
-            role_mapping=settings.scim_role_mapping,
+            role_mapping=settings.scim_role_mapping_data(),
         )
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
@@ -1412,7 +1412,7 @@ def scim_replace_group(group_id: str, payload: SCIMGroupInput) -> dict[str, obje
             group_id, settings.scim_workspace_id,
             display_name=payload.display_name,
             replace_members=_scim_member_ids(payload.members),
-            role_mapping=settings.scim_role_mapping,
+            role_mapping=settings.scim_role_mapping_data(),
         )
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
@@ -1452,7 +1452,7 @@ def scim_patch_group(group_id: str, payload: SCIMPatchInput) -> dict[str, object
         item = identity_store.update_scim_group(
             group_id, settings.scim_workspace_id, display_name,
             add_members, remove_members, replace_members,
-            role_mapping=settings.scim_role_mapping,
+            role_mapping=settings.scim_role_mapping_data(),
         )
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
@@ -1465,7 +1465,7 @@ def scim_patch_group(group_id: str, payload: SCIMPatchInput) -> dict[str, object
 def scim_delete_group(group_id: str) -> Response:
     if not identity_store.delete_scim_group(
             group_id, settings.scim_workspace_id,
-            role_mapping=settings.scim_role_mapping,
+            role_mapping=settings.scim_role_mapping_data(),
         ):
         raise HTTPException(status_code=404, detail="SCIM group not found")
     return Response(status_code=204)
