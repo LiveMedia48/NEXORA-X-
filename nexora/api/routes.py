@@ -549,7 +549,8 @@ def create_agent_schedule(payload: AgentScheduleInput, request: Request) -> dict
         "created_at": now.isoformat(), "updated_at": now.isoformat(),
     }
     store.create_schedule(schedule)
-    audit_log.record(payload.agent_name, "agent_schedule_created", schedule["job_id"],
+    actor = getattr(request.state, "principal", {}).get("email", payload.agent_name)
+    audit_log.record(actor, "agent_schedule_created", schedule["job_id"],
                      details={"tool_name": payload.tool_name,
                               "interval_seconds": payload.interval_seconds})
     return schedule
