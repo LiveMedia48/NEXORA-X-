@@ -121,5 +121,5 @@ def simulate_quantum_circuit(qubits: int, gates: list[str | dict[str, Any]]) -> 
     return {"mode": "statevector-simulation", "qubits": qubits,
             "gate_count": len(applied), "gates": applied,
             "probabilities": probabilities, "statevector": statevector,
-            "normalization": round(norm, 12),
+            "normalization": round(norm, 12),\n            "qubit_ordering": "qubit 0 is the least-significant bit in basis labels",
             "note": "Ideal noiseless statevector from |0...0>; not a physical quantum device."}
