@@ -1,8 +1,10 @@
 """API routers for research, agents, simulations and integrations."""
 
+import math
+
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import Response
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from nexora.agents.permissions import PermissionDenied
 from nexora.agents.runtime import agent_runtime
@@ -21,8 +23,23 @@ router = APIRouter(prefix="/api/v1")
 
 
 class APIInput(BaseModel):
-    """Shared strict numeric validation for all public API payloads."""
+    """Reject non-finite numbers, including values nested in flexible JSON fields."""
     model_config = ConfigDict(allow_inf_nan=False)
+
+    @model_validator(mode="before")
+    @classmethod
+    def reject_non_finite_numbers(cls, value):
+        def inspect(item):
+            if isinstance(item, float) and not math.isfinite(item):
+                raise ValueError("Numeric values must be finite")
+            if isinstance(item, dict):
+                for nested in item.values():
+                    inspect(nested)
+            elif isinstance(item, (list, tuple)):
+                for nested in item:
+                    inspect(nested)
+        inspect(value)
+        return value
 
 
 class ResearchNoteInput(APIInput):
