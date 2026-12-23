@@ -18,7 +18,7 @@ NEXORA-X is a modular platform for researching and integrating emerging technolo
 - Optional bearer-token protection for every `/api/*` endpoint.
 - Production mode refuses to start without an API access token.
 - Local echo demo, optional local Ollama model adapter, and optional OpenAI Responses API adapter using the operator's own `OPENAI_API_KEY`.
-- Deterministic energy simulation, defensive configuration baseline, robot simulator and quantum gate validator.
+- Deterministic energy simulation, defensive configuration baseline, bounded robot simulator and a pure-Python quantum statevector simulator (up to 12 qubits).\n- Research calculators for DNA sequence statistics, IoT telemetry validation, 3D spatial transforms, ideal circular orbits, leaky integrate-and-fire neurons and XRD d-spacing.
 - GitHub Actions CI and Dockerfile.
 
 ## Technology domains
@@ -92,7 +92,7 @@ The application refuses to start in production mode if the token is missing. Kee
 | `GET /api/v1/digital-twins/{twin_id}` | Read twin state |
 | `POST /api/v1/simulations/energy-balance` | Energy balance simulation |
 | `POST /api/v1/hardware/robot-simulator` | Software-only robot demo |
-| `POST /api/v1/quantum/circuit-validation` | Quantum gate validation |
+| `POST /api/v1/quantum/circuit-validation` | Quantum statevector simulation (up to 12 qubits) |\n| `POST /api/v1/biotech/dna/analyze` | Basic DNA sequence analysis |\n| `POST /api/v1/edge-iot/telemetry/validate` | IoT telemetry validation |\n| `POST /api/v1/spatial/transforms/compose` | 3D rigid transform calculation |\n| `POST /api/v1/space/orbits/circular` | Ideal circular Earth orbit calculation |\n| `POST /api/v1/advanced-computing/lif-neuron` | Neuromorphic LIF neuron simulation |\n| `POST /api/v1/materials/xrd/d-spacing` | Bragg-law XRD d-spacing calculation |
 | `POST /api/v1/security/baseline` | Defensive configuration checklist |
 | `GET /api/v1/security/audit-events` | In-memory security audit events |
 | `GET /api/v1/system/diagnostics` | Basic runtime diagnostics |
