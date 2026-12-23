@@ -171,7 +171,7 @@ class AgentOrchestrator:
         store.update_workflow(workflow["workflow_id"], workflow["status"],
                               ordered_results, workflow["error"])
         audit_log.record(
-            agent_name, "agent_workflow_" + workflow["status], workflow["workflow_id"],
+            agent_name, "agent_workflow_" + workflow["status"], workflow["workflow_id"],
             outcome="success" if workflow["status"] == "completed" else workflow["status"],
             details={"step_count": len(normalized), "parallel_dag": True},
         )
