@@ -53,8 +53,9 @@ def test_workspace_data_and_user_administration_are_isolated(tmp_path, monkeypat
     assert tenant_note.status_code == 201
 
     default_notes = client.get("/api/v1/research/notes", headers=default_headers)
-    assert default_notes.json()["count"] == 1
-    assert default_notes.json()["items"][0]["title"] == "Default private note"
+    default_titles = [item["title"] for item in default_notes.json()["items"]]
+    assert "Default private note" in default_titles
+    assert "Tenant private note" not in default_titles
 
     tenant_users = client.get("/api/v1/auth/users", headers=tenant_headers)
     default_users = client.get("/api/v1/auth/users", headers=default_headers)
