@@ -8,6 +8,8 @@ from contextlib import closing
 from pathlib import Path
 from uuid import uuid4
 
+from nexora.storage.schema_version import SCHEMA_VERSION
+
 
 def _integrity(path: Path) -> tuple[str, int, int]:
     with closing(sqlite3.connect(str(path))) as connection:
@@ -43,11 +45,11 @@ def backup_database(source_path: str, destination_path: str) -> dict[str, str | 
 
 
 def restore_database(backup_path: str, destination_path: str,
-                     expected_schema_version: int = 1) -> dict[str, str | int]:
-    """Atomically replace an offline database with a verified backup.
+                     expected_schema_version: int | None = None) -> dict[str, str | int]:
+    """Atomically restore a verified backup after obtaining an exclusive DB lock.
 
-    The destination must not be open by a running NEXORA-X process. A same-directory
-    temporary file ensures os.replace is atomic on the destination filesystem.
+    Stop NEXORA-X before restoring. An active writer causes a safe abort. Existing
+    WAL/SHM sidecars are quarantined so stale pages cannot replay into the restored DB.
     """
     source = Path(backup_path).expanduser().resolve()
     destination = Path(destination_path).expanduser().resolve()
@@ -55,6 +57,8 @@ def restore_database(backup_path: str, destination_path: str,
         raise FileNotFoundError(f"Backup file not found: {source}")
     if source == destination:
         raise ValueError("Backup and destination must be different files")
+    if expected_schema_version is None:
+        expected_schema_version = SCHEMA_VERSION
     integrity, violations, version = _integrity(source)
     if integrity != "ok" or violations:
         raise sqlite3.DatabaseError("Backup failed integrity or foreign-key validation")
@@ -63,8 +67,27 @@ def restore_database(backup_path: str, destination_path: str,
             f"Backup schema version {version} is newer than supported version "
             f"{expected_schema_version}"
         )
+
     destination.parent.mkdir(parents=True, exist_ok=True)
+    lock_connection = None
+    if destination.exists():
+        try:
+            lock_connection = sqlite3.connect(
+                str(destination), timeout=0.25, isolation_level=None
+            )
+            lock_connection.execute("PRAGMA busy_timeout=250")
+            lock_connection.execute("BEGIN EXCLUSIVE")
+        except sqlite3.OperationalError as exc:
+            if lock_connection is not None:
+                lock_connection.close()
+            raise RuntimeError(
+                "Cannot safely restore: database is locked by an active process. "
+                "Stop NEXORA-X and retry."
+            ) from exc
+
     temporary = destination.with_name(f".{destination.name}.{uuid4().hex}.restore")
+    sidecars = [Path(f"{destination}-wal"), Path(f"{destination}-shm")]
+    quarantined: list[tuple[Path, Path]] = []
     try:
         with closing(sqlite3.connect(str(source))) as source_db:
             with closing(sqlite3.connect(str(temporary))) as target_db:
@@ -73,9 +96,41 @@ def restore_database(backup_path: str, destination_path: str,
         copied_integrity, copied_violations, copied_version = _integrity(temporary)
         if copied_integrity != "ok" or copied_violations or copied_version != version:
             raise sqlite3.DatabaseError("Restored temporary database failed verification")
-        os.replace(temporary, destination)
+
+        if lock_connection is not None:
+            lock_connection.execute("ROLLBACK")
+            lock_connection.close()
+            lock_connection = None
+
+        for sidecar in sidecars:
+            if sidecar.exists():
+                parked = sidecar.with_name(f".{sidecar.name}.{uuid4().hex}.stale")
+                os.replace(sidecar, parked)
+                quarantined.append((sidecar, parked))
+        try:
+            os.replace(temporary, destination)
+        except Exception:
+            for original, parked in reversed(quarantined):
+                if parked.exists():
+                    os.replace(parked, original)
+            quarantined.clear()
+            raise
+        for _, parked in quarantined:
+            parked.unlink(missing_ok=True)
+        quarantined.clear()
     finally:
+        if lock_connection is not None:
+            try:
+                lock_connection.execute("ROLLBACK")
+            except sqlite3.Error:
+                pass
+            lock_connection.close()
         temporary.unlink(missing_ok=True)
+        for original, parked in quarantined:
+            if parked.exists() and not original.exists():
+                os.replace(parked, original)
+            else:
+                parked.unlink(missing_ok=True)
     return {"backup": str(source), "destination": str(destination),
             "schema_version": version, "integrity": "ok"}
 
