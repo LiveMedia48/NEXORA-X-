@@ -119,7 +119,7 @@ class RobotSimulationInput(BaseModel):
 
 class QuantumSimulationInput(BaseModel):
     qubits: int = Field(ge=1, le=12)
-    gates: list[str] = Field(default_factory=list, max_length=256)
+    gates: list[str | dict[str, object]] = Field(default_factory=list, max_length=256)
 
 
 @router.get("/system/diagnostics", tags=["system"])
