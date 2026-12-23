@@ -684,7 +684,7 @@ class SQLiteStore:
         return {
             "model_id": row["model_id"], "provider": row["provider"],
             "model_name": row["model_name"], "version": row["version"],
-            "enabled": bool(row["enabled"]), "metadata": loads(row["metadata_json"]),
+            "enabled": bool(row["enabled"]), "metadata": json.loads(row["metadata_json"]),
             "created_by": row["created_by"], "created_at": row["created_at"],
             "updated_at": row["updated_at"],
         }
@@ -696,7 +696,7 @@ class SQLiteStore:
                 VALUES(?,?,?,?,?,?,?,?,?)""",
                 (record["model_id"], record["provider"], record["model_name"],
                  record["version"], int(record.get("enabled", True)),
-                 dumps(record.get("metadata", {})), record["created_by"],
+                 json.dumps(record.get("metadata", {}), allow_nan=False), record["created_by"],
                  record["created_at"], record["updated_at"]))
             row = db.execute("SELECT * FROM ai_models WHERE model_id=?",
                              (record["model_id"],)).fetchone()
@@ -733,7 +733,7 @@ class SQLiteStore:
                  record["started_at"], record["finished_at"], record["total"],
                  record["passed"], record["failed"], record["pass_rate"],
                  record["latency_mean_ms"], record["latency_p95_ms"],
-                 dumps(record["results"]), record["created_by"]))
+                 json.dumps(record["results"], allow_nan=False), record["created_by"]))
         return record
 
     def list_ai_evaluation_runs(self, model_id: str | None = None,
@@ -756,7 +756,7 @@ class SQLiteStore:
             "finished_at": row["finished_at"], "total": row["total"],
             "passed": row["passed"], "failed": row["failed"],
             "pass_rate": row["pass_rate"], "latency_mean_ms": row["latency_mean_ms"],
-            "latency_p95_ms": row["latency_p95_ms"], "results": loads(row["results_json"]),
+            "latency_p95_ms": row["latency_p95_ms"], "results": json.loads(row["results_json"]),
             "created_by": row["created_by"],
         } for row in rows]
 
