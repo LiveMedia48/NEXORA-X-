@@ -1,6 +1,6 @@
 # NEXORA-X implementation status
 
-Last updated: 2026-12-23 · Package version: 0.18.0
+Last updated: 2026-12-23 · Package version: 0.19.0
 
 This page describes the actual behavior present in the repository. "Implemented" means a local function or API exists and is covered by automated tests; it does not imply a live connection to external equipment or a certified engineering model.
 
@@ -17,7 +17,7 @@ This page describes the actual behavior present in the repository. "Implemented"
 - Password recovery: optional SMTP delivery, non-enumerating request responses, 15-minute single-use hashed tokens, per-account cooldown and revocation of all existing sessions after reset.
 - Optional email verification: `REQUIRE_EMAIL_VERIFICATION=true` requires verified email for admin-created accounts and new workspace owners; 30-minute single-use hashed tokens, 60-second resend cooldown and generic request responses. Bootstrap admin and pre-existing users remain verified.
 - Optional OpenID Connect SSO: Authlib discovery, authorization-code flow with signed short-lived state cookie, verified-email account linking, default-workspace viewer provisioning and MFA-claim enforcement for accounts with local TOTP enabled.
-- Optional workspace-scoped SCIM 2.0 Users provisioning: dedicated service token, least-privilege viewer provisioning, verified-email-only same-workspace linking, filtered pagination, active/displayName patch, deactivation and session revocation. Schema v10 stores external identity mappings.
+- Optional workspace-scoped SCIM 2.0 Users and Groups provisioning: dedicated service token, least-privilege viewer provisioning, verified-email-only same-workspace linking, filtered pagination, active/displayName patch, deactivation/session revocation, group discovery and membership lifecycle. Schema v11 stores external identities and group memberships.
 - Full-workspace backup/restore includes the central identity database, each existing tenant database and a validated manifest; PowerShell backup/restore scripts use this format.
 - Optional RFC 6238 TOTP MFA with Fernet-encrypted secrets, one-time hashed recovery codes, MFA-enforced login and authenticated enrollment/disable APIs. Requires a persistent `MFA_ENCRYPTION_KEY` backup.
 - Production mode refuses to start without a configured API token.
@@ -63,7 +63,7 @@ This page describes the actual behavior present in the repository. "Implemented"
 
 ## Production integrations still requiring external systems
 
-- SAML SSO, SCIM Groups, IdP group-to-role mapping and production validation with a real identity provider. Generic OIDC SSO and SCIM Users provisioning are implemented but require operator-supplied IdP and SCIM credentials.
+- SAML SSO, IdP group-to-role mapping and production validation with a real identity provider. SCIM Groups currently manage membership metadata but do not map groups to NEXORA-X roles. Generic OIDC SSO and SCIM Users provisioning are implemented but require operator-supplied IdP and SCIM credentials.
 - Multi-host worker coordination and hardened OS/container-level worker isolation. Multiple worker threads/containers can coordinate on a same-host local SQLite volume; network filesystems and multi-host SQLite are not supported. Multi-host deployment requires a server database/queue backend such as PostgreSQL plus a deployment-specific worker topology.
 - Full AI model lifecycle/version governance, external standardized benchmark compatibility, statistically meaningful quality baselines and production model monitoring. The built-in `nexora_core_smoke_v1` suite is a small internal smoke benchmark, not a broad standardized benchmark.
 - Physical robotics drivers, certified safety interlocks and hardware validation.

@@ -139,6 +139,28 @@ class IdentityStore:
                 UNIQUE(workspace_id,user_id)
             )""")
             db.execute("CREATE INDEX IF NOT EXISTS idx_scim_identity_user ON scim_identities(user_id)")
+            db.execute("""CREATE TABLE IF NOT EXISTS scim_groups (
+                group_id TEXT NOT NULL,
+                workspace_id TEXT NOT NULL,
+                external_id TEXT NOT NULL,
+                display_name TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                PRIMARY KEY(workspace_id,group_id),
+                UNIQUE(workspace_id,external_id)
+            )""")
+            db.execute("""CREATE TABLE IF NOT EXISTS scim_group_members (
+                workspace_id TEXT NOT NULL,
+                group_id TEXT NOT NULL,
+                scim_id TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                PRIMARY KEY(workspace_id,group_id,scim_id),
+                FOREIGN KEY(workspace_id,group_id)
+                    REFERENCES scim_groups(workspace_id,group_id) ON DELETE CASCADE,
+                FOREIGN KEY(workspace_id,scim_id)
+                    REFERENCES scim_identities(workspace_id,scim_id) ON DELETE CASCADE
+            )""")
+            db.execute("CREATE INDEX IF NOT EXISTS idx_scim_group_members_user ON scim_group_members(workspace_id,scim_id)")
 
     def _connect(self) -> sqlite3.Connection:
         db = sqlite3.connect(self.path, uri=self._uri, check_same_thread=False, timeout=10)
@@ -445,6 +467,150 @@ class IdentityStore:
             "user": self._public_user(updated), "created_at": updated["created_at"],
             "updated_at": updated["updated_at"],
         }
+
+    def create_scim_group(self, external_id: str, display_name: str,
+                          members: list[str] | None = None,
+                          workspace_id: str = "default") -> dict[str, Any]:
+        clean_external = external_id.strip() if isinstance(external_id, str) else ""
+        clean_name = display_name.strip() if isinstance(display_name, str) else ""
+        if not 1 <= len(clean_external) <= 255:
+            raise ValueError("SCIM group externalId must contain 1 to 255 characters")
+        if not 1 <= len(clean_name) <= 200:
+            raise ValueError("SCIM group displayName must contain 1 to 200 characters")
+        member_ids = sorted(set(members or []))
+        if len(member_ids) > 500:
+            raise ValueError("SCIM group cannot contain more than 500 members")
+        now, group_id = _now(), str(uuid4())
+        with self._db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if not db.execute("SELECT 1 FROM workspaces WHERE workspace_id=?",
+                              (workspace_id,)).fetchone():
+                raise ValueError("SCIM workspace not found")
+            if db.execute("SELECT 1 FROM scim_groups WHERE workspace_id=? AND external_id=?",
+                          (workspace_id, clean_external)).fetchone():
+                raise ValueError("SCIM group externalId already exists")
+            for scim_id in member_ids:
+                if not db.execute(
+                    "SELECT 1 FROM scim_identities WHERE workspace_id=? AND scim_id=?",
+                    (workspace_id, scim_id),
+                ).fetchone():
+                    raise ValueError("SCIM group member must be a provisioned user in this workspace")
+            db.execute("""INSERT INTO scim_groups
+                (group_id,workspace_id,external_id,display_name,created_at,updated_at)
+                VALUES(?,?,?,?,?,?)""",
+                (group_id, workspace_id, clean_external, clean_name, now, now))
+            db.executemany("""INSERT INTO scim_group_members
+                (workspace_id,group_id,scim_id,created_at) VALUES(?,?,?,?)""",
+                [(workspace_id, group_id, scim_id, now) for scim_id in member_ids])
+        return self.get_scim_group(group_id, workspace_id)
+
+    def get_scim_group(self, group_id: str,
+                       workspace_id: str = "default") -> dict[str, Any] | None:
+        with self._db() as db:
+            group = db.execute(
+                "SELECT * FROM scim_groups WHERE workspace_id=? AND group_id=?",
+                (workspace_id, group_id),
+            ).fetchone()
+            if group is None:
+                return None
+            rows = db.execute("""SELECT s.scim_id,s.external_id,u.email
+                FROM scim_group_members m
+                JOIN scim_identities s ON s.workspace_id=m.workspace_id AND s.scim_id=m.scim_id
+                JOIN users u ON u.user_id=s.user_id
+                WHERE m.workspace_id=? AND m.group_id=? ORDER BY u.email""",
+                (workspace_id, group_id)).fetchall()
+        return {
+            "id": group["group_id"], "external_id": group["external_id"],
+            "display_name": group["display_name"], "created_at": group["created_at"],
+            "updated_at": group["updated_at"],
+            "members": [{"value": row["scim_id"], "display": row["email"],
+                         "type": "User",
+                         "$ref": f"/api/v1/scim/v2/Users/{row['scim_id']}"}
+                        for row in rows],
+        }
+
+    def list_scim_groups(self, limit: int = 100, offset: int = 0,
+                         workspace_id: str = "default",
+                         display_name: str | None = None,
+                         external_id: str | None = None) -> list[dict[str, Any]]:
+        bounded = max(1, min(int(limit), 200))
+        safe_offset = max(0, min(int(offset), 1000000))
+        with self._db() as db:
+            rows = db.execute("""SELECT group_id FROM scim_groups
+                WHERE workspace_id=?
+                  AND (? IS NULL OR display_name=? COLLATE NOCASE)
+                  AND (? IS NULL OR external_id=? COLLATE NOCASE)
+                ORDER BY display_name LIMIT ? OFFSET ?""",
+                (workspace_id, display_name, display_name, external_id, external_id,
+                 bounded, safe_offset)).fetchall()
+        return [self.get_scim_group(row["group_id"], workspace_id) for row in rows]
+
+    def count_scim_groups(self, workspace_id: str = "default",
+                          display_name: str | None = None,
+                          external_id: str | None = None) -> int:
+        with self._db() as db:
+            return int(db.execute("""SELECT COUNT(*) FROM scim_groups
+                WHERE workspace_id=?
+                  AND (? IS NULL OR display_name=? COLLATE NOCASE)
+                  AND (? IS NULL OR external_id=? COLLATE NOCASE)""",
+                (workspace_id, display_name, display_name, external_id, external_id)
+            ).fetchone()[0])
+
+    def update_scim_group(self, group_id: str, workspace_id: str = "default",
+                          display_name: str | None = None,
+                          add_members: list[str] | None = None,
+                          remove_members: list[str] | None = None,
+                          replace_members: list[str] | None = None) -> dict[str, Any] | None:
+        clean_name = None
+        if display_name is not None:
+            clean_name = display_name.strip()
+            if not 1 <= len(clean_name) <= 200:
+                raise ValueError("SCIM group displayName must contain 1 to 200 characters")
+        additions = sorted(set(add_members or []))
+        removals = sorted(set(remove_members or []))
+        replacements = sorted(set(replace_members)) if replace_members is not None else None
+        if len(additions) + len(removals) + len(replacements or []) > 500:
+            raise ValueError("SCIM group membership operation exceeds 500 members")
+        with self._db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if not db.execute(
+                "SELECT 1 FROM scim_groups WHERE workspace_id=? AND group_id=?",
+                (workspace_id, group_id),
+            ).fetchone():
+                return None
+            requested = set(additions + (replacements or []))
+            for scim_id in requested:
+                if not db.execute(
+                    "SELECT 1 FROM scim_identities WHERE workspace_id=? AND scim_id=?",
+                    (workspace_id, scim_id),
+                ).fetchone():
+                    raise ValueError("SCIM group member must be a provisioned user in this workspace")
+            now = _now()
+            if clean_name is not None:
+                db.execute("UPDATE scim_groups SET display_name=?,updated_at=? WHERE workspace_id=? AND group_id=?",
+                           (clean_name, now, workspace_id, group_id))
+            if replacements is not None:
+                db.execute("DELETE FROM scim_group_members WHERE workspace_id=? AND group_id=?",
+                           (workspace_id, group_id))
+                additions = replacements
+            if removals:
+                db.executemany("""DELETE FROM scim_group_members
+                    WHERE workspace_id=? AND group_id=? AND scim_id=?""",
+                    [(workspace_id, group_id, scim_id) for scim_id in removals])
+            if additions:
+                db.executemany("""INSERT OR IGNORE INTO scim_group_members
+                    (workspace_id,group_id,scim_id,created_at) VALUES(?,?,?,?)""",
+                    [(workspace_id, group_id, scim_id, now) for scim_id in additions])
+        return self.get_scim_group(group_id, workspace_id)
+
+    def delete_scim_group(self, group_id: str,
+                          workspace_id: str = "default") -> bool:
+        with self._db() as db:
+            cursor = db.execute(
+                "DELETE FROM scim_groups WHERE workspace_id=? AND group_id=?",
+                (workspace_id, group_id),
+            )
+            return cursor.rowcount > 0
 
     def login_oidc(self, issuer: str, subject: str, email: str,
                    email_verified: bool, workspace_id: str = "default",

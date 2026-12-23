@@ -6,7 +6,7 @@ Created by **Mani Thrissur 48** · GitHub: [@LiveMedia48](https://github.com/Liv
 
 NEXORA-X is a modular platform for researching and integrating emerging technologies: AI, AGI research, autonomous agents, robotics, quantum computing, cybersecurity, biotechnology, spatial computing, digital twins, brain-computer interfaces, edge AI/IoT, advanced materials, future energy, space technology and advanced computing.
 
-> **Version: 0.18.0.** The repository contains a runnable FastAPI backend, browser dashboard, SQLite persistence, durable agent task history, a permission-gated local tool runtime, optional bearer-token API protection, Ollama/OpenAI/Anthropic/Gemini AI adapters, digital-twin history, dependency-aware agent workflow DAGs with bounded parallel execution, research calculators across multiple technology domains, secure Docker deployment and automated CI tests.
+> **Version: 0.19.0.** The repository contains a runnable FastAPI backend, browser dashboard, SQLite persistence, durable agent task history, a permission-gated local tool runtime, optional bearer-token API protection, Ollama/OpenAI/Anthropic/Gemini AI adapters, digital-twin history, dependency-aware agent workflow DAGs with bounded parallel execution, research calculators across multiple technology domains, secure Docker deployment and automated CI tests.
 
 ## Current features
 
@@ -25,7 +25,7 @@ NEXORA-X is a modular platform for researching and integrating emerging technolo
 - Optional email password recovery with hashed one-time reset tokens, 15-minute expiry, per-account cooldown and session revocation after reset.
 - Optional email verification policy for admin-created accounts and new workspace owners, with hashed single-use tokens and dashboard verification links.
 - Optional OpenID Connect SSO with authorization-code flow, signed state sessions, verified-email linking, viewer provisioning and local-TOTP MFA-claim enforcement.
-- Optional workspace-scoped SCIM 2.0 Users provisioning with create/list/get/patch/deactivate operations, dedicated service token, least-privilege viewer role and session revocation on deactivation.
+- Optional workspace-scoped SCIM 2.0 Users and Groups provisioning with discovery, membership management, dedicated service token, least-privilege viewer role and session revocation on user deactivation.
 - Optional master bearer token for operator recovery and service automation; user sessions can authenticate API requests when configured.
 - Per-client API rate limit (default 120 requests per minute), configurable via `API_RATE_LIMIT_PER_MINUTE`; optional atomic Redis sliding-window backend shares limits across API replicas and fails closed if Redis becomes unavailable.
 - Authenticated Prometheus request counters and latency histograms at `GET /api/v1/metrics` (process-local, bounded-memory).

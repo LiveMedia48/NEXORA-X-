@@ -1,3 +1,3 @@
 """NEXORA-X modular technology research platform."""
 
-__version__ = "0.18.0"
+__version__ = "0.19.0"

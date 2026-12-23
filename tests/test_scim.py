@@ -82,9 +82,10 @@ def test_scim_api_requires_dedicated_token_and_supports_lifecycle(monkeypatch):
     assert config.status_code == 200
     assert config.json()["patch"]["supported"] is True
     resource_types = client.get("/api/v1/scim/v2/ResourceTypes", headers=headers)
-    assert resource_types.json()["Resources"][0]["id"] == "User"
+    assert resource_types.json()["totalResults"] == 2
+    assert {item["id"] for item in resource_types.json()["Resources"]} == {"User", "Group"}
     schemas = client.get("/api/v1/scim/v2/Schemas", headers=headers)
-    assert schemas.json()["Resources"][0]["name"] == "User"
+    assert {item["name"] for item in schemas.json()["Resources"]} == {"User", "Group"}
     unauthorized = client.get(path)
     assert unauthorized.status_code == 401
     wrong_token = client.get(path, headers={"Authorization": "Bearer invalid-scim-token"})
@@ -142,3 +143,78 @@ def test_scim_api_is_disabled_without_configured_token(monkeypatch):
     client = TestClient(app)
     response = client.get("/api/v1/scim/v2/Users")
     assert response.status_code == 503
+
+
+
+def test_scim_groups_manage_workspace_scoped_memberships(tmp_path):
+    identities = IdentityStore(str(tmp_path / "scim-groups.db"))
+    user_a = identities.provision_scim_user("group-user-a", "a@example.test")
+    user_b = identities.provision_scim_user("group-user-b", "b@example.test")
+    group = identities.create_scim_group(
+        "department-engineering", "Engineering", [user_a["id"]]
+    )
+    assert len(group["members"]) == 1
+    assert group["members"][0]["value"] == user_a["id"]
+
+    updated = identities.update_scim_group(
+        group["id"], display_name="Platform Engineering",
+        add_members=[user_b["id"]], remove_members=[user_a["id"]],
+    )
+    assert updated["display_name"] == "Platform Engineering"
+    assert [item["value"] for item in updated["members"]] == [user_b["id"]]
+
+    replaced = identities.update_scim_group(
+        group["id"], replace_members=[user_a["id"], user_b["id"]]
+    )
+    assert len(replaced["members"]) == 2
+    with pytest.raises(ValueError, match="provisioned user"):
+        identities.update_scim_group(group["id"], add_members=["not-in-this-workspace"])
+    assert identities.count_scim_groups() == 1
+    assert identities.delete_scim_group(group["id"]) is True
+    assert identities.get_scim_group(group["id"]) is None
+
+
+def test_scim_group_api_create_patch_list_and_delete(monkeypatch):
+    monkeypatch.setattr(settings, "app_env", "development")
+    monkeypatch.setattr(settings, "api_access_token", None)
+    monkeypatch.setattr(settings, "scim_token", SecretStr("scim-group-api-token-" + "x" * 32))
+    monkeypatch.setattr(settings, "scim_workspace_id", "default")
+    client = TestClient(app)
+    headers = {"Authorization": "Bearer " + settings.scim_token.get_secret_value()}
+    users_path = "/api/v1/scim/v2/Users"
+    user = client.post(users_path, headers=headers, json={
+        "externalId": "group-api-user-1",
+        "userName": "group.api.user@example.test",
+        "displayName": "Group API User",
+    }).json()
+
+    groups_path = "/api/v1/scim/v2/Groups"
+    created = client.post(groups_path, headers=headers, json={
+        "externalId": "group-api-team-1",
+        "displayName": "Operations",
+        "members": [{"value": user["id"], "type": "User"}],
+    })
+    assert created.status_code == 201
+    assert created.headers["location"].endswith(created.json()["id"])
+    group = created.json()
+    assert group["members"][0]["value"] == user["id"]
+
+    listed = client.get(groups_path, headers=headers)
+    assert listed.status_code == 200
+    assert listed.json()["totalResults"] >= 1
+    filtered = client.get(groups_path, headers=headers, params={
+        "filter": 'displayName eq "Operations"'
+    })
+    assert filtered.status_code == 200
+    assert filtered.json()["totalResults"] == 1
+
+    patched = client.patch(groups_path + "/" + group["id"], headers=headers, json={
+        "Operations": [
+            {"op": "replace", "path": "displayName", "value": "Operations Team"},
+            {"op": "remove", "path": f'members[value eq "{user["id"]}"]'},
+        ]
+    })
+    assert patched.status_code == 200
+    assert patched.json()["displayName"] == "Operations Team"
+    assert patched.json()["members"] == []
+    assert client.delete(groups_path + "/" + group["id"], headers=headers).status_code == 204

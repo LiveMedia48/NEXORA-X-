@@ -319,6 +319,36 @@ class SQLiteStore:
                     (10, "scim_user_provisioning", datetime.now(timezone.utc).isoformat()),
                 )
                 db.execute("PRAGMA user_version=10")
+                current_version = 10
+
+            if current_version < 11:
+                db.execute("""CREATE TABLE IF NOT EXISTS scim_groups (
+                    group_id TEXT NOT NULL,
+                    workspace_id TEXT NOT NULL,
+                    external_id TEXT NOT NULL,
+                    display_name TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    PRIMARY KEY(workspace_id,group_id),
+                    UNIQUE(workspace_id,external_id)
+                )""")
+                db.execute("""CREATE TABLE IF NOT EXISTS scim_group_members (
+                    workspace_id TEXT NOT NULL,
+                    group_id TEXT NOT NULL,
+                    scim_id TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    PRIMARY KEY(workspace_id,group_id,scim_id),
+                    FOREIGN KEY(workspace_id,group_id)
+                        REFERENCES scim_groups(workspace_id,group_id) ON DELETE CASCADE,
+                    FOREIGN KEY(workspace_id,scim_id)
+                        REFERENCES scim_identities(workspace_id,scim_id) ON DELETE CASCADE
+                )""")
+                db.execute("CREATE INDEX IF NOT EXISTS idx_scim_group_members_user ON scim_group_members(workspace_id,scim_id)")
+                db.execute(
+                    "INSERT OR IGNORE INTO schema_migrations(version,name,applied_at) VALUES(?,?,?)",
+                    (11, "scim_groups_and_memberships", datetime.now(timezone.utc).isoformat()),
+                )
+                db.execute("PRAGMA user_version=11")
 
     def schema_info(self) -> dict[str, Any]:
         with self._lock, self._db() as db:
