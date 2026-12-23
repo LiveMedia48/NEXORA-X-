@@ -43,3 +43,12 @@ if (verificationTokenFromUrl) {
     .then(async r=>{const d=await r.json();if(!r.ok)throw Error(d.detail||r.statusText);show('authStatus',d)})
     .catch(err);
 }
+
+async function loginWithOidc(){window.location.href=api+'/auth/oidc/login'}
+const oidcAccessToken = new URLSearchParams(window.location.hash.slice(1)).get('oidc_access_token');
+if (oidcAccessToken) {
+  document.getElementById('apiToken').value = oidcAccessToken;
+  window.history.replaceState(null, '', window.location.pathname);
+  show('authStatus', {message:'Single sign-on successful.'});
+  loadStatus();
+}
