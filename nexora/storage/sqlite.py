@@ -145,6 +145,37 @@ class SQLiteStore:
                     (3, "multi_user_identity_and_sessions", datetime.now(timezone.utc).isoformat()),
                 )
                 db.execute("PRAGMA user_version=3")
+                current_version = 3
+
+            if current_version < 4:
+                db.execute("""CREATE TABLE IF NOT EXISTS scheduled_jobs (
+                    job_id TEXT PRIMARY KEY,
+                    agent_name TEXT NOT NULL,
+                    tool_name TEXT NOT NULL,
+                    input_json TEXT NOT NULL,
+                    approved INTEGER NOT NULL DEFAULT 0 CHECK(approved IN (0,1)),
+                    interval_seconds INTEGER NOT NULL CHECK(interval_seconds BETWEEN 30 AND 2592000),
+                    max_attempts INTEGER NOT NULL DEFAULT 3 CHECK(max_attempts BETWEEN 1 AND 10),
+                    enabled INTEGER NOT NULL DEFAULT 1 CHECK(enabled IN (0,1)),
+                    next_run_at TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                )""")
+                db.execute("""CREATE TABLE IF NOT EXISTS scheduled_job_runs (
+                    run_id TEXT PRIMARY KEY,
+                    job_id TEXT NOT NULL REFERENCES scheduled_jobs(job_id) ON DELETE CASCADE,
+                    task_id TEXT NOT NULL UNIQUE REFERENCES agent_tasks(task_id) ON DELETE CASCADE,
+                    scheduled_for TEXT NOT NULL,
+                    enqueued_at TEXT NOT NULL,
+                    UNIQUE(job_id, scheduled_for)
+                )""")
+                db.execute("CREATE INDEX IF NOT EXISTS idx_scheduled_jobs_due ON scheduled_jobs(enabled,next_run_at)")
+                db.execute("CREATE INDEX IF NOT EXISTS idx_scheduled_runs_job ON scheduled_job_runs(job_id,enqueued_at DESC)")
+                db.execute(
+                    "INSERT OR IGNORE INTO schema_migrations(version,name,applied_at) VALUES(?,?,?)",
+                    (4, "persistent_interval_scheduling", datetime.now(timezone.utc).isoformat()),
+                )
+                db.execute("PRAGMA user_version=4")
 
     def schema_info(self) -> dict[str, Any]:
         with self._lock, self._db() as db:
