@@ -55,3 +55,35 @@ def test_ollama_provider_accepts_localhost_configuration():
     from nexora.ai.providers import OllamaProvider
     provider = OllamaProvider(base_url="http://127.0.0.1:11434", model="test-model")
     assert provider.model == "test-model"
+
+
+def test_quantum_hadamard_statevector_probabilities():
+    result = simulate_quantum_circuit(1, ["H"])
+    assert result["normalization"] == 1.0
+    assert result["probabilities"] == {"0": 0.5, "1": 0.5}
+    assert result["mode"] == "statevector-simulation"
+
+
+def test_quantum_bell_state_entanglement():
+    result = simulate_quantum_circuit(2, ["H", "CNOT"])
+    assert result["probabilities"] == {"00": 0.5, "11": 0.5}
+
+
+def test_quantum_parameterized_gate_targets():
+    result = simulate_quantum_circuit(2, [{"name": "X", "target": 1}])
+    assert result["probabilities"] == {"10": 1.0}
+
+
+def test_quantum_rejects_invalid_control_target():
+    import pytest
+    with pytest.raises(ValueError):
+        simulate_quantum_circuit(2, [{"name": "CNOT", "control": 1, "target": 1}])
+
+
+def test_robot_simulator_enforces_motion_limits():
+    import pytest
+    with pytest.raises(ValueError):
+        simulate_robot_command("move_demo", {"distance_m": 100})
+    demo = simulate_robot_command("move_demo", {"distance_m": 1, "heading_deg": 90})
+    assert demo["simulated_pose"]["x_m"] == 0
+    assert demo["simulated_pose"]["y_m"] == 1
