@@ -176,3 +176,11 @@ def create_persisted_research_note(payload: ResearchNoteInput) -> dict[str, obje
     from datetime import datetime, timezone
     return store.create_note(payload.title, payload.body, payload.tags,
                              datetime.now(timezone.utc).isoformat())
+
+
+@router.get("/agents/tasks/{task_id}", tags=["agents"])
+def get_agent_task(task_id: str) -> dict[str, object]:
+    task = agent_runtime.get(task_id)
+    if task is None:
+        raise HTTPException(status_code=404, detail="Agent task not found")
+    return task.__dict__
