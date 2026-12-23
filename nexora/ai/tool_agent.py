@@ -114,12 +114,18 @@ def _safe_tools(allowed_tools: list[str] | None) -> list[str]:
     return sorted(selected)
 
 
+def list_safe_tools() -> list[dict[str, Any]]:
+    names = _safe_tools(None)
+    return [{"name": name, "description": _TOOL_SCHEMAS[name]["description"],
+             "parameters": _TOOL_SCHEMAS[name]["parameters"]} for name in names]
+
+
 def _tool_schemas(names: list[str], provider: str) -> list[dict[str, Any]]:
     if provider == "openai":
         return [{"type": "function", "name": name,
                  "description": _TOOL_SCHEMAS[name]["description"],
                  "parameters": _TOOL_SCHEMAS[name]["parameters"],
-                 "strict": True} for name in names]
+                 "strict": False} for name in names]
     if provider == "anthropic":
         return [{"name": name, "description": _TOOL_SCHEMAS[name]["description"],
                  "input_schema": _TOOL_SCHEMAS[name]["parameters"]} for name in names]
