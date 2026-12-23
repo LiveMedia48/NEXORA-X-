@@ -38,7 +38,7 @@ NEXORA-X is a modular platform for researching and integrating emerging technolo
 - Deterministic energy simulation, defensive configuration baseline, bounded robot simulator and a pure-Python quantum statevector simulator (up to 12 qubits).
 - Research calculators for DNA sequence statistics, IoT telemetry validation, 3D spatial transforms, ideal circular orbits, offline EEG band-power analysis, leaky integrate-and-fire neurons, photonic Mach-Zehnder simulation and XRD d-spacing.
 - Windows PowerShell setup/run/test scripts, non-root Docker image and Docker Compose deployment.
-- Automated regression tests cover API authentication, production documentation exposure, trusted-proxy rate limiting, dashboard CSP, SQLite schema compatibility and restore locking; CI runs Python 3.11, 3.12, 3.13, Windows and Docker.
+- Automated regression tests cover API authentication, production documentation exposure, trusted-proxy rate limiting, dashboard CSP, SQLite schema compatibility and restore locking; CI runs Python 3.11, 3.12, 3.13, Windows, Redis integration and Docker. Security automation adds CodeQL, Bandit, pip-audit and pull-request dependency review.
 
 The AI agent endpoint can execute only registered tools that do not require explicit operator approval. It cannot run arbitrary shell commands or code; sensitive energy and robot simulation tools remain outside the model-callable allow-list. Provider requests may transmit prompts and tool arguments to the selected vendor and may incur charges.
 
