@@ -1,6 +1,6 @@
 """API routers for research, agents, simulations and integrations."""
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from nexora.agents.permissions import PermissionDenied
@@ -9,7 +9,6 @@ from nexora.integrations.registry import integration_registry
 from nexora.research.notes import research_store
 from nexora.security.audit import audit_log
 from nexora.simulation.scenarios import simulate_energy_balance
-
 from nexora.ai.providers import get_provider
 from nexora.api.health import diagnostics
 from nexora.cybersecurity.baseline import assess_baseline
@@ -63,6 +62,12 @@ def submit_agent_task(payload: AgentTaskInput) -> dict[str, object]:
     return task.__dict__
 
 
+@router.get("/agents/tasks", tags=["agents"])
+def list_agent_tasks(limit: int = Query(default=50, ge=1, le=200)) -> dict[str, object]:
+    items = [task.__dict__ for task in agent_runtime.list(limit)]
+    return {"count": len(items), "items": items}
+
+
 @router.get("/agents/permissions", tags=["agents"])
 def get_agent_permissions() -> dict[str, object]:
     from nexora.agents.permissions import default_permissions
@@ -84,7 +89,7 @@ def energy_balance(payload: EnergySimulationInput) -> dict[str, object]:
 
 
 @router.get("/security/audit-events", tags=["security"])
-def get_audit_events(limit: int = 100) -> dict[str, object]:
+def get_audit_events(limit: int = Query(default=100, ge=1, le=500)) -> dict[str, object]:
     return {"items": audit_log.list_events(limit)}
 
 
