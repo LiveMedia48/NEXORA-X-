@@ -793,3 +793,34 @@ def create_workspace(payload: WorkspaceCreateInput, request: Request) -> dict[st
                      created["workspace"]["workspace_id"],
                      details={"owner_user_id": created["owner"]["user_id"]})
     return created
+
+
+class AIToolAgentInput(APIInput):
+    provider: str = Field(pattern="^(openai|anthropic|gemini)$")
+    prompt: str = Field(min_length=1, max_length=12000)
+    max_tool_calls: int = Field(default=5, ge=1, le=5)
+    allowed_tools: list[str] | None = Field(default=None, max_length=12)
+
+
+@router.get("/ai/tools", tags=["ai"])
+def list_ai_tools() -> dict[str, object]:
+    from nexora.ai.tool_agent import list_safe_tools
+    items = list_safe_tools()
+    return {"count": len(items), "items": items,
+            "policy": "Only registered tools that do not require operator approval are exposed."}
+
+
+@router.post("/ai/agent-run", tags=["ai-agents"])
+def run_ai_tool_agent(payload: AIToolAgentInput, request: Request) -> dict[str, object]:
+    from nexora.ai.tool_agent import run_tool_agent
+    principal = getattr(request.state, "principal", {})
+    try:
+        result = run_tool_agent(
+            payload.provider, payload.prompt, payload.max_tool_calls,
+            payload.allowed_tools, principal.get("email", "ai-agent"),
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return result
