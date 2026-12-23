@@ -207,6 +207,23 @@ class SQLiteStore:
                     (5, "workspace_isolation_and_totp_mfa", datetime.now(timezone.utc).isoformat()),
                 )
                 db.execute("PRAGMA user_version=5")
+                current_version = 5
+
+            if current_version < 6:
+                db.execute("""CREATE TABLE IF NOT EXISTS password_reset_tokens (
+                    reset_id TEXT PRIMARY KEY,
+                    user_id TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+                    token_hash TEXT NOT NULL UNIQUE,
+                    created_at TEXT NOT NULL,
+                    expires_at TEXT NOT NULL,
+                    used_at TEXT
+                )""")
+                db.execute("CREATE INDEX IF NOT EXISTS idx_password_reset_user ON password_reset_tokens(user_id,created_at)")
+                db.execute(
+                    "INSERT OR IGNORE INTO schema_migrations(version,name,applied_at) VALUES(?,?,?)",
+                    (6, "secure_single_use_password_recovery", datetime.now(timezone.utc).isoformat()),
+                )
+                db.execute("PRAGMA user_version=6")
 
     def schema_info(self) -> dict[str, Any]:
         with self._lock, self._db() as db:
