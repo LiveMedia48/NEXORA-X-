@@ -22,7 +22,7 @@ This document separates code that runs locally from simulations, integration con
 ## Not yet production-complete
 
 - Full identity lifecycle, multi-user accounts, password recovery, roles, tenant isolation and session management. The current bearer token is a single-operator API gate, not a multi-user identity system.
-- Asynchronous durable queue, distributed multi-agent orchestration, retries, scheduling, cancellation and worker isolation. Tasks currently execute synchronously.
+- Asynchronous distributed agent workers, parallel DAG execution, retries, scheduling, cancellation and worker isolation. Current workflows execute sequentially and synchronously.
 - Full AI model lifecycle, provider adapters beyond the implemented optional OpenAI adapter, evaluation datasets and model governance.
 - Real robotics drivers, safety-rated motion control, hardware interlocks and device certification.
 - Full quantum simulation, quantum hardware provider connections and verified quantum algorithms.
