@@ -4,7 +4,7 @@ from pydantic import SecretStr
 
 from nexora.config import settings
 from nexora.main import app
-from nexora.security.identity import IdentityStore
+from nexora.security.identity import IdentityStore, identity_store
 
 
 def test_scim_provisions_viewer_and_enforces_external_identity_uniqueness(tmp_path):
@@ -179,6 +179,7 @@ def test_scim_group_api_create_patch_list_and_delete(monkeypatch):
     monkeypatch.setattr(settings, "api_access_token", None)
     monkeypatch.setattr(settings, "scim_token", SecretStr("scim-group-api-token-" + "x" * 32))
     monkeypatch.setattr(settings, "scim_workspace_id", "default")
+    monkeypatch.setattr(settings, "scim_role_mapping", '{"Operations":"operator"}')
     client = TestClient(app)
     headers = {"Authorization": "Bearer " + settings.scim_token.get_secret_value()}
     users_path = "/api/v1/scim/v2/Users"
@@ -198,6 +199,7 @@ def test_scim_group_api_create_patch_list_and_delete(monkeypatch):
     assert created.headers["location"].endswith(created.json()["id"])
     group = created.json()
     assert group["members"][0]["value"] == user["id"]
+    assert identity_store.get_scim_user(user["id"])["user"]["role"] == "operator"
 
     listed = client.get(groups_path, headers=headers)
     assert listed.status_code == 200
@@ -217,6 +219,7 @@ def test_scim_group_api_create_patch_list_and_delete(monkeypatch):
     assert patched.status_code == 200
     assert patched.json()["displayName"] == "Operations Team"
     assert patched.json()["members"] == []
+    assert identity_store.get_scim_user(user["id"])["user"]["role"] == "viewer"
     assert client.delete(groups_path + "/" + group["id"], headers=headers).status_code == 204
 
 
