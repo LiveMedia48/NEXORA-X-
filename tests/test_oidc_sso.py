@@ -45,7 +45,9 @@ def test_oidc_does_not_bypass_local_totp(tmp_path):
     local = identities.bootstrap("mfa@example.test", "a-strong-existing-password")
     with identities._db() as db:
         db.execute(
-            "UPDATE user_mfa SET enabled=1 WHERE user_id=?",
+            """INSERT INTO user_mfa(user_id,encrypted_secret,enabled,created_at,updated_at)
+               VALUES(?, 'test-encrypted-secret', 1, '2026-12-23T00:00:00+00:00',
+                      '2026-12-23T00:00:00+00:00')""",
             (local["user"]["user_id"],)
         )
     with pytest.raises(PermissionError, match="MFA-authenticated"):
