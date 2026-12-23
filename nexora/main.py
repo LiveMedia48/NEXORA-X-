@@ -1,5 +1,6 @@
 """NEXORA-X FastAPI entry point and security boundary."""
 import hmac
+import ipaddress
 import time
 from collections import deque
 from threading import Lock
@@ -39,6 +40,30 @@ def _rate_limited(client_ip: str, now: float | None = None) -> bool:
         return False
 
 
+def _is_trusted_proxy(address: str) -> bool:
+    try:
+        ip = ipaddress.ip_address(address)
+        return any(ip in ipaddress.ip_network(item, strict=False) for item in settings.trusted_proxy_ips)
+    except ValueError:
+        return False
+
+
+def _client_ip(request: Request) -> str:
+    peer = request.client.host if request.client else "unknown"
+    if not settings.trusted_proxy_ips or not _is_trusted_proxy(peer):
+        return peer
+    forwarded = request.headers.get("x-forwarded-for", "")
+    try:
+        chain = [str(ipaddress.ip_address(item.strip())) for item in forwarded.split(",") if item.strip()]
+    except ValueError:
+        return peer
+    hops = chain + [peer]
+    index = len(hops) - 1
+    while index > 0 and _is_trusted_proxy(hops[index]):
+        index -= 1
+    return hops[index]
+
+
 def _security_headers(response):
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
@@ -46,6 +71,7 @@ def _security_headers(response):
     response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
     response.headers["X-Permitted-Cross-Domain-Policies"] = "none"
     response.headers["Cache-Control"] = "no-store"
+    response.headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
     return response
 
 
@@ -54,14 +80,22 @@ if settings.app_env.lower() == "production" and not settings.api_access_token:
 
 from nexora.api.routes import router
 
-app = FastAPI(
-    title=settings.app_name,
-    version=__version__,
-    description=(
-        "Modular technology research foundation. Roadmap entries do not imply "
-        "that external hardware or provider services are already connected."
-    ),
-)
+def create_app() -> FastAPI:
+    production = settings.app_env.lower() == "production"
+    return FastAPI(
+        title=settings.app_name,
+        version=__version__,
+        description=(
+            "Modular technology research foundation. Roadmap entries do not imply "
+            "that external hardware or provider services are already connected."
+        ),
+        docs_url=None if production else "/docs",
+        redoc_url=None if production else "/redoc",
+        openapi_url=None if production else "/openapi.json",
+    )
+
+
+app = create_app()
 
 
 @app.middleware("http")
@@ -69,7 +103,7 @@ async def protect_api(request: Request, call_next):
     """Require a configured bearer token for API routes when one is set."""
     if request.url.path.startswith("/api/"):
         started = time.perf_counter()
-        client_ip = request.client.host if request.client else "unknown"
+        client_ip = _client_ip(request)
         if _rate_limited(client_ip):
             response = JSONResponse(status_code=429, content={"detail": "API rate limit exceeded"},
                                      headers={"Retry-After": "60"})
@@ -77,16 +111,11 @@ async def protect_api(request: Request, call_next):
                                     time.perf_counter() - started)
             return _security_headers(response)
         expected = settings.api_access_token
-        if settings.app_env.lower() == "production" and not expected:
-            request_metrics.observe(request.method, "__auth_not_configured__", 503,
-                                    time.perf_counter() - started)
-            return _security_headers(JSONResponse(
-                status_code=503, content={"detail": "API authentication is not configured"}))
         if expected:
             supplied = request.headers.get("authorization", "")
             prefix = "Bearer "
             token = supplied[len(prefix):] if supplied.startswith(prefix) else ""
-            if not token or not hmac.compare_digest(token, expected):
+            if not token or not hmac.compare_digest(token.encode('utf-8'), expected.encode('utf-8')):
                 request_metrics.observe(request.method, "__unauthorized__", 401,
                                         time.perf_counter() - started)
                 return _security_headers(JSONResponse(
