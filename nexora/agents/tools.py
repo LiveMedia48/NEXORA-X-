@@ -49,6 +49,30 @@ def _robot_demo(data: dict[str, Any]) -> dict[str, Any]:
                                   data.get("parameters", {}))
 
 
+def _eeg_bandpower(data: dict[str, Any]) -> dict[str, Any]:
+    from nexora.bci.signal import estimate_eeg_bandpower
+    return estimate_eeg_bandpower(data["samples"], float(data["sampling_rate_hz"]))
+
+
+def _spatial_transform(data: dict[str, Any]) -> dict[str, Any]:
+    from nexora.spatial.transforms import compose_transform
+    return compose_transform(data["translation"], data["rotation_deg"])
+
+
+def _iot_telemetry(data: dict[str, Any]) -> dict[str, Any]:
+    from nexora.edge_iot.telemetry import validate_telemetry
+    return validate_telemetry(data["device_id"], data["timestamp"], data["metrics"])
+
+
+def _lif_neuron(data: dict[str, Any]) -> dict[str, Any]:
+    from nexora.advanced_computing.neuromorphic import simulate_lif_neuron
+    return simulate_lif_neuron(data["currents"], float(data.get("dt_ms", 1)),
+                               float(data.get("tau_ms", 20)),
+                               float(data.get("resistance_mohm", 1)),
+                               float(data.get("threshold_mv", 1)),
+                               float(data.get("reset_mv", 0)))
+
+
 class ToolRegistry:
     def __init__(self) -> None:
         self._handlers: dict[str, ToolHandler] = {}
@@ -76,3 +100,8 @@ tool_registry.register("circular_orbit", _circular_orbit)
 tool_registry.register("xrd_d_spacing", _xrd_spacing)
 tool_registry.register("quantum_statevector", _quantum_statevector)
 tool_registry.register("robot_simulation", _robot_demo)
+
+tool_registry.register("eeg_bandpower", _eeg_bandpower)
+tool_registry.register("spatial_transform", _spatial_transform)
+tool_registry.register("iot_telemetry_validation", _iot_telemetry)
+tool_registry.register("lif_neuron_simulation", _lif_neuron)
