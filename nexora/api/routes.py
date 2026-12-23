@@ -169,3 +169,10 @@ def quantum_validation(payload: QuantumSimulationInput) -> dict[str, object]:
 def persisted_research_notes(q: str | None = None) -> dict[str, object]:
     items = store.list_notes(q)
     return {"count": len(items), "items": items}
+
+
+@router.post("/storage/research-notes", tags=["storage"], status_code=201)
+def create_persisted_research_note(payload: ResearchNoteInput) -> dict[str, object]:
+    from datetime import datetime, timezone
+    return store.create_note(payload.title, payload.body, payload.tags,
+                             datetime.now(timezone.utc).isoformat())
