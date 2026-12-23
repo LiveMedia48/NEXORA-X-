@@ -12,15 +12,15 @@ class FakeRedis:
         self.error = error
         self.calls = []
 
-    def eval(self, script, key_count, key, window_ms, member):
-        self.calls.append((script, key_count, key, window_ms, member))
+    def eval(self, script, key_count, key, window_ms, member, limit):
+        self.calls.append((script, key_count, key, window_ms, member, limit))
         if self.error:
             raise self.error
         return self.counts.pop(0)
 
 
 def test_redis_rate_limit_uses_atomic_sliding_window_and_shared_key(monkeypatch):
-    fake = FakeRedis([1, 2, 3])
+    fake = FakeRedis([0, 0, 1])
     monkeypatch.setattr(settings, "redis_url", "redis://redis.test/0")
     monkeypatch.setattr(settings, "api_rate_limit_per_minute", 2)
     monkeypatch.setattr(main, "_REDIS_CLIENT", fake)
@@ -32,6 +32,7 @@ def test_redis_rate_limit_uses_atomic_sliding_window_and_shared_key(monkeypatch)
     assert all(call[1] == 1 for call in fake.calls)
     assert all(call[2] == "nexora:rate-limit:203.0.113.7" for call in fake.calls)
     assert all(call[3] == 60_000 for call in fake.calls)
+    assert all(call[5] == 2 for call in fake.calls)
     assert len({call[4] for call in fake.calls}) == 3
 
 
