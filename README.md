@@ -6,7 +6,7 @@ Created by **Mani Thrissur 48** · GitHub: [@LiveMedia48](https://github.com/Liv
 
 NEXORA-X is a modular platform for researching and integrating emerging technologies: AI, AGI research, autonomous agents, robotics, quantum computing, cybersecurity, biotechnology, spatial computing, digital twins, brain-computer interfaces, edge AI/IoT, advanced materials, future energy, space technology and advanced computing.
 
-> **Version: 0.7.0.** The repository contains a runnable FastAPI backend, browser dashboard, SQLite persistence, durable agent task history, a permission-gated local tool runtime, optional bearer-token API protection, Ollama/OpenAI/Anthropic/Gemini AI adapters, digital-twin history, dependency-aware agent workflow DAGs with bounded parallel execution, research calculators across multiple technology domains, secure Docker deployment and automated CI tests.
+> **Version: 0.8.0.** The repository contains a runnable FastAPI backend, browser dashboard, SQLite persistence, durable agent task history, a permission-gated local tool runtime, optional bearer-token API protection, Ollama/OpenAI/Anthropic/Gemini AI adapters, digital-twin history, dependency-aware agent workflow DAGs with bounded parallel execution, research calculators across multiple technology domains, secure Docker deployment and automated CI tests.
 
 ## Current features
 
@@ -18,6 +18,7 @@ NEXORA-X is a modular platform for researching and integrating emerging technolo
 - Agent tools for DNA analysis, EEG band-power, IoT telemetry, 3D transforms, circular orbit calculation, XRD d-spacing, LIF neurons and quantum statevector simulation and static source auditing; robot and energy simulations require approval.
 - Allow-listed local agent tools; energy simulation requires explicit approval.
 - Multi-user identity with one-time administrator bootstrap, PBKDF2 password hashing, expiring/revocable bearer sessions, admin user provisioning, account disable and viewer/operator/admin role enforcement.
+- Optional TOTP MFA with encrypted secrets, single-use recovery codes and enforced second-factor login; dashboard setup and OTP login controls.
 - Optional master bearer token for operator recovery and service automation; user sessions can authenticate API requests when configured.
 - Per-client API rate limit (default 120 requests per minute), configurable via `API_RATE_LIMIT_PER_MINUTE`.
 - Authenticated Prometheus request counters and latency histograms at `GET /api/v1/metrics` (process-local, bounded-memory).
@@ -66,7 +67,7 @@ Content-Type: application/json
 {"email":"admin@example.com","password":"use-a-unique-password-at-least-12-characters"}
 ```
 
-The response contains a bearer session token. Save it securely; the raw token is shown only once. Sign in later with `POST /api/v1/auth/login`, then send `Authorization: Bearer <access_token>` with API requests. Sessions expire after `SESSION_TTL_HOURS` (default 12) and can be revoked with `POST /api/v1/auth/logout`.
+The response contains a bearer session token. Save it securely; the raw token is shown only once. Sign in later with `POST /api/v1/auth/login`, then send `Authorization: Bearer <access_token>` with API requests. Sessions expire after `SESSION_TTL_HOURS` (default 12) and can be revoked with `POST /api/v1/auth/logout`. Optional MFA uses `POST /api/v1/auth/mfa/setup`, then `POST /api/v1/auth/mfa/confirm`; the response displays one-time recovery codes. On subsequent sign-in, provide `otp_code` with the authenticator or recovery code. Disable MFA with `POST /api/v1/auth/mfa/disable`, supplying the current password and a valid second factor.
 
 An administrator creates accounts with `POST /api/v1/auth/users` and assigns one of three roles:
 
@@ -74,7 +75,7 @@ An administrator creates accounts with `POST /api/v1/auth/users` and assigns one
 - `operator`: read and write access to normal platform APIs.
 - `admin`: operator access plus user/role/account management.
 
-The last active administrator cannot be demoted or disabled. User passwords are stored using PBKDF2-HMAC-SHA256; session tokens are stored only as SHA-256 hashes. The optional `API_ACCESS_TOKEN` remains a master/service credential. In production, keep it private and use HTTPS. Workspace-level tenant isolation, password recovery, email verification, SSO and MFA are not part of this release.
+The last active administrator cannot be demoted or disabled. User passwords are stored using PBKDF2-HMAC-SHA256; session tokens are stored only as SHA-256 hashes. The optional `API_ACCESS_TOKEN` remains a master/service credential. In production, keep it private and use HTTPS. Workspace-level tenant isolation, password recovery, email verification and enterprise SSO are not part of this release. TOTP MFA is available when `MFA_ENCRYPTION_KEY` is configured.
 
 ## Enable API authentication
 
@@ -133,6 +134,10 @@ The application refuses to start in production mode if the token is missing. Pro
 | `POST /api/v1/auth/login` | Create an expiring bearer session |
 | `GET /api/v1/auth/me` | Current authenticated identity and role |
 | `POST /api/v1/auth/logout` | Revoke current bearer session |
+| `GET /api/v1/auth/mfa` | Read current account MFA status |
+| `POST /api/v1/auth/mfa/setup` | Begin TOTP enrollment and return secret/otpauth URI |
+| `POST /api/v1/auth/mfa/confirm` | Confirm enrollment and issue one-time recovery codes |
+| `POST /api/v1/auth/mfa/disable` | Disable MFA after password and second-factor verification |
 | `GET, POST /api/v1/auth/users` | List users / create user (admin only) |
 | `PATCH /api/v1/auth/users/{user_id}/role` | Change user role (admin only) |
 | `PATCH /api/v1/auth/users/{user_id}/status` | Disable or re-enable a user (admin only) |
@@ -188,6 +193,8 @@ Intervals are bounded to 30 seconds–30 days. Sensitive tools still require exp
 
 
 ## API keys and external services
+
+Before enabling MFA, generate a Fernet key with `python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())'` and set `MFA_ENCRYPTION_KEY` in the server's untracked `.env`. Back up this key securely and keep it unchanged across deployments; losing it prevents decryption of enrolled authenticator secrets.
 
 The local foundation runs without API keys or paid subscriptions. To use a real local model, install Ollama, pull a model (for example `ollama pull qwen2.5:3b`), and select `ollama` in the dashboard. The Ollama adapter accepts loopback URLs only. Set `AI_PROVIDER_ORDER` to a JSON array such as `[\"openai\",\"anthropic\",\"gemini\",\"ollama\"]` to control automatic fallback. Only configured providers are attempted; provider reachability is checked only by an actual request. `POST /api/v1/ai/evaluate` sends each supplied prompt to the selected provider and may incur charges. When an optional module uses an external AI provider, cloud platform, database, robot, XR/BCI device or other service, each installer/developer must provide their own credentials, SDKs, drivers and permissions. Store real values only in your local, untracked `.env`; never commit secrets or expose provider keys in frontend code.
 
