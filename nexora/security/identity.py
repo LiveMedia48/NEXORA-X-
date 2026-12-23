@@ -468,9 +468,49 @@ class IdentityStore:
             "updated_at": updated["updated_at"],
         }
 
+    @staticmethod
+    def _apply_scim_role_mapping_db(db: sqlite3.Connection, workspace_id: str,
+                                    scim_ids: set[str],
+                                    role_mapping: dict[str, str] | None) -> None:
+        if not role_mapping or not scim_ids:
+            return
+        mapping = {str(name).strip().casefold(): str(role).strip().lower()
+                   for name, role in role_mapping.items()}
+        if any(not name or role not in _ROLES for name, role in mapping.items()):
+            raise ValueError("SCIM role mapping contains an invalid group name or role")
+        rank = {"viewer": 0, "operator": 1, "admin": 2}
+        now = _now()
+        for scim_id in sorted(scim_ids):
+            row = db.execute("""SELECT u.* FROM scim_identities s
+                JOIN users u ON u.user_id=s.user_id
+                WHERE s.workspace_id=? AND s.scim_id=?""",
+                (workspace_id, scim_id)).fetchone()
+            if row is None:
+                continue
+            groups = db.execute("""SELECT g.display_name FROM scim_group_members m
+                JOIN scim_groups g ON g.workspace_id=m.workspace_id AND g.group_id=m.group_id
+                WHERE m.workspace_id=? AND m.scim_id=?""",
+                (workspace_id, scim_id)).fetchall()
+            mapped_roles = [mapping[name["display_name"].strip().casefold()]
+                            for name in groups
+                            if name["display_name"].strip().casefold() in mapping]
+            desired = max(mapped_roles, key=lambda role: rank[role]) if mapped_roles else "viewer"
+            if row["role"] == desired:
+                continue
+            if row["role"] == "admin" and desired != "admin" and not row["disabled"]:
+                active_admins = db.execute(
+                    "SELECT COUNT(*) FROM users WHERE workspace_id=? AND role='admin' AND disabled=0",
+                    (workspace_id,),
+                ).fetchone()[0]
+                if active_admins <= 1:
+                    raise ValueError("SCIM role mapping cannot demote the last active workspace administrator")
+            db.execute("UPDATE users SET role=?,updated_at=? WHERE user_id=?",
+                       (desired, now, row["user_id"]))
+
     def create_scim_group(self, external_id: str, display_name: str,
                           members: list[str] | None = None,
-                          workspace_id: str = "default") -> dict[str, Any]:
+                          workspace_id: str = "default",
+                          role_mapping: dict[str, str] | None = None) -> dict[str, Any]:
         clean_external = external_id.strip() if isinstance(external_id, str) else ""
         clean_name = display_name.strip() if isinstance(display_name, str) else ""
         if not 1 <= len(clean_external) <= 255:
@@ -502,6 +542,7 @@ class IdentityStore:
             db.executemany("""INSERT INTO scim_group_members
                 (workspace_id,group_id,scim_id,created_at) VALUES(?,?,?,?)""",
                 [(workspace_id, group_id, scim_id, now) for scim_id in member_ids])
+            self._apply_scim_role_mapping_db(db, workspace_id, set(member_ids), role_mapping)
         return self.get_scim_group(group_id, workspace_id)
 
     def get_scim_group(self, group_id: str,
@@ -560,7 +601,8 @@ class IdentityStore:
                           display_name: str | None = None,
                           add_members: list[str] | None = None,
                           remove_members: list[str] | None = None,
-                          replace_members: list[str] | None = None) -> dict[str, Any] | None:
+                          replace_members: list[str] | None = None,
+                          role_mapping: dict[str, str] | None = None) -> dict[str, Any] | None:
         clean_name = None
         if display_name is not None:
             clean_name = display_name.strip()
@@ -578,6 +620,10 @@ class IdentityStore:
                 (workspace_id, group_id),
             ).fetchone():
                 return None
+            previous_members = {row["scim_id"] for row in db.execute(
+                "SELECT scim_id FROM scim_group_members WHERE workspace_id=? AND group_id=?",
+                (workspace_id, group_id),
+            ).fetchall()}
             requested = set(additions + (replacements or []))
             for scim_id in requested:
                 if not db.execute(
@@ -601,15 +647,30 @@ class IdentityStore:
                 db.executemany("""INSERT OR IGNORE INTO scim_group_members
                     (workspace_id,group_id,scim_id,created_at) VALUES(?,?,?,?)""",
                     [(workspace_id, group_id, scim_id, now) for scim_id in additions])
+            current_members = {row["scim_id"] for row in db.execute(
+                "SELECT scim_id FROM scim_group_members WHERE workspace_id=? AND group_id=?",
+                (workspace_id, group_id),
+            ).fetchall()}
+            self._apply_scim_role_mapping_db(
+                db, workspace_id, previous_members | current_members, role_mapping
+            )
         return self.get_scim_group(group_id, workspace_id)
 
     def delete_scim_group(self, group_id: str,
-                          workspace_id: str = "default") -> bool:
+                          workspace_id: str = "default",
+                          role_mapping: dict[str, str] | None = None) -> bool:
         with self._db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            members = {row["scim_id"] for row in db.execute(
+                "SELECT scim_id FROM scim_group_members WHERE workspace_id=? AND group_id=?",
+                (workspace_id, group_id),
+            ).fetchall()}
             cursor = db.execute(
                 "DELETE FROM scim_groups WHERE workspace_id=? AND group_id=?",
                 (workspace_id, group_id),
             )
+            if cursor.rowcount:
+                self._apply_scim_role_mapping_db(db, workspace_id, members, role_mapping)
             return cursor.rowcount > 0
 
     def login_oidc(self, issuer: str, subject: str, email: str,
