@@ -9,6 +9,7 @@ This page describes the actual behavior present in the repository. "Implemented"
 ### Platform foundation
 - FastAPI application, health endpoint, capability catalog, interactive OpenAPI documentation and browser dashboard.
 - SQLite storage for research notes, digital-twin current state and timestamped snapshot history, agent tasks, sequential workflows and audit events.
+- Verified SQLite backup and restore: integrity and foreign-key checks, schema-version compatibility, temporary-copy verification and atomic replacement. Restore is an offline operation and must be run with the server stopped.
 - Environment-based configuration and optional API bearer-token authentication.
 - Production mode refuses to start without a configured API token.
 - Browser security response headers and configurable per-client API rate limiting (default 120 requests per minute per process).
@@ -47,7 +48,7 @@ This page describes the actual behavior present in the repository. "Implemented"
 - Quantum hardware accounts/providers and hardware-noise models.
 - Authorized cybersecurity scanning, endpoint telemetry, SIEM and incident-response integrations.
 - XR headset runtimes, BCI device streaming, advanced biotech/lab instruments, spacecraft telemetry and live IoT/edge-device connectors.
-- Database migrations, automated backup/restore, encryption-at-rest policy, centralized secrets management, distributed rate limiting, observability, load testing and independent security review.
+- Multi-user identity, database schema migration framework, encryption-at-rest policy, centralized secrets management, distributed rate limiting, observability, load testing and independent security review.
 - Commercial licensing service, if a separate proprietary edition is developed. AGPL-3.0-only community use is not license-key gated.
 
 ## Security and credential boundary
