@@ -93,10 +93,12 @@ def validate_startup_security() -> None:
             raise RuntimeError("OIDC requires issuer, client ID, client secret, redirect URI and SESSION_SECRET")
         issuer = urlparse(settings.oidc_issuer or "")
         redirect = urlparse(settings.oidc_redirect_uri or "")
-        if issuer.scheme not in {"https", "http"} or not issuer.hostname:
-            raise RuntimeError("OIDC_ISSUER must be an absolute HTTP(S) URL")
-        if not redirect.scheme in {"https", "http"} or not redirect.hostname:
-            raise RuntimeError("OIDC_REDIRECT_URI must be an absolute HTTP(S) URL")
+        if (issuer.scheme not in {"https", "http"} or not issuer.hostname
+                or issuer.username or issuer.password or issuer.query or issuer.fragment):
+            raise RuntimeError("OIDC_ISSUER must be an absolute HTTP(S) URL without credentials or query")
+        if (redirect.scheme not in {"https", "http"} or not redirect.hostname
+                or redirect.username or redirect.password or redirect.query or redirect.fragment):
+            raise RuntimeError("OIDC_REDIRECT_URI must be an absolute HTTP(S) URL without credentials or query")
         if production and (issuer.scheme != "https" or redirect.scheme != "https"):
             raise RuntimeError("OIDC issuer and redirect URI must use HTTPS in production")
 
