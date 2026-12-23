@@ -53,11 +53,12 @@ class AgentRuntime:
 
 
     def enqueue(self, agent_name: str, tool_name: str,
-                input_data: dict[str, object], approved: bool = False) -> AgentTask:
+                input_data: dict[str, object], approved: bool = False,
+                max_attempts: int = 3) -> AgentTask:
         self.permissions.check(tool_name, approved=approved)
         task = AgentTask(str(uuid4()), agent_name, tool_name, input_data,
                          "queued", datetime.now(timezone.utc).isoformat())
-        store.enqueue_task(task.__dict__)
+        store.enqueue_task(task.__dict__, max_attempts=max_attempts)
         audit_log.record(agent_name, "agent_task_queued", tool_name,
                          details={"task_id": task.task_id})
         return task
