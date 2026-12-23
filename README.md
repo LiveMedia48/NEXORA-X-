@@ -17,6 +17,7 @@ NEXORA-X is a modular platform for researching and integrating emerging technolo
 - Dependency-aware agent workflow DAGs (up to 10 steps), bounded parallel execution, persisted workflow history, cycle/dependency validation and per-tool approval enforcement.
 - Agent tools for DNA analysis, EEG band-power, IoT telemetry, 3D transforms, circular orbit calculation, XRD d-spacing, LIF neurons and quantum statevector simulation and static source auditing; robot and energy simulations require approval.
 - Allow-listed local agent tools; energy simulation requires explicit approval.
+- **14 configurable external technology gateways** for robotics, quantum, BCI, XR, IoT, laboratory systems, space, SIEM/cybersecurity, biotechnology, materials, energy, digital twins and advanced computing. The dashboard can inspect and invoke configured gateways; remote endpoints require HTTPS and bearer tokens, while device-affecting operations require explicit operator approval. See [gateway configuration](.env.example) and [implementation status](docs/IMPLEMENTATION_STATUS.md).
 - Multi-user identity with one-time administrator bootstrap, PBKDF2 password hashing, expiring/revocable bearer sessions, admin user provisioning, account disable and viewer/operator/admin role enforcement.
 - Workspace isolation with a separate SQLite application database per tenant, workspace-scoped user administration and a worker that processes all tenants.
 - Full-workspace backup/restore covering central identities and all existing tenant databases.
