@@ -119,4 +119,5 @@ def test_api_rate_limit_returns_429(monkeypatch):
     assert second.status_code == 200
     assert third.status_code == 429
     assert third.headers["retry-after"] == "60"
+    assert third.headers["x-frame-options"] == "DENY"
     main._REQUEST_BUCKETS.clear()
