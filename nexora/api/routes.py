@@ -190,3 +190,91 @@ def get_agent_task(task_id: str) -> dict[str, object]:
     if task is None:
         raise HTTPException(status_code=404, detail="Agent task not found")
     return task.__dict__
+
+
+class DNASequenceInput(BaseModel):
+    sequence: str = Field(min_length=1, max_length=100000)
+
+
+class TelemetryInput(BaseModel):
+    device_id: str = Field(min_length=1, max_length=120)
+    timestamp: str = Field(min_length=1, max_length=64)
+    metrics: dict[str, float] = Field(min_length=1, max_length=64)
+
+
+class SpatialTransformInput(BaseModel):
+    translation: list[float] = Field(min_length=3, max_length=3)
+    rotation_deg: list[float] = Field(min_length=3, max_length=3)
+
+
+class OrbitInput(BaseModel):
+    altitude_km: float = Field(ge=100, le=100000)
+
+
+class LIFInput(BaseModel):
+    currents: list[float] = Field(min_length=1, max_length=10000)
+    dt_ms: float = Field(default=1.0, gt=0, le=100)
+    tau_ms: float = Field(default=20.0, gt=0, le=10000)
+    resistance_mohm: float = Field(default=1.0, gt=0, le=100000)
+    threshold_mv: float = 1.0
+    reset_mv: float = 0.0
+
+
+class XRDInput(BaseModel):
+    wavelength_angstrom: float = Field(gt=0, le=100)
+    two_theta_deg: float = Field(gt=0, lt=180)
+    order: int = Field(default=1, ge=1, le=10)
+
+
+@router.post("/biotech/dna/analyze", tags=["biotechnology"])
+def analyze_dna(payload: DNASequenceInput) -> dict[str, object]:
+    from nexora.biotech.sequences import analyze_dna_sequence
+    try:
+        return analyze_dna_sequence(payload.sequence)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.post("/edge-iot/telemetry/validate", tags=["edge-iot"])
+def validate_iot_telemetry(payload: TelemetryInput) -> dict[str, object]:
+    from nexora.edge_iot.telemetry import validate_telemetry
+    try:
+        return validate_telemetry(payload.device_id, payload.timestamp, payload.metrics)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.post("/spatial/transforms/compose", tags=["spatial-computing"])
+def compose_spatial_transform(payload: SpatialTransformInput) -> dict[str, object]:
+    from nexora.spatial.transforms import compose_transform
+    try:
+        return compose_transform(payload.translation, payload.rotation_deg)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.post("/space/orbits/circular", tags=["space-research"])
+def calculate_circular_orbit(payload: OrbitInput) -> dict[str, object]:
+    from nexora.space.orbits import circular_orbit
+    try:
+        return circular_orbit(payload.altitude_km)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.post("/advanced-computing/lif-neuron", tags=["advanced-computing"])
+def simulate_neuron(payload: LIFInput) -> dict[str, object]:
+    from nexora.advanced_computing.neuromorphic import simulate_lif_neuron
+    try:
+        return simulate_lif_neuron(**payload.model_dump())
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.post("/materials/xrd/d-spacing", tags=["advanced-materials"])
+def calculate_d_spacing(payload: XRDInput) -> dict[str, object]:
+    from nexora.materials.xrd import bragg_d_spacing
+    try:
+        return bragg_d_spacing(**payload.model_dump())
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
