@@ -561,9 +561,11 @@ class SQLiteStore:
                 next_run = datetime.fromisoformat(scheduled_for)
                 if next_run.tzinfo is None:
                     next_run = next_run.replace(tzinfo=timezone.utc)
-                next_run += timedelta(seconds=row["interval_seconds"])
-                while next_run <= current:
-                    next_run += timedelta(seconds=row["interval_seconds"])
+                interval = row["interval_seconds"]
+                next_run += timedelta(seconds=interval)
+                if next_run <= current:
+                    missed = int((current - next_run).total_seconds() // interval) + 1
+                    next_run += timedelta(seconds=missed * interval)
                 db.execute(
                     "UPDATE scheduled_jobs SET next_run_at=?,updated_at=? WHERE job_id=?",
                     (next_run.isoformat(), current_text, row["job_id"]),
