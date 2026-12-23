@@ -22,6 +22,14 @@ client = TestClient(app)
             {"phase_a_rad": float("-inf"), "phase_b_rad": 0},
         ),
         (
+            "/api/v1/agents/tasks",
+            {"tool_name": "read_capabilities", "input_data": {"nested": [float("nan")]}},
+        ),
+        (
+            "/api/v1/digital-twins/state",
+            {"twin_id": "test", "state": {"nested": {"value": float("inf")}}},
+        ),
+        (
             "/api/v1/bci/eeg/bandpower",
             {"samples": [0.0] * 31 + [float("nan")], "sampling_rate_hz": 256},
         ),
