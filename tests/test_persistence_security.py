@@ -82,3 +82,14 @@ def test_unauthorized_api_response_has_security_headers(monkeypatch):
     assert response.headers["x-content-type-options"] == "nosniff"
     assert response.headers["cache-control"] == "no-store"
     main._REQUEST_BUCKETS.clear()
+
+
+def test_sqlite_memory_store_and_schema_version(tmp_path):
+    memory_store = SQLiteStore(":memory:")
+    memory_store.create_note("memory", "shared cache", [], "2026-12-23T00:00:00Z")
+    assert memory_store.list_notes()[0]["title"] == "memory"
+
+    file_store = SQLiteStore(str(tmp_path / "schema.db"))
+    with file_store._connect() as connection:
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 1
+        assert connection.execute("PRAGMA journal_mode").fetchone()[0].lower() == "wal"
