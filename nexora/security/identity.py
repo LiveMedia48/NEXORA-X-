@@ -298,6 +298,11 @@ class IdentityStore:
                 if user is not None and not user["email_verified"]:
                     raise PermissionError("SCIM can link only an email-verified existing account")
                 if user is None:
+                    elsewhere = db.execute(
+                        "SELECT workspace_id FROM users WHERE email=?", (normalized,)
+                    ).fetchone()
+                    if elsewhere is not None:
+                        raise PermissionError("SCIM cannot link an account from another workspace")
                     password_hash, salt = _password_record(secrets.token_urlsafe(48))
                     user_id = str(uuid4())
                     db.execute("""INSERT INTO users
@@ -368,14 +373,16 @@ class IdentityStore:
         }
 
     def list_scim_users(self, limit: int = 100, workspace_id: str = "default",
-                        offset: int = 0) -> list[dict[str, Any]]:
+                        offset: int = 0, user_name: str | None = None) -> list[dict[str, Any]]:
         bounded = max(1, min(int(limit), 200))
         safe_offset = max(0, min(int(offset), 1000000))
+        normalized = self._email(user_name) if user_name else None
         with self._db() as db:
             rows = db.execute("""SELECT s.*,u.* FROM scim_identities s
                 JOIN users u ON u.user_id=s.user_id
-                WHERE s.workspace_id=? ORDER BY s.created_at LIMIT ? OFFSET ?""",
-                (workspace_id, bounded, safe_offset)).fetchall()
+                WHERE s.workspace_id=? AND (? IS NULL OR u.email=?)
+                ORDER BY s.created_at LIMIT ? OFFSET ?""",
+                (workspace_id, normalized, normalized, bounded, safe_offset)).fetchall()
         return [{
             "id": row["scim_id"], "external_id": row["external_id"],
             "display_name": row["display_name"], "active": not bool(row["disabled"]),
@@ -383,12 +390,14 @@ class IdentityStore:
             "updated_at": row["updated_at"],
         } for row in rows]
 
-    def count_scim_users(self, workspace_id: str = "default") -> int:
+    def count_scim_users(self, workspace_id: str = "default",
+                         user_name: str | None = None) -> int:
+        normalized = self._email(user_name) if user_name else None
         with self._db() as db:
-            return int(db.execute(
-                "SELECT COUNT(*) FROM scim_identities WHERE workspace_id=?",
-                (workspace_id,),
-            ).fetchone()[0])
+            return int(db.execute("""SELECT COUNT(*) FROM scim_identities s
+                JOIN users u ON u.user_id=s.user_id
+                WHERE s.workspace_id=? AND (? IS NULL OR u.email=?)""",
+                (workspace_id, normalized, normalized)).fetchone()[0])
 
     def update_scim_user(self, scim_id: str, workspace_id: str = "default",
                          active: bool | None = None,
