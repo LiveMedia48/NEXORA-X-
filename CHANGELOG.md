@@ -37,3 +37,11 @@
 - Trust forwarded client IPs only when the direct peer matches the configured TRUSTED_PROXY_IPS allowlist.
 - Add a restrictive Content-Security-Policy and move dashboard JavaScript to a same-origin external asset.
 - Add regression tests for the above security and restore behaviors.
+
+
+## Unreleased durable queue and migration improvements
+
+- Added SQLite schema v2 migration for durable agent queue lease metadata.
+- Added atomic task claims, expiring worker leases, bounded retries and stale-worker completion fencing.
+- Recover expired worker leases safely instead of requeuing every running task at process import.
+- Added tests for legacy schema migration, lease expiry, retry limits and task retry API.
