@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field
 
 from nexora.agents.permissions import PermissionDenied
 from nexora.agents.runtime import agent_runtime
+from nexora.agents.orchestrator import agent_orchestrator
 from nexora.integrations.registry import integration_registry
 from nexora.security.audit import audit_log
 from nexora.simulation.scenarios import simulate_energy_balance
@@ -278,3 +279,39 @@ def calculate_d_spacing(payload: XRDInput) -> dict[str, object]:
         return bragg_d_spacing(**payload.model_dump())
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+class AgentWorkflowStep(BaseModel):
+    tool_name: str = Field(min_length=1, max_length=100)
+    input_data: dict[str, object] = Field(default_factory=dict)
+    approved: bool = False
+
+
+class AgentWorkflowInput(BaseModel):
+    agent_name: str = Field(default="workflow-agent", min_length=1, max_length=100)
+    steps: list[AgentWorkflowStep] = Field(min_length=1, max_length=10)
+
+
+@router.post("/agents/workflows", tags=["agents"])
+def run_agent_workflow(payload: AgentWorkflowInput) -> dict[str, object]:
+    try:
+        return agent_orchestrator.run(
+            payload.agent_name,
+            [step.model_dump() for step in payload.steps],
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.get("/agents/workflows", tags=["agents"])
+def list_agent_workflows(limit: int = Query(default=50, ge=1, le=200)) -> dict[str, object]:
+    items = store.list_workflows(limit)
+    return {"count": len(items), "items": items}
+
+
+@router.get("/agents/workflows/{workflow_id}", tags=["agents"])
+def get_agent_workflow(workflow_id: str) -> dict[str, object]:
+    workflow = store.get_workflow(workflow_id)
+    if workflow is None:
+        raise HTTPException(status_code=404, detail="Agent workflow not found")
+    return workflow
