@@ -507,7 +507,6 @@ def logout_user(request: Request) -> dict[str, object]:
     return {"status": "logged_out"}
 
 
-@router.post("/auth/users", tags=["identity"], status_code=201)
 def _send_verification_for_user(user: dict[str, object]) -> None:
     if user.get("email_verified", True):
         return
@@ -523,6 +522,7 @@ def _send_verification_for_user(user: dict[str, object]) -> None:
             raise
 
 
+@router.post("/auth/users", tags=["identity"], status_code=201)
 def create_user(payload: UserCreateInput, request: Request) -> dict[str, object]:
     from nexora.config import settings
     if settings.require_email_verification:
