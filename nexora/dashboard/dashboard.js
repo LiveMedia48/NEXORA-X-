@@ -1,5 +1,5 @@
 const api='/api/v1';
-async function call(path,body,method){const token=document.getElementById('apiToken')?.value?.trim();const headers={'Content-Type':'application/json'};if(token)headers.Authorization='Bearer '+token;const r=await fetch(api+path,{method:method||(body?'POST':'GET'),headers,body:body?JSON.stringify(body):undefined});const d=await r.json();if(!r.ok)throw Error(d.detail||r.statusText);return d}
+async function call(path,body,method){const token=document.getElementById('apiToken')?.value?.trim();const headers={'Content-Type':'application/json'};if(token)headers.Authorization='Bearer '+token;const r=await fetch(api+path,{method:method||(body?'POST':'GET'),headers,body:body?JSON.stringify(body):undefined});const raw=await r.text();let d=null;if(raw){try{d=JSON.parse(raw)}catch{d={detail:raw}}}if(!r.ok)throw Error((d&&typeof d==='object'&&d.detail)||r.statusText||('HTTP '+r.status));return d??{status:'success',status_code:r.status}}
 function show(id,d){document.getElementById(id).textContent=JSON.stringify(d,null,2)}
 function err(e){show('errors',{error:e.message})}
 async function loadStatus(){try{show('status',await call('/system/diagnostics'))}catch(e){err(e)}}
