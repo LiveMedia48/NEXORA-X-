@@ -64,3 +64,6 @@ default_permissions.register(ToolPermission("lif_neuron_simulation", True, False
 
 default_permissions.register(ToolPermission("static_code_audit", True, False,
     "Run AST-based static source checks without executing the submitted code."))
+
+default_permissions.register(ToolPermission("photonic_mzi", True, False,
+    "Run an ideal lossless Mach-Zehnder interferometer simulation."))
