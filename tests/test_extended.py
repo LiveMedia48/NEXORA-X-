@@ -42,3 +42,16 @@ def test_persistent_research_note_api():
     assert response.json()["title"] == "API persisted"
     listed = client.get("/api/v1/storage/research-notes")
     assert any(item["title"] == "API persisted" for item in listed.json()["items"])
+
+
+def test_ollama_provider_rejects_non_loopback_urls():
+    import pytest
+    from nexora.ai.providers import OllamaProvider
+    with pytest.raises(ValueError):
+        OllamaProvider(base_url="https://example.com")
+
+
+def test_ollama_provider_accepts_localhost_configuration():
+    from nexora.ai.providers import OllamaProvider
+    provider = OllamaProvider(base_url="http://127.0.0.1:11434", model="test-model")
+    assert provider.model == "test-model"
