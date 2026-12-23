@@ -377,6 +377,25 @@ class SQLiteStore:
                     (12, "ai_model_lifecycle_governance", datetime.now(timezone.utc).isoformat()),
                 )
                 db.execute("PRAGMA user_version=12")
+                current_version = 12
+
+            if current_version < 13:
+                db.execute("""CREATE TABLE IF NOT EXISTS ai_runtime_events (
+                    event_id TEXT PRIMARY KEY,
+                    provider TEXT NOT NULL,
+                    model_name TEXT NOT NULL,
+                    status TEXT NOT NULL CHECK(status IN ('success','failed','skipped')),
+                    latency_ms REAL NOT NULL CHECK(latency_ms >= 0),
+                    error_type TEXT NOT NULL DEFAULT '',
+                    occurred_at TEXT NOT NULL
+                )""")
+                db.execute("CREATE INDEX IF NOT EXISTS idx_ai_runtime_provider_time ON ai_runtime_events(provider,occurred_at)")
+                db.execute("CREATE INDEX IF NOT EXISTS idx_ai_runtime_occurred_at ON ai_runtime_events(occurred_at)")
+                db.execute(
+                    "INSERT OR IGNORE INTO schema_migrations(version,name,applied_at) VALUES(?,?,?)",
+                    (13, "ai_runtime_observability", datetime.now(timezone.utc).isoformat()),
+                )
+                db.execute("PRAGMA user_version=13")
 
     def schema_info(self) -> dict[str, Any]:
         with self._lock, self._db() as db:
@@ -933,6 +952,26 @@ class SQLiteStore:
             "changed_at": row["changed_at"], "changed_by": row["changed_by"],
             "reason": row["reason"],
         } for row in rows]
+
+    def record_ai_runtime_event(self, record: dict[str, Any]) -> None:
+        with self._lock, self._db() as db:
+            db.execute("""INSERT INTO ai_runtime_events
+                (event_id,provider,model_name,status,latency_ms,error_type,occurred_at)
+                VALUES(?,?,?,?,?,?,?)""",
+                (record["event_id"], record["provider"], record["model_name"],
+                 record["status"], float(record["latency_ms"]),
+                 record.get("error_type", ""), record["occurred_at"]))
+
+    def list_ai_runtime_events(self, since: str, limit: int = 10000) -> list[dict[str, Any]]:
+        bounded = max(1, min(int(limit), 50000))
+        with self._lock, self._db() as db:
+            retention_cutoff = (datetime.now(timezone.utc) - timedelta(days=90)).isoformat()
+            db.execute("DELETE FROM ai_runtime_events WHERE occurred_at<?",
+                       (retention_cutoff,))
+            rows = db.execute("""SELECT provider,model_name,status,latency_ms,error_type,occurred_at
+                FROM ai_runtime_events WHERE occurred_at>=?
+                ORDER BY occurred_at DESC LIMIT ?""", (since, bounded)).fetchall()
+        return [dict(row) for row in rows]
 
     def create_ai_evaluation_run(self, record: dict[str, Any]) -> dict[str, Any]:
         with self._lock, self._db() as db:
