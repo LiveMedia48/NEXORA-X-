@@ -8,6 +8,8 @@ from pathlib import Path
 from threading import RLock
 from typing import Any
 
+from nexora.config import settings
+
 
 class SQLiteStore:
     def __init__(self, database_path: str = "data/nexora.db") -> None:
@@ -124,4 +126,4 @@ class SQLiteStore:
         return [self._task_dict(row) for row in rows]
 
 
-store = SQLiteStore()
+store = SQLiteStore(settings.database_path)
