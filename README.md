@@ -6,7 +6,7 @@ Created by **Mani Thrissur 48** · GitHub: [@LiveMedia48](https://github.com/Liv
 
 NEXORA-X is a modular platform for researching and integrating emerging technologies: AI, AGI research, autonomous agents, robotics, quantum computing, cybersecurity, biotechnology, spatial computing, digital twins, brain-computer interfaces, edge AI/IoT, advanced materials, future energy, space technology and advanced computing.
 
-> **Status: Early foundation (v0.1.0).** This repository currently provides a runnable FastAPI service, a capability catalog and basic tests. Roadmap entries are not claims that every technology or external integration is already implemented.
+ > **Status: Working modular prototype (v0.1.0).** The repository now includes a runnable FastAPI backend, browser dashboard, SQLite storage, optional AI provider adapter, digital-twin state engine, defensive baseline checks, software-only robotics/quantum demos, automated tests and CI. This is not yet a production-ready, fully integrated 2026–2036 ecosystem; roadmap entries are not claims that external hardware or services are connected.
 
 ## Current features
 
