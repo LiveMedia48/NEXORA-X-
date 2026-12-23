@@ -268,3 +268,25 @@ def test_scim_role_mapping_cannot_remove_last_active_admin(tmp_path):
     assert identities.get_scim_group(group["id"]) is not None
     assert identities.get_scim_user(linked["id"])["user"]["role"] == "admin"
     assert admin["user"]["role"] == "admin"
+
+
+
+def test_scim_role_mapping_configuration_is_json_and_role_allowlisted(monkeypatch):
+    from nexora.main import validate_startup_security
+    monkeypatch.setattr(settings, "scim_token", SecretStr("role-map-token-" + "x" * 40))
+    monkeypatch.setattr(settings, "scim_workspace_id", "default")
+    monkeypatch.setattr(settings, "scim_role_mapping",
+                        '{"NEXORA Operators":"operator","NEXORA Admins":"admin"}')
+    assert settings.scim_role_mapping_data() == {
+        "NEXORA Operators": "operator", "NEXORA Admins": "admin"
+    }
+    validate_startup_security()
+
+    monkeypatch.setattr(settings, "scim_role_mapping", '{"NEXORA Admins":"root"}')
+    with pytest.raises(RuntimeError, match="viewer, operator or admin"):
+        validate_startup_security()
+
+    monkeypatch.setattr(settings, "scim_token", None)
+    monkeypatch.setattr(settings, "scim_role_mapping", '{"NEXORA Admins":"admin"}')
+    with pytest.raises(RuntimeError, match="requires SCIM_TOKEN"):
+        validate_startup_security()
