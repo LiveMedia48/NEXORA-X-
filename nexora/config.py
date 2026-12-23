@@ -1,4 +1,5 @@
 """Environment-based configuration; never store credentials in source code."""
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -7,7 +8,7 @@ class Settings(BaseSettings):
     app_env: str = "development"
     api_host: str = "127.0.0.1"
     api_port: int = 8000
-    api_access_token: str | None = None
+    api_access_token: str | None = Field(default=None, min_length=32)
     database_path: str = "data/nexora.db"
 
     model_config = SettingsConfigDict(
