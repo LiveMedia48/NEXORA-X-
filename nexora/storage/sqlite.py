@@ -7,21 +7,31 @@ from contextlib import contextmanager
 from pathlib import Path
 from threading import RLock
 from typing import Any
+from uuid import uuid4
 
 from nexora.config import settings
 
 
 class SQLiteStore:
+    SCHEMA_VERSION = 1
+
     def __init__(self, database_path: str = "data/nexora.db") -> None:
-        self.path = database_path
+        self._uri = database_path == ":memory:"
+        self.path = (f"file:nexora_{uuid4().hex}?mode=memory&cache=shared"
+                     if self._uri else database_path)
         self._lock = RLock()
-        if database_path != ":memory:":
+        self._anchor = (sqlite3.connect(self.path, uri=True, check_same_thread=False)
+                        if self._uri else None)
+        if not self._uri:
             Path(database_path).parent.mkdir(parents=True, exist_ok=True)
         self._initialize()
 
     def _connect(self) -> sqlite3.Connection:
-        connection = sqlite3.connect(self.path, check_same_thread=False, timeout=10)
+        connection = sqlite3.connect(self.path, uri=self._uri,
+                                     check_same_thread=False, timeout=10)
         connection.row_factory = sqlite3.Row
+        connection.execute("PRAGMA foreign_keys=ON")
+        connection.execute("PRAGMA busy_timeout=10000")
         return connection
 
     @contextmanager
@@ -35,6 +45,10 @@ class SQLiteStore:
 
     def _initialize(self) -> None:
         with self._lock, self._db() as db:
+            if not self._uri:
+                db.execute("PRAGMA journal_mode=WAL")
+                db.execute("PRAGMA synchronous=NORMAL")
+            db.execute("PRAGMA user_version=1")
             db.execute("""CREATE TABLE IF NOT EXISTS research_notes (
                 id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL,
                 body TEXT NOT NULL, tags_json TEXT NOT NULL, created_at TEXT NOT NULL
