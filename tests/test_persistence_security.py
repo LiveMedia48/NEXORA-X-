@@ -93,7 +93,7 @@ def test_sqlite_memory_store_and_schema_version(tmp_path):
 
     file_store = SQLiteStore(str(tmp_path / "schema.db"))
     with file_store._connect() as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 10
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 11
         assert connection.execute("PRAGMA journal_mode").fetchone()[0].lower() == "wal"
 
 
@@ -112,9 +112,9 @@ def test_sqlite_schema_migration_history_persists_once(tmp_path):
     path = str(tmp_path / "migrations.db")
     first = SQLiteStore(path)
     info = first.schema_info()
-    assert info["current_version"] == 10
-    assert info["supported_version"] == 10
-    assert [item["name"] for item in info["migrations"]] == ["initial_schema", "durable_agent_queue_leases", "multi_user_identity_and_sessions", "persistent_interval_scheduling", "workspace_isolation_and_totp_mfa", "secure_single_use_password_recovery", "ai_model_registry_and_evaluation_history", "optional_email_verification", "oidc_sso_identity_linking", "scim_user_provisioning"]
+    assert info["current_version"] == 11
+    assert info["supported_version"] == 11
+    assert [item["name"] for item in info["migrations"]] == ["initial_schema", "durable_agent_queue_leases", "multi_user_identity_and_sessions", "persistent_interval_scheduling", "workspace_isolation_and_totp_mfa", "secure_single_use_password_recovery", "ai_model_registry_and_evaluation_history", "optional_email_verification", "oidc_sso_identity_linking", "scim_user_provisioning", "scim_groups_and_memberships"]
 
     second = SQLiteStore(path)
     assert second.schema_info()["migrations"] == info["migrations"]
@@ -124,7 +124,7 @@ def test_database_schema_status_api():
     response = client.get("/api/v1/system/database-schema")
     assert response.status_code == 200
     payload = response.json()
-    assert payload["current_version"] == 10
+    assert payload["current_version"] == 11
     assert [item["name"] for item in payload["migrations"]] == ["initial_schema", "durable_agent_queue_leases", "multi_user_identity_and_sessions", "persistent_interval_scheduling", "workspace_isolation_and_totp_mfa", "secure_single_use_password_recovery", "ai_model_registry_and_evaluation_history", "optional_email_verification", "oidc_sso_identity_linking", "scim_user_provisioning"]
 
 
