@@ -13,7 +13,7 @@ Set-ExecutionPolicy -Scope Process Bypass
 ```
 
 4. Open `http://127.0.0.1:8000/dashboard`.
-5. Run `.scripts\test.ps1` to execute the test suite.
+5. Run `.\scripts\test.ps1` to execute the test suite.
 
 Development mode defaults to localhost and does not require an API token. Do not expose this mode to a public network.
 
