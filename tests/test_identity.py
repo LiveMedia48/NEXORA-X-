@@ -97,3 +97,23 @@ def test_identity_prevents_demoting_or_disabling_last_admin(tmp_path):
         identities.update_role(user_id, "viewer")
     with pytest.raises(ValueError, match="last active administrator"):
         identities.set_disabled(user_id, True)
+
+
+def test_production_bootstrap_requires_master_credential(tmp_path, monkeypatch):
+    from nexora import main
+    from nexora.api import routes
+    from nexora.config import settings
+
+    identities = IdentityStore(str(tmp_path / "production-bootstrap.db"))
+    monkeypatch.setattr(main, "identity_store", identities)
+    monkeypatch.setattr(routes, "identity_store", identities)
+    monkeypatch.setattr(settings, "app_env", "production")
+    monkeypatch.setattr(settings, "api_access_token", "production-master-token-0123456789")
+    payload = {"email": "root@example.test", "password": "strong-production-password"}
+
+    denied = client.post("/api/v1/auth/bootstrap", json=payload)
+    assert denied.status_code == 401
+    accepted = client.post("/api/v1/auth/bootstrap", json=payload, headers={
+        "Authorization": "Bearer production-master-token-0123456789"
+    })
+    assert accepted.status_code == 201
