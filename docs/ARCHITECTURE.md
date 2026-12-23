@@ -1,73 +1,83 @@
 # NEXORA-X architecture
 
-## Runtime
+## Product boundary
 
-- `nexora.main`: FastAPI application, production token gate, per-client API rate limiting, browser security headers, request instrumentation and separate liveness/readiness endpoints.
-- `nexora.observability`: thread-safe, bounded-memory Prometheus counters and latency histograms; route-template labels avoid recording request identifiers.
-- `nexora.api.routes`: validated HTTP API surface for agents, research, AI providers, security and simulations.
-- `nexora.config`: environment-based settings; credentials are represented as secret settings and are not returned by APIs.
-- `nexora.dashboard`: browser-based control center served by the backend.
+NEXORA-X is a modular, self-hosted research and orchestration platform. The repository provides working local software services, bounded simulators and optional API adapters. A module name or integration-registry entry is not evidence that an external device is connected. No subsystem is represented as AGI, certified engineering software, medical software, a penetration-testing suite, or flight/industrial control.
 
-## Persistence
+## Application runtime
 
-- `nexora.storage.sqlite`: SQLite schema initialization, WAL mode, schema version guard, applied migration history and persistence for research notes, current digital-twin state, twin history, agent tasks, workflows and audit events.
-- `nexora.storage.maintenance`: safe SQLite backup and integrity-check CLI.
-- Windows backup entry point: `scripts/backup.ps1`.
+- `nexora.main`: FastAPI application factory, production token gate, rate limiting, trusted-proxy handling, browser security headers, request instrumentation, dashboard assets and liveness/readiness endpoints.
+- `nexora.api.routes`: validated REST surface for identity, workspace administration, research, AI, agent tasks/workflows/queues/schedules, security, simulations and domain calculators.
+- `nexora.config`: environment-backed settings; secret values are not returned by API responses.
+- `nexora.dashboard`: same-origin browser dashboard; its JavaScript is separately served under the content-security policy.
+- `nexora.technology_catalog`: capability inventory exposed to the API and agent tools.
 
-## AI and agents
+## Identity, security and tenancy
 
-- `nexora.ai.providers`: local echo test provider, loopback-only Ollama provider and optional OpenAI Responses API adapter.
-- `nexora.agents.tools`: explicit registry of bounded local tools.
-- `nexora.agents.permissions`: per-tool allow-list and operator approval policy.
-- `nexora.agents.runtime`: synchronous task execution with durable task records and audit events.
-- `nexora.agents.orchestrator`: sequential workflows of up to 10 steps, per-step permission checks, stop-on-failure and persistent workflow history.
+- `nexora.security.identity`: one-time administrator bootstrap, PBKDF2 password hashes, expiring/revocable sessions, workspace-scoped users and roles, account disable, recovery tokens, email verification and OIDC identity linking.
+- `nexora.security.mfa`: RFC 6238 TOTP with encrypted secrets and one-time recovery codes.
+- `nexora.security.oidc`: OIDC discovery and authorization-code flow with signed short-lived session state.
+- `nexora.security.email`: optional SMTP delivery for recovery and verification; production links require HTTPS and SMTP must use TLS or SSL.
+- `nexora.security.audit`: persistent audit events.
+- `nexora.security.baseline` and `nexora.cybersecurity.code_audit`: defensive configuration checks and heuristic AST source review; neither is a vulnerability scanner or penetration test.
+- `nexora.storage.tenancy`: request/worker context selects a workspace; tenant application data is stored in a separate SQLite database per workspace.
+- SCIM 2.0 Users and Groups routes are workspace-scoped and use a dedicated service token. Optional group-to-role mapping is an explicit server-side allow-list.
 
-Agent code never evaluates submitted Python or runs arbitrary shell commands. The static source audit parses source text into an AST and applies heuristic rules without executing it.
+## AI and agent execution
 
-## Research domains
+- `nexora.ai.providers`: deterministic local echo connectivity demo, loopback-only Ollama adapter, OpenAI Responses API, Anthropic Messages API and Gemini generateContent adapters.
+- `nexora.ai.model_registry`, `governance.py`, `benchmarks.py` and `observability.py`: tenant-scoped model metadata, evaluation history, small internal smoke benchmarks, evaluation-gated lifecycle transitions and privacy-preserving runtime health signals.
+- `nexora.ai.tool_agent`: bounded provider function-calling loop; only registered tools not requiring operator approval are exposed, with call and payload limits.
+- `nexora.agents.tools`: explicit local tool registry; no arbitrary shell, Python execution or dynamic module loading.
+- `nexora.agents.permissions`: per-tool policy and explicit operator approval.
+- `nexora.agents.runtime`: synchronous execution plus durable queue submission, lease-based worker claims, retry/cancel handling and task history.
+- `nexora.agents.orchestrator`: dependency-aware workflow DAGs with cycle checks, bounded parallel branches, approval enforcement and persistent history.
+- `nexora.agents.worker`: standalone multi-consumer worker that iterates workspaces and processes queued and scheduled tasks.
+- Scheduled jobs use transactional occurrence records to avoid duplicate enqueueing when workers share a supported local SQLite volume.
 
-- `nexora.biotech`: basic DNA sequence statistics and reverse complement.
-- `nexora.bci`: offline EEG frequency-band estimation using a windowed DFT.
-- `nexora.edge_iot`: timezone-aware telemetry payload validation.
-- `nexora.spatial`: right-handed 3D rigid-transform composition.
-- `nexora.space`: ideal two-body circular Earth orbit estimates.
-- `nexora.advanced_computing`: leaky integrate-and-fire neuron and ideal Mach-Zehnder photonic simulations.
-- `nexora.materials`: Bragg-law XRD d-spacing calculation.
-- `nexora.hardware.simulators`: bounded robot motion simulation and pure-Python quantum statevector simulation.
-- `nexora.digital_twin`: timestamped software-state snapshots.
-- `nexora.simulation`: deterministic educational energy-balance model.
-- `nexora.cybersecurity`: configuration baseline and AST-based source audit.
-- `nexora.integrations.registry`: metadata for optional external provider integrations; registry entries do not imply a live connection.
+## Persistence and observability
 
-## Request flow
+- `nexora.storage.sqlite`: versioned SQLite schema and migration history; research notes, digital-twin state/history, agent tasks/workflows/schedules, model metadata/evaluations and audit data.
+- `nexora.storage.maintenance` and `nexora.storage.workspace_maintenance`: integrity-checked backup/restore, including full-workspace archives and optional authenticated encryption for backup archives.
+- `nexora.observability`: bounded in-process Prometheus counters and latency histograms.
+- `/health` is liveness; `/ready` checks database integrity and foreign keys; authenticated `/api/v1/metrics` exposes process-local metrics.
 
-1. The API middleware applies rate limiting and, when configured, bearer-token authentication.
-2. Pydantic request models validate basic structure and input bounds.
-3. Domain functions validate their own numeric, semantic and resource constraints.
-4. Persistent writes go through the SQLite store.
-5. API request counters and latency histograms are updated using route templates; metrics are exposed at the authenticated `/api/v1/metrics` endpoint.
-6. Agent execution checks permissions before invoking a registered tool.
-7. Task, workflow and security-relevant outcomes are recorded in SQLite audit history.
+## Research and simulation domains
 
-## Deployment
+- `nexora.simulation`: deterministic energy-balance calculator.
+- `nexora.hardware.simulators`: bounded software robot-motion simulator and ideal pure-Python quantum statevector simulator (up to 12 qubits).
+- `nexora.digital_twin`: timestamped software-state snapshots and history.
+- `nexora.biotech`: DNA sequence statistics and reverse complement, not clinical interpretation.
+- `nexora.bci`: offline EEG frequency-band estimator, not a live headset connection or medical interpretation.
+- `nexora.edge_iot`: telemetry schema/value validation, not a device connector.
+- `nexora.spatial`: right-handed 3D rigid-transform calculations, not an XR runtime.
+- `nexora.space`: ideal two-body circular Earth-orbit estimates, not mission-grade astrodynamics.
+- `nexora.materials`: Bragg-law XRD d-spacing calculator, not a laboratory integration.
+- `nexora.advanced_computing`: educational leaky integrate-and-fire and ideal lossless Mach-Zehnder simulations.
+- `nexora.integrations.registry`: reports optional provider configuration; it does not establish provider reachability or physical connectivity.
 
-- Windows local development uses PowerShell scripts and binds to localhost.
-- Docker Compose uses a non-root container, read-only root filesystem, persistent SQLite volume, required API token and localhost-only port binding.
-- Public hosting requires TLS termination, proxy-level rate limiting, monitoring, protected backups and a deployment-specific security review.
+## Request and execution flow
 
-## Safety boundaries
+1. The application middleware applies client-IP rate limiting, trusted-proxy rules, authentication and security headers.
+2. Pydantic models reject malformed, oversized or non-finite request values where applicable.
+3. Domain functions enforce their own physical bounds and resource limits.
+4. Authenticated requests are bound to a workspace context before tenant-scoped storage access.
+5. Agent requests are checked against role and tool permissions before registered handlers execute.
+6. Queue workers claim tasks using expiring leases; completion is fenced against stale workers.
+7. Security-sensitive actions and execution outcomes are written to the audit store.
 
-Simulators and calculators are idealized research tools, not safety-certified engineering systems. Physical robotics, XR, BCI acquisition, quantum hardware, laboratory instruments, mission systems and live IoT devices require their own vendor SDKs, drivers, device safety interlocks, authorization and validation before connection.
+## Deployment topology and constraints
 
+- Windows development uses the PowerShell setup, run, test, backup and restore scripts.
+- Docker Compose provides a non-root API container, private Redis-backed API rate limiting, persistent SQLite storage, read-only root filesystem and localhost-only binding.
+- SQLite queue coordination is supported for same-host processes sharing a local persistent volume. SQLite on network filesystems and multi-host queue coordination are not supported.
+- Multi-host deployment requires a server database/queue architecture and deployment-specific implementation; Redis currently backs API rate limiting, not the durable task queue.
+- Public hosting requires TLS termination, a correctly configured trusted reverse proxy, protected secrets/backups, monitoring, resource limits and an independent security review.
 
-## Agent workflow DAG execution
+## External integrations that require operator systems
 
-Agent workflows accept up to 10 named steps with dependency edges. A step becomes runnable only after all dependencies complete successfully. Independent roots (or branches) are executed concurrently with a bounded pool of four workers. Failed or approval-blocked dependencies cause descendants to be marked as skipped; independent branches can still finish. Unknown dependencies, duplicate IDs, self-dependencies and cycles are rejected before any tool executes. When `depends_on` is omitted, the API preserves the previous sequential workflow behavior by linking the step to its predecessor. Workflow definitions and ordered results remain persisted in SQLite.
+Real robotics, quantum hardware, BCI acquisition, XR headsets, edge/IoT devices, biotech/materials laboratory instruments, spacecraft telemetry, SIEM/endpoint monitoring and identity-provider production tenants require authorized vendor SDKs, credentials, device-specific safety interlocks, network access and validation. The current repository supplies local calculations/simulators or generic identity/API adapters where stated; it does not claim those external systems are live.
 
-## Identity and role-based API access
+## Verification
 
-The identity store uses the same SQLite database and schema migration history as the application. The first administrator is created through a one-time bootstrap endpoint; production bootstrap requires the configured master bearer token. Passwords are PBKDF2-HMAC-SHA256 hashes with per-user random salts. Random bearer sessions are stored as SHA-256 hashes, expire according to `SESSION_TTL_HOURS`, and can be revoked. Roles are installation-wide: viewers can read, operators can read/write platform APIs, and administrators can manage accounts and roles. The last active administrator cannot be demoted or disabled. This release does not implement workspace-level tenant isolation, password recovery, email verification, SSO or MFA.
-
-## Persistent interval scheduling
-
-Recurring jobs are stored in SQLite with an interval, next-run timestamp, bounded retry count and approval state. The queue worker checks due schedules before claiming work. A single `BEGIN IMMEDIATE` transaction creates the queue task, records the scheduled occurrence (unique by job and scheduled timestamp), and advances the next-run time; this prevents duplicate enqueues when multiple worker processes poll the same database. Missed intervals are coalesced into one execution and the next future interval rather than replayed as a backlog. Scheduled execution history references the durable agent task record.
+The CI pipeline runs the automated pytest suite on Python 3.11, 3.12 and 3.13, a live Redis integration test, Docker Compose validation and production-container authentication smoke tests, plus Windows setup/test/backup checks. The security workflow runs Bandit, pip-audit, CodeQL security-extended analysis and pull-request dependency review. Passing CI verifies the tested code paths, not production readiness or physical-device safety.
