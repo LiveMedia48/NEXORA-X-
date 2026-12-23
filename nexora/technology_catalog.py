@@ -1,0 +1,34 @@
+"""Capability roadmap. 'planned' means not yet implemented or integrated."""
+
+from typing import TypedDict
+
+
+class Capability(TypedDict):
+    id: str
+    name: str
+    status: str
+    requirement: str
+    description: str
+
+
+CAPABILITIES: list[Capability] = [
+    {"id": "ai", "name": "Artificial Intelligence", "status": "foundation", "requirement": "optional-provider", "description": "Core AI integration foundation."},
+    {"id": "agents", "name": "Autonomous Agents", "status": "planned", "requirement": "model-provider-and-permissions", "description": "Agent orchestration with tool permissions and audit trails."},
+    {"id": "robotics", "name": "Robotics and Physical AI", "status": "planned", "requirement": "hardware-driver-or-simulator", "description": "Adapters for supported robotics platforms."},
+    {"id": "quantum", "name": "Quantum Computing", "status": "planned", "requirement": "simulator-or-provider-account", "description": "Quantum simulation and provider adapters."},
+    {"id": "cybersecurity", "name": "Cybersecurity", "status": "planned", "requirement": "local", "description": "Defensive security research and validation tools."},
+    {"id": "biotech", "name": "Biotechnology and Bio-AI", "status": "planned", "requirement": "research-data-and-validated-tools", "description": "Research data workflows; not a clinical system."},
+    {"id": "spatial", "name": "Spatial Computing and XR", "status": "planned", "requirement": "headset-and-vendor-sdk", "description": "Interfaces for supported XR runtimes."},
+    {"id": "digital-twins", "name": "Digital Twins", "status": "planned", "requirement": "domain-models-and-optional-sensors", "description": "Models and simulations of connected systems."},
+    {"id": "bci", "name": "Brain-Computer Interfaces", "status": "planned", "requirement": "compatible-device-and-sdk", "description": "Research adapters for compatible BCI devices."},
+    {"id": "edge-iot", "name": "Edge AI and IoT", "status": "planned", "requirement": "edge-hardware-and-drivers", "description": "Local edge workloads and device connectors."},
+    {"id": "nanotechnology", "name": "Nanotechnology and Advanced Materials", "status": "planned", "requirement": "research-data-and-simulation-tools", "description": "Research knowledge and simulation integrations."},
+    {"id": "energy", "name": "Future Energy", "status": "planned", "requirement": "engineering-models-and-data", "description": "Energy system modelling and data adapters."},
+    {"id": "space", "name": "Space Technology", "status": "planned", "requirement": "datasets-and-simulation-tools", "description": "Space data and mission simulation adapters."},
+    {"id": "advanced-computing", "name": "Neuromorphic and Photonic Computing", "status": "planned", "requirement": "research-simulator-or-hardware", "description": "Research interfaces for emerging compute architectures."},
+]
+
+
+def list_capabilities() -> list[Capability]:
+    """Return independent copies of catalog entries."""
+    return [item.copy() for item in CAPABILITIES]
