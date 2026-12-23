@@ -2,6 +2,7 @@
 
 import math
 import hmac
+import re
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
@@ -1066,3 +1067,214 @@ def list_ai_benchmark_suites() -> dict[str, object]:
     items = list_benchmark_suites()
     return {"count": len(items), "items": items,
             "note": "Built-in smoke suites are reproducible internal checks, not external standardized benchmarks."}
+
+
+@router.get("/scim/v2/ServiceProviderConfig", tags=["SCIM"])
+def scim_service_provider_config() -> dict[str, object]:
+    return {
+        "schemas": ["urn:ietf:params:scim:schemas:core:2.0:ServiceProviderConfig"],
+        "patch": {"supported": True},
+        "bulk": {"supported": False, "maxOperations": 0, "maxPayloadSize": 0},
+        "filter": {"supported": True, "maxResults": 200},
+        "changePassword": {"supported": False},
+        "sort": {"supported": False},
+        "etag": {"supported": False},
+        "authenticationSchemes": [{
+            "type": "oauthbearertoken", "name": "SCIM Bearer Token",
+            "description": "Dedicated workspace-scoped SCIM service bearer token.",
+            "primary": True,
+        }],
+    }
+
+
+@router.get("/scim/v2/ResourceTypes", tags=["SCIM"])
+def scim_resource_types() -> dict[str, object]:
+    return {
+        "schemas": ["urn:ietf:params:scim:api:messages:2.0:ListResponse"],
+        "totalResults": 1, "startIndex": 1, "itemsPerPage": 1,
+        "Resources": [{
+            "schemas": ["urn:ietf:params:scim:schemas:core:2.0:ResourceType"],
+            "id": "User", "name": "User", "endpoint": "/api/v1/scim/v2/Users",
+            "schema": "urn:ietf:params:scim:schemas:core:2.0:User",
+            "schemaExtensions": [],
+        }],
+    }
+
+
+@router.get("/scim/v2/Schemas", tags=["SCIM"])
+def scim_schemas() -> dict[str, object]:
+    attributes = [
+        {"name": "userName", "type": "string", "multiValued": False,
+         "required": True, "caseExact": False, "mutability": "readWrite",
+         "returned": "always", "uniqueness": "server"},
+        {"name": "displayName", "type": "string", "multiValued": False,
+         "required": False, "caseExact": False, "mutability": "readWrite",
+         "returned": "default"},
+        {"name": "externalId", "type": "string", "multiValued": False,
+         "required": False, "caseExact": True, "mutability": "readWrite",
+         "returned": "default", "uniqueness": "server"},
+        {"name": "active", "type": "boolean", "multiValued": False,
+         "required": False, "mutability": "readWrite", "returned": "default"},
+        {"name": "emails", "type": "complex", "multiValued": True,
+         "required": False, "mutability": "readOnly", "returned": "default",
+         "subAttributes": [
+             {"name": "value", "type": "string", "multiValued": False},
+             {"name": "type", "type": "string", "multiValued": False},
+             {"name": "primary", "type": "boolean", "multiValued": False},
+         ]},
+    ]
+    return {
+        "schemas": ["urn:ietf:params:scim:api:messages:2.0:ListResponse"],
+        "totalResults": 1, "startIndex": 1, "itemsPerPage": 1,
+        "Resources": [{
+            "schemas": ["urn:ietf:params:scim:schemas:core:2.0:Schema"],
+            "id": "urn:ietf:params:scim:schemas:core:2.0:User",
+            "name": "User", "description": "NEXORA-X workspace user resource",
+            "attributes": attributes,
+            "meta": {"resourceType": "Schema"},
+        }],
+    }
+
+
+class SCIMUserInput(APIInput):
+    model_config = ConfigDict(populate_by_name=True, extra="ignore", allow_inf_nan=False)
+    external_id: str = Field(alias="externalId", min_length=1, max_length=255)
+    user_name: str = Field(alias="userName", min_length=3, max_length=254)
+    display_name: str = Field(default="", alias="displayName", max_length=200)
+    active: bool = True
+
+
+class SCIMPatchInput(APIInput):
+    Operations: list[dict[str, object]] = Field(min_length=1, max_length=20)
+
+
+def _scim_user_resource(item: dict[str, object]) -> dict[str, object]:
+    user = item["user"]
+    email = user["email"]
+    resource_id = item["id"]
+    return {
+        "schemas": ["urn:ietf:params:scim:schemas:core:2.0:User"],
+        "id": resource_id,
+        "externalId": item["external_id"],
+        "userName": email,
+        "displayName": item["display_name"],
+        "active": item["active"],
+        "emails": [{"value": email, "type": "work", "primary": True}],
+        "meta": {
+            "resourceType": "User",
+            "created": item["created_at"],
+            "lastModified": item["updated_at"],
+            "location": f"/api/v1/scim/v2/Users/{resource_id}",
+        },
+    }
+
+
+@router.get("/scim/v2/Users", tags=["SCIM"])
+def scim_list_users(
+    filter: str | None = None,
+    startIndex: int = Query(default=1, ge=1, le=1000000),
+    count: int = Query(default=100, ge=0, le=200),
+) -> dict[str, object]:
+    workspace_id = settings.scim_workspace_id
+    email = None
+    if filter:
+        match = re.fullmatch(r'\s*userName\s+eq\s+"([^"]{1,254})"\s*', filter, re.I)
+        if not match:
+            raise HTTPException(status_code=400, detail="Only SCIM userName eq filters are supported")
+        email = match.group(1).strip().lower()
+    total = identity_store.count_scim_users(workspace_id, email)
+    page = identity_store.list_scim_users(
+        limit=count, workspace_id=workspace_id, offset=startIndex - 1,
+        user_name=email,
+    ) if count else []
+    return {
+        "schemas": ["urn:ietf:params:scim:api:messages:2.0:ListResponse"],
+        "totalResults": total,
+        "startIndex": startIndex,
+        "itemsPerPage": len(page),
+        "Resources": [_scim_user_resource(item) for item in page],
+    }
+
+
+@router.post("/scim/v2/Users", tags=["SCIM"], status_code=201)
+def scim_create_user(payload: SCIMUserInput, response: Response) -> dict[str, object]:
+    try:
+        item = identity_store.provision_scim_user(
+            payload.external_id, payload.user_name, payload.display_name,
+            payload.active, settings.scim_workspace_id,
+        )
+    except PermissionError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    response.headers["Location"] = f"/api/v1/scim/v2/Users/{item['id']}"
+    return _scim_user_resource(item)
+
+
+@router.get("/scim/v2/Users/{scim_id}", tags=["SCIM"])
+def scim_get_user(scim_id: str) -> dict[str, object]:
+    item = identity_store.get_scim_user(scim_id, settings.scim_workspace_id)
+    if item is None:
+        raise HTTPException(status_code=404, detail="SCIM user not found")
+    return _scim_user_resource(item)
+
+
+@router.put("/scim/v2/Users/{scim_id}", tags=["SCIM"])
+def scim_replace_user(scim_id: str, payload: SCIMUserInput) -> dict[str, object]:
+    existing = identity_store.get_scim_user(scim_id, settings.scim_workspace_id)
+    if existing is None:
+        raise HTTPException(status_code=404, detail="SCIM user not found")
+    if (payload.external_id != existing["external_id"]
+            or payload.user_name.strip().lower() != existing["user"]["email"].lower()):
+        raise HTTPException(status_code=400, detail="SCIM replacement cannot change externalId or userName")
+    try:
+        item = identity_store.update_scim_user(
+            scim_id, settings.scim_workspace_id,
+            active=payload.active, display_name=payload.display_name,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    if item is None:
+        raise HTTPException(status_code=404, detail="SCIM user not found")
+    return _scim_user_resource(item)
+
+
+@router.patch("/scim/v2/Users/{scim_id}", tags=["SCIM"])
+def scim_patch_user(scim_id: str, payload: SCIMPatchInput) -> dict[str, object]:
+    active = None
+    display_name = None
+    for operation in payload.Operations:
+        op = str(operation.get("op", "")).lower()
+        path = str(operation.get("path", "")).lower()
+        value = operation.get("value")
+        if op not in {"replace", "add"}:
+            raise HTTPException(status_code=400, detail="SCIM supports replace/add operations only")
+        if path == "active" and isinstance(value, bool):
+            active = value
+        elif path == "displayname" and isinstance(value, str):
+            display_name = value
+        else:
+            raise HTTPException(status_code=400, detail="Unsupported SCIM patch path or value")
+    try:
+        item = identity_store.update_scim_user(
+            scim_id, settings.scim_workspace_id, active, display_name
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    if item is None:
+        raise HTTPException(status_code=404, detail="SCIM user not found")
+    return _scim_user_resource(item)
+
+
+@router.delete("/scim/v2/Users/{scim_id}", tags=["SCIM"], status_code=204)
+def scim_deactivate_user(scim_id: str) -> Response:
+    try:
+        item = identity_store.update_scim_user(
+            scim_id, settings.scim_workspace_id, active=False
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    if item is None:
+        raise HTTPException(status_code=404, detail="SCIM user not found")
+    return Response(status_code=204)
+

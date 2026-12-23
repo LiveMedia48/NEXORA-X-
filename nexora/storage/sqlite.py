@@ -298,6 +298,27 @@ class SQLiteStore:
                     (9, "oidc_sso_identity_linking", datetime.now(timezone.utc).isoformat()),
                 )
                 db.execute("PRAGMA user_version=9")
+                current_version = 9
+
+            if current_version < 10:
+                db.execute("""CREATE TABLE IF NOT EXISTS scim_identities (
+                    scim_id TEXT NOT NULL,
+                    workspace_id TEXT NOT NULL,
+                    external_id TEXT NOT NULL,
+                    user_id TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+                    display_name TEXT NOT NULL DEFAULT '',
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    PRIMARY KEY(workspace_id,scim_id),
+                    UNIQUE(workspace_id,external_id),
+                    UNIQUE(workspace_id,user_id)
+                )""")
+                db.execute("CREATE INDEX IF NOT EXISTS idx_scim_identity_user ON scim_identities(user_id)")
+                db.execute(
+                    "INSERT OR IGNORE INTO schema_migrations(version,name,applied_at) VALUES(?,?,?)",
+                    (10, "scim_user_provisioning", datetime.now(timezone.utc).isoformat()),
+                )
+                db.execute("PRAGMA user_version=10")
 
     def schema_info(self) -> dict[str, Any]:
         with self._lock, self._db() as db:

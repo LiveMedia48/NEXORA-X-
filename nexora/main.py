@@ -118,6 +118,11 @@ def validate_startup_security() -> None:
     production = settings.app_env.lower() == "production"
     if production and not settings.api_access_token:
         raise RuntimeError("API_ACCESS_TOKEN must be configured when APP_ENV=production")
+    if settings.scim_token:
+        if len(settings.scim_token.get_secret_value()) < 32:
+            raise RuntimeError("SCIM_TOKEN must contain at least 32 characters")
+        if identity_store.get_workspace(settings.scim_workspace_id) is None:
+            raise RuntimeError("SCIM_WORKSPACE_ID must reference an existing workspace")
     if settings.session_secret and len(settings.session_secret.get_secret_value()) < 32:
         raise RuntimeError("SESSION_SECRET must contain at least 32 characters")
     oidc_values = (settings.oidc_issuer, settings.oidc_client_id,
@@ -210,7 +215,25 @@ async def protect_api(request: Request, call_next):
         path = request.url.path
         public_auth = path in {"/api/v1/auth/bootstrap", "/api/v1/auth/login", "/api/v1/auth/password-reset/request", "/api/v1/auth/password-reset/confirm", "/api/v1/auth/email-verification/request", "/api/v1/auth/email-verification/confirm", "/api/v1/auth/oidc/login", "/api/v1/auth/oidc/callback"}
         principal = None
-        if not public_auth:
+        scim_path = path.startswith("/api/v1/scim/v2/")
+        if scim_path:
+            expected_scim = (settings.scim_token.get_secret_value()
+                             if settings.scim_token else None)
+            supplied = request.headers.get("authorization", "")
+            token = supplied[7:] if supplied.startswith("Bearer ") else ""
+            if not expected_scim:
+                return _security_headers(JSONResponse(
+                    status_code=503, content={"detail": "SCIM provisioning is not configured"}))
+            if not token or not hmac.compare_digest(token.encode("utf-8"),
+                                                   expected_scim.encode("utf-8")):
+                return _security_headers(JSONResponse(
+                    status_code=401, content={"detail": "Valid SCIM bearer token required"},
+                    headers={"WWW-Authenticate": "Bearer"}))
+            principal = {"user_id": "scim-service", "email": "scim-service",
+                         "role": "admin", "workspace_id": settings.scim_workspace_id,
+                         "auth_type": "scim"}
+            request.state.principal = principal
+        elif not public_auth:
             supplied = request.headers.get("authorization", "")
             token = supplied[7:] if supplied.startswith("Bearer ") else ""
             expected = settings.api_access_token

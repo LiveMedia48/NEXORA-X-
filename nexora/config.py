@@ -34,6 +34,8 @@ class Settings(BaseSettings):
     oidc_client_secret: SecretStr | None = None
     oidc_redirect_uri: str | None = None
     oidc_default_workspace_id: str = "default"
+    scim_token: SecretStr | None = None
+    scim_workspace_id: str = "default"
     anthropic_model: str = "claude-haiku-4-5"
     google_ai_model: str = "gemini-2.5-flash"
     ollama_base_url: str = "http://127.0.0.1:11434"

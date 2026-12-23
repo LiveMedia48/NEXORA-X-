@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.18.0 — 2026-12-23
+
+- Added workspace-scoped SCIM 2.0 Users provisioning with discovery endpoints, create, list, filtered pagination, get, PUT/PATCH and deactivation operations.
+- Added dedicated constant-time checked SCIM bearer credentials and workspace scoping independent of normal user sessions.
+- Provisioned accounts receive the least-privilege viewer role; existing accounts are linked only within the selected workspace and only when email is verified.
+- SCIM deactivation revokes active sessions and protects the last active workspace administrator.
+- Added schema v10 SCIM identity mappings and lifecycle/API tests.
+
 ## 0.17.0 — 2026-12-23
 
 - Added optional Redis-backed atomic sliding-window API rate limiting shared across application replicas.
