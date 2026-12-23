@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.0 — 2026-12-23
+
+- Added workspace records and tenant-scoped user administration with per-workspace last-admin safeguards.
+- Routed application persistence to a separate SQLite database for each workspace; existing installations migrate into the default workspace.
+- Bound authenticated API requests to their workspace and propagated workspace context through parallel workflow execution.
+- Updated the durable worker to process queue tasks and recurring schedules across all workspaces.
+- Added full-workspace backup/restore manifests and updated PowerShell scripts to back up and restore every tenant database.
+- Added regression tests for cross-workspace data/user isolation and full tenant backup/restore; advanced SQLite schema to v5.
+
 ## 0.8.0 — 2026-12-23
 
 - Added RFC 6238 TOTP MFA enrollment and verification with Fernet-encrypted secrets.

@@ -57,7 +57,7 @@ From the repository root on Windows, run:
 This creates a timestamped copy under `backups\`, refuses to overwrite an existing backup and verifies the SQLite integrity check before reporting success. Keep backups on separate protected storage. Restore only while the NEXORA-X server is stopped. The restore script verifies the backup, checks schema compatibility, writes a temporary database, verifies the copy and atomically replaces the destination. It requires an explicit confirmation word. Example:
 
 ```powershell
-.\scripts\restore.ps1 -BackupPath "backups\nexora_20261223_120000.db"
+.\scripts\restore.ps1 -BackupPath "backups\nexora_20261223_120000"
 ```
 
 For a custom database path, pass `-DatabasePath` too. For a custom backup path:
@@ -86,4 +86,4 @@ The Compose file intentionally binds to loopback. If publishing behind a reverse
 - Back up and protect the SQLite volume.
 - Perform a threat model and independent security review before production use.
 
-The current token is a single shared operator credential, not multi-user identity management. Do not share it among untrusted users. SQLite restore attempts BEGIN EXCLUSIVE and aborts when a writer holds the database; restore must still be performed with the application stopped because an idle process may not hold a SQLite write lock.
+NEXORA-X supports workspace-scoped accounts and roles. The optional master token remains a high-privilege service credential; do not share it among untrusted users. Workspace data is stored in separate SQLite files under the database path's sibling `_workspaces` directory. Back up and restore with the full-workspace scripts rather than copying only the central database. SQLite restore attempts BEGIN EXCLUSIVE and aborts when a writer holds the database; restore must still be performed with the application stopped because an idle process may not hold a SQLite write lock.

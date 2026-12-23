@@ -17,9 +17,9 @@ if (-not (Test-Path $DatabasePath)) {
 
 New-Item -ItemType Directory -Force -Path $BackupDirectory | Out-Null
 $stamp = Get-Date -Format "yyyyMMdd_HHmmss"
-$destination = Join-Path $BackupDirectory "nexora_$stamp.db"
+$destination = Join-Path $BackupDirectory "nexora_$stamp"
 
-& $python -m nexora.storage.maintenance backup --source $DatabasePath --destination $destination
+& $python -m nexora.storage.workspace_maintenance backup --source $DatabasePath --destination-dir $destination
 if ($LASTEXITCODE -ne 0) { throw "Database backup failed." }
 
-Write-Host "Verified backup created: $destination" -ForegroundColor Green
+Write-Host "Verified full-workspace backup created: $destination" -ForegroundColor Green

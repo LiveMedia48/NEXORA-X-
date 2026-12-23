@@ -54,6 +54,12 @@ class IdentityStore:
         if not self._uri:
             Path(path).parent.mkdir(parents=True, exist_ok=True)
         with self._db() as db:
+            db.execute("""CREATE TABLE IF NOT EXISTS workspaces (
+                workspace_id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            )""")
+            db.execute("INSERT OR IGNORE INTO workspaces(workspace_id,name,created_at) VALUES('default','Default workspace',?)", (_now(),))
             db.execute("""CREATE TABLE IF NOT EXISTS users (
                 user_id TEXT PRIMARY KEY,
                 email TEXT NOT NULL COLLATE NOCASE UNIQUE,
@@ -62,8 +68,14 @@ class IdentityStore:
                 role TEXT NOT NULL CHECK(role IN ('admin','operator','viewer')),
                 disabled INTEGER NOT NULL DEFAULT 0 CHECK(disabled IN (0,1)),
                 created_at TEXT NOT NULL,
-                updated_at TEXT NOT NULL
+                updated_at TEXT NOT NULL,
+                workspace_id TEXT
             )""")
+            user_columns = {row["name"] for row in db.execute("PRAGMA table_info(users)")}
+            if "workspace_id" not in user_columns:
+                db.execute("ALTER TABLE users ADD COLUMN workspace_id TEXT")
+            db.execute("UPDATE users SET workspace_id='default' WHERE workspace_id IS NULL OR workspace_id=''")
+            db.execute("CREATE INDEX IF NOT EXISTS idx_users_workspace ON users(workspace_id,created_at)")
             db.execute("""CREATE TABLE IF NOT EXISTS api_sessions (
                 session_id TEXT PRIMARY KEY,
                 user_id TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
@@ -114,6 +126,7 @@ class IdentityStore:
         return {
             "user_id": row["user_id"], "email": row["email"], "role": row["role"],
             "disabled": bool(row["disabled"]), "created_at": row["created_at"],
+            "workspace_id": row["workspace_id"] if "workspace_id" in row.keys() else "default",
         }
 
     def _new_session(self, db: sqlite3.Connection, user_id: str) -> dict[str, Any]:
@@ -130,6 +143,42 @@ class IdentityStore:
         return {"access_token": token, "token_type": "bearer",
                 "expires_at": expires.isoformat()}
 
+    def get_workspace(self, workspace_id: str) -> dict[str, Any] | None:
+        with self._db() as db:
+            row = db.execute("SELECT * FROM workspaces WHERE workspace_id=?",
+                             (workspace_id,)).fetchone()
+        return ({"workspace_id": row["workspace_id"], "name": row["name"],
+                 "created_at": row["created_at"]} if row else None)
+
+    def list_workspace_ids(self) -> list[str]:
+        with self._db() as db:
+            rows = db.execute("SELECT workspace_id FROM workspaces ORDER BY created_at").fetchall()
+        return [row["workspace_id"] for row in rows]
+
+    def create_workspace(self, name: str, owner_email: str,
+                         owner_password: str) -> dict[str, Any]:
+        clean_name = name.strip() if isinstance(name, str) else ""
+        if not 1 <= len(clean_name) <= 120:
+            raise ValueError("Workspace name must contain 1 to 120 characters")
+        normalized = self._email(owner_email)
+        password_hash, salt = _password_record(owner_password)
+        workspace_id, user_id, now = str(uuid4()), str(uuid4()), _now()
+        try:
+            with self._db() as db:
+                db.execute("BEGIN IMMEDIATE")
+                db.execute("INSERT INTO workspaces(workspace_id,name,created_at) VALUES(?,?,?)",
+                           (workspace_id, clean_name, now))
+                db.execute("""INSERT INTO users
+                    (user_id,email,password_hash,password_salt,role,disabled,created_at,updated_at,workspace_id)
+                    VALUES(?,?,?,?, 'admin',0,?,?,?)""",
+                    (user_id, normalized, password_hash, salt, now, now, workspace_id))
+                user = db.execute("SELECT * FROM users WHERE user_id=?", (user_id,)).fetchone()
+        except sqlite3.IntegrityError as exc:
+            raise ValueError("A user with this email already exists") from exc
+        return {"workspace": {"workspace_id": workspace_id, "name": clean_name,
+                              "created_at": now},
+                "owner": self._public_user(user)}
+
     def bootstrap(self, email: str, password: str) -> dict[str, Any]:
         normalized = self._email(email)
         password_hash, salt = _password_record(password)
@@ -140,16 +189,19 @@ class IdentityStore:
                 raise RuntimeError("Initial administrator is already configured")
             user_id = str(uuid4())
             db.execute(
-                """INSERT INTO users(user_id,email,password_hash,password_salt,role,disabled,created_at,updated_at)
-                   VALUES(?,?,?,?, 'admin',0,?,?)""",
+                """INSERT INTO users(user_id,email,password_hash,password_salt,role,disabled,created_at,updated_at,workspace_id)
+                   VALUES(?,?,?,?, 'admin',0,?,?, 'default')""",
                 (user_id, normalized, password_hash, salt, now, now),
             )
             session = self._new_session(db, user_id)
             row = db.execute("SELECT * FROM users WHERE user_id=?", (user_id,)).fetchone()
         return {"user": self._public_user(row), **session}
 
-    def create_user(self, email: str, password: str, role: str = "viewer") -> dict[str, Any]:
+    def create_user(self, email: str, password: str, role: str = "viewer",
+                    workspace_id: str = "default") -> dict[str, Any]:
         normalized = self._email(email)
+        if not self.get_workspace(workspace_id):
+            raise ValueError("Workspace not found")
         if role not in _ROLES:
             raise ValueError("role must be admin, operator or viewer")
         password_hash, salt = _password_record(password)
@@ -157,9 +209,9 @@ class IdentityStore:
         try:
             with self._db() as db:
                 db.execute(
-                    """INSERT INTO users(user_id,email,password_hash,password_salt,role,disabled,created_at,updated_at)
-                       VALUES(?,?,?,?,?,0,?,?)""",
-                    (user_id, normalized, password_hash, salt, role, now, now),
+                    """INSERT INTO users(user_id,email,password_hash,password_salt,role,disabled,created_at,updated_at,workspace_id)
+                       VALUES(?,?,?,?,?,0,?,?,?)""",
+                    (user_id, normalized, password_hash, salt, role, now, now, workspace_id),
                 )
                 row = db.execute("SELECT * FROM users WHERE user_id=?", (user_id,)).fetchone()
         except sqlite3.IntegrityError as exc:
@@ -214,22 +266,26 @@ class IdentityStore:
             )
             return changed.rowcount == 1
 
-    def list_users(self, limit: int = 100) -> list[dict[str, Any]]:
+    def list_users(self, limit: int = 100, workspace_id: str = "default") -> list[dict[str, Any]]:
         bounded = max(1, min(int(limit), 500))
         with self._db() as db:
-            rows = db.execute("SELECT * FROM users ORDER BY created_at LIMIT ?", (bounded,)).fetchall()
+            rows = db.execute("SELECT * FROM users WHERE workspace_id=? ORDER BY created_at LIMIT ?",
+                              (workspace_id, bounded)).fetchall()
         return [self._public_user(row) for row in rows]
 
-    def update_role(self, user_id: str, role: str) -> dict[str, Any] | None:
+    def update_role(self, user_id: str, role: str,
+                    workspace_id: str = "default") -> dict[str, Any] | None:
         if role not in _ROLES:
             raise ValueError("role must be admin, operator or viewer")
         with self._db() as db:
             db.execute("BEGIN IMMEDIATE")
-            row = db.execute("SELECT * FROM users WHERE user_id=?", (user_id,)).fetchone()
+            row = db.execute("SELECT * FROM users WHERE user_id=? AND workspace_id=?",
+                             (user_id, workspace_id)).fetchone()
             if row is None:
                 return None
             if row["role"] == "admin" and role != "admin" and not row["disabled"]:
-                admins = db.execute("SELECT COUNT(*) FROM users WHERE role='admin' AND disabled=0").fetchone()[0]
+                admins = db.execute("SELECT COUNT(*) FROM users WHERE workspace_id=? AND role='admin' AND disabled=0",
+                                    (workspace_id,)).fetchone()[0]
                 if admins <= 1:
                     raise ValueError("The last active administrator cannot be demoted")
             db.execute("UPDATE users SET role=?,updated_at=? WHERE user_id=?",
@@ -237,14 +293,17 @@ class IdentityStore:
             updated = db.execute("SELECT * FROM users WHERE user_id=?", (user_id,)).fetchone()
         return self._public_user(updated)
 
-    def set_disabled(self, user_id: str, disabled: bool) -> bool:
+    def set_disabled(self, user_id: str, disabled: bool,
+                     workspace_id: str = "default") -> bool:
         with self._db() as db:
             db.execute("BEGIN IMMEDIATE")
-            row = db.execute("SELECT * FROM users WHERE user_id=?", (user_id,)).fetchone()
+            row = db.execute("SELECT * FROM users WHERE user_id=? AND workspace_id=?",
+                             (user_id, workspace_id)).fetchone()
             if row is None:
                 return False
             if disabled and row["role"] == "admin" and not row["disabled"]:
-                admins = db.execute("SELECT COUNT(*) FROM users WHERE role='admin' AND disabled=0").fetchone()[0]
+                admins = db.execute("SELECT COUNT(*) FROM users WHERE workspace_id=? AND role='admin' AND disabled=0",
+                                    (workspace_id,)).fetchone()[0]
                 if admins <= 1:
                     raise ValueError("The last active administrator cannot be disabled")
             db.execute("UPDATE users SET disabled=?,updated_at=? WHERE user_id=?",

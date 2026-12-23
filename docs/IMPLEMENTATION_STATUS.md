@@ -1,6 +1,6 @@
 # NEXORA-X implementation status
 
-Last updated: 2026-12-23 · Package version: 0.8.0
+Last updated: 2026-12-23 · Package version: 0.9.0
 
 This page describes the actual behavior present in the repository. "Implemented" means a local function or API exists and is covered by automated tests; it does not imply a live connection to external equipment or a certified engineering model.
 
@@ -12,6 +12,9 @@ This page describes the actual behavior present in the repository. "Implemented"
 - SQLite schema version and applied migration history are tracked in a dedicated `schema_migrations` table and exposed through a read-only status endpoint.
 - Verified SQLite backup and restore: integrity and foreign-key checks, the shared live schema-version constant, temporary-copy verification, exclusive-lock refusal and atomic replacement. WAL/SHM sidecars are quarantined before replacement. Restore remains an offline operation and must be run with the server stopped.
 - Environment-based configuration, one-time administrator bootstrap, PBKDF2 password hashing, expiring/revocable API sessions and bearer-token authentication.
+- Workspace/tenant isolation: each workspace has a separate SQLite application database; authenticated API requests are bound to the user's workspace; user provisioning and role changes are workspace-scoped.
+- Workspace provisioning creates an isolated workspace and its first administrator. The standalone worker iterates all workspaces for queued and scheduled tasks.
+- Full-workspace backup/restore includes the central identity database, each existing tenant database and a validated manifest; PowerShell backup/restore scripts use this format.
 - Optional RFC 6238 TOTP MFA with Fernet-encrypted secrets, one-time hashed recovery codes, MFA-enforced login and authenticated enrollment/disable APIs. Requires a persistent `MFA_ENCRYPTION_KEY` backup.
 - Production mode refuses to start without a configured API token.
 - Browser security response headers including Content-Security-Policy; dashboard JavaScript is served as a same-origin external asset without inline event handlers.
@@ -53,7 +56,7 @@ This page describes the actual behavior present in the repository. "Implemented"
 
 ## Production integrations still requiring external systems
 
-- Workspace/tenant isolation, password recovery, email verification and SSO. TOTP MFA is implemented; enterprise SSO still requires an identity-provider integration.
+- Password recovery, email verification and enterprise SSO. TOTP MFA is implemented; enterprise SSO still requires an identity-provider integration.
 - Distributed worker coordination and OS/container-level worker isolation. The standalone queue worker is single-process; queue claims, schedule due-enqueueing and leases are coordinated transactionally through SQLite.
 - AI model lifecycle/version governance, standardized benchmark datasets, quality baselines and production model monitoring. The current evaluation endpoint is a bounded smoke-test harness, not a standardized benchmark.
 - Physical robotics drivers, certified safety interlocks and hardware validation.

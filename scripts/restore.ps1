@@ -11,8 +11,8 @@ $python = ".\.venv\Scripts\python.exe"
 if (-not (Test-Path $python)) {
     throw "Environment missing. Run .\scripts\setup.ps1 first."
 }
-if (-not (Test-Path $BackupPath -PathType Leaf)) {
-    throw "Backup file not found: $BackupPath"
+if (-not (Test-Path $BackupPath)) {
+    throw "Backup file or directory not found: $BackupPath"
 }
 
 Write-Warning "Stop NEXORA-X before restoring. The destination database must not be open."
@@ -21,7 +21,12 @@ if ($confirmation -cne "RESTORE") {
     throw "Restore cancelled. No database was changed."
 }
 
-& $python -m nexora.storage.maintenance restore --backup $BackupPath --destination $DatabasePath
+if (Test-Path $BackupPath -PathType Container) {
+    & $python -m nexora.storage.workspace_maintenance restore --backup-dir $BackupPath --destination $DatabasePath
+} else {
+    # Backward-compatible restore of a legacy single-database backup.
+    & $python -m nexora.storage.maintenance restore --backup $BackupPath --destination $DatabasePath
+}
 if ($LASTEXITCODE -ne 0) { throw "Database restore failed." }
 
-Write-Host "Verified database restore completed: $DatabasePath" -ForegroundColor Green
+Write-Host "Verified workspace database restore completed: $DatabasePath" -ForegroundColor Green

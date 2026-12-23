@@ -438,6 +438,12 @@ class UserStatusInput(APIInput):
     disabled: bool
 
 
+class WorkspaceCreateInput(APIInput):
+    name: str = Field(min_length=1, max_length=120)
+    owner_email: str = Field(min_length=3, max_length=254)
+    owner_password: str = Field(min_length=12, max_length=256)
+
+
 @router.post("/auth/bootstrap", tags=["identity"], status_code=201)
 def bootstrap_admin(payload: AuthBootstrapInput, request: Request) -> dict[str, object]:
     """Create the first administrator exactly once and issue its bearer session."""
@@ -473,7 +479,7 @@ def current_user(request: Request) -> dict[str, object]:
     principal = getattr(request.state, "principal", None)
     if principal is None:
         raise HTTPException(status_code=401, detail="Authentication required")
-    return {key: principal[key] for key in ("user_id", "email", "role", "auth_type")
+    return {key: principal[key] for key in ("user_id", "email", "role", "auth_type", "workspace_id")
             if key in principal}
 
 
@@ -489,7 +495,8 @@ def logout_user(request: Request) -> dict[str, object]:
 @router.post("/auth/users", tags=["identity"], status_code=201)
 def create_user(payload: UserCreateInput, request: Request) -> dict[str, object]:
     try:
-        user = identity_store.create_user(payload.email, payload.password, payload.role)
+        workspace_id = getattr(request.state, "principal", {}).get("workspace_id", "default")
+        user = identity_store.create_user(payload.email, payload.password, payload.role, workspace_id)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     actor = getattr(request.state, "principal", {}).get("email", "admin")
@@ -499,8 +506,9 @@ def create_user(payload: UserCreateInput, request: Request) -> dict[str, object]
 
 
 @router.get("/auth/users", tags=["identity"])
-def list_users(limit: int = Query(default=100, ge=1, le=500)) -> dict[str, object]:
-    items = identity_store.list_users(limit)
+def list_users(request: Request, limit: int = Query(default=100, ge=1, le=500)) -> dict[str, object]:
+    workspace_id = getattr(request.state, "principal", {}).get("workspace_id", "default")
+    items = identity_store.list_users(limit, workspace_id)
     return {"count": len(items), "items": items}
 
 
@@ -508,7 +516,8 @@ def list_users(limit: int = Query(default=100, ge=1, le=500)) -> dict[str, objec
 def change_user_role(user_id: str, payload: UserRoleInput,
                      request: Request) -> dict[str, object]:
     try:
-        user = identity_store.update_role(user_id, payload.role)
+        workspace_id = getattr(request.state, "principal", {}).get("workspace_id", "default")
+        user = identity_store.update_role(user_id, payload.role, workspace_id)
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     if user is None:
@@ -523,7 +532,8 @@ def change_user_role(user_id: str, payload: UserRoleInput,
 def change_user_status(user_id: str, payload: UserStatusInput,
                        request: Request) -> dict[str, object]:
     try:
-        changed = identity_store.set_disabled(user_id, payload.disabled)
+        workspace_id = getattr(request.state, "principal", {}).get("workspace_id", "default")
+        changed = identity_store.set_disabled(user_id, payload.disabled, workspace_id)
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     if not changed:
@@ -757,3 +767,29 @@ def disable_mfa(payload: MFADisableInput, request: Request) -> dict[str, bool]:
         raise HTTPException(status_code=401, detail="Password or MFA code is invalid")
     audit_log.record(principal.get("email", user_id), "identity_mfa_disabled", user_id)
     return {"enabled": False}
+
+
+@router.get("/workspaces/current", tags=["workspaces"])
+def current_workspace(request: Request) -> dict[str, object]:
+    workspace_id = getattr(request.state, "principal", {}).get("workspace_id", "default")
+    workspace = identity_store.get_workspace(workspace_id)
+    if workspace is None:
+        raise HTTPException(status_code=404, detail="Workspace not found")
+    return workspace
+
+
+@router.post("/workspaces", tags=["workspaces"], status_code=201)
+def create_workspace(payload: WorkspaceCreateInput, request: Request) -> dict[str, object]:
+    principal = getattr(request.state, "principal", {})
+    if principal.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="admin role required")
+    try:
+        created = identity_store.create_workspace(
+            payload.name, payload.owner_email, payload.owner_password
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    audit_log.record(principal.get("email", "admin"), "workspace_created",
+                     created["workspace"]["workspace_id"],
+                     details={"owner_user_id": created["owner"]["user_id"]})
+    return created

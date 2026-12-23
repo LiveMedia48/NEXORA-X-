@@ -7,6 +7,7 @@ Explicit depends_on=[] permits independent steps to run concurrently.
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextvars import copy_context
 from datetime import datetime, timezone
 from typing import Any
 from uuid import uuid4
@@ -138,7 +139,8 @@ class AgentOrchestrator:
             if runnable:
                 with ThreadPoolExecutor(max_workers=min(self.MAX_PARALLEL, len(runnable))) as pool:
                     futures = {
-                        pool.submit(self._execute_step, agent_name, by_id[step_id]): step_id
+                        pool.submit(copy_context().run, self._execute_step,
+                                    agent_name, by_id[step_id]): step_id
                         for step_id in runnable
                     }
                     for future in as_completed(futures):

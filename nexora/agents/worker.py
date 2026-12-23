@@ -7,6 +7,8 @@ import threading
 from collections.abc import Callable
 
 from nexora.agents.runtime import agent_runtime
+from nexora.security.identity import identity_store
+from nexora.storage.tenancy import set_current_workspace, reset_current_workspace
 
 
 def run_worker(
@@ -23,7 +25,15 @@ def run_worker(
     stop = stop_event or threading.Event()
     processed = 0
     while not stop.is_set():
-        task = agent_runtime.run_next(lease_seconds=lease_seconds)
+        task = None
+        for workspace_id in identity_store.list_workspace_ids():
+            workspace_token = set_current_workspace(workspace_id)
+            try:
+                task = agent_runtime.run_next(lease_seconds=lease_seconds)
+            finally:
+                reset_current_workspace(workspace_token)
+            if task is not None:
+                break
         if task is not None:
             processed += 1
             if on_task is not None:
