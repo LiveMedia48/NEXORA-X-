@@ -41,3 +41,20 @@ def test_production_mode_rejects_missing_api_token(monkeypatch):
     monkeypatch.setattr(settings, 'app_env', 'production')
     response = client.get('/api/v1/capabilities')
     assert response.status_code == 503
+
+
+def test_audit_events_are_persistent(tmp_path):
+    path = str(tmp_path / "audit.db")
+    first = SQLiteStore(path)
+    event = {
+        "event_id": "audit-persist-test",
+        "timestamp": "2026-12-23T00:00:00+00:00",
+        "actor": "pytest",
+        "action": "test",
+        "resource": "storage",
+        "outcome": "success",
+        "details": {"safe": True},
+    }
+    first.create_audit_event(event)
+    restarted_store = SQLiteStore(path)
+    assert restarted_store.list_audit_events(10)[0]["event_id"] == "audit-persist-test"
