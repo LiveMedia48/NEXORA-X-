@@ -9,6 +9,7 @@ This page describes the actual behavior present in the repository. "Implemented"
 ### Platform foundation
 - FastAPI application, health endpoint, capability catalog, interactive OpenAPI documentation and browser dashboard.
 - SQLite storage for research notes, digital-twin current state and timestamped snapshot history, agent tasks, sequential workflows and audit events.
+- SQLite schema version and applied migration history are tracked in a dedicated `schema_migrations` table and exposed through a read-only status endpoint.
 - Verified SQLite backup and restore: integrity and foreign-key checks, schema-version compatibility, temporary-copy verification and atomic replacement. Restore is an offline operation and must be run with the server stopped.
 - Environment-based configuration and optional API bearer-token authentication.
 - Production mode refuses to start without a configured API token.
