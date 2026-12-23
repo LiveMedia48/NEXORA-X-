@@ -32,6 +32,7 @@ NEXORA-X is a modular platform for researching and integrating emerging technolo
 - AI provider registry, configurable fallback order, sanitized fallback outcomes and a bounded evaluation API with latency and response-quality checks.
 - Model-driven function calling for OpenAI, Anthropic and Gemini, restricted to registered non-approval tools with a five-call ceiling, argument/output bounds and audit events.
 - Tenant-scoped AI model registry with provider/model/version tracking, enable/disable controls and persistent evaluation history (pass rate, mean/p95 latency and case checks).
+- Tenant-scoped AI model registry with provider/model/version tracking, enable/disable controls and persistent evaluation history (pass rate, mean/p95 latency and case checks).
 - Deterministic energy simulation, defensive configuration baseline, bounded robot simulator and a pure-Python quantum statevector simulator (up to 12 qubits).
 - Research calculators for DNA sequence statistics, IoT telemetry validation, 3D spatial transforms, ideal circular orbits, offline EEG band-power analysis, leaky integrate-and-fire neurons, photonic Mach-Zehnder simulation and XRD d-spacing.
 - Windows PowerShell setup/run/test scripts, non-root Docker image and Docker Compose deployment.
@@ -161,6 +162,11 @@ Administrators can provision a new isolated workspace and its first administrato
 | `POST /api/v1/ai/evaluate` | Bounded operator-supplied evaluation cases; may incur provider charges |
 | `GET /api/v1/ai/tools` | Safe model-callable tool catalog (approval-required tools excluded) |
 | `POST /api/v1/ai/agent-run` | Run a bounded AI tool-calling session with OpenAI, Anthropic or Gemini |
+| `GET /api/v1/ai/models` | View provider inventory and registered model versions |
+| `POST /api/v1/ai/models` | Register a provider model/version (workspace admin) |
+| `PATCH /api/v1/ai/models/{model_id}` | Enable or disable a registered model (workspace admin) |
+| `POST /api/v1/ai/models/{model_id}/evaluate` | Run an operator-supplied evaluation suite and persist metrics |
+| `GET /api/v1/ai/models/{model_id}/evaluations` | View persistent evaluation history |
 | `GET /api/v1/ai/models` | View provider inventory and registered model versions |
 | `POST /api/v1/ai/models` | Register a provider model/version (workspace admin) |
 | `PATCH /api/v1/ai/models/{model_id}` | Enable or disable a registered model (workspace admin) |
