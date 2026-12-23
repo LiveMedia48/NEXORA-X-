@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.14.0 — 2026-12-23
+
+- Added optional `REQUIRE_EMAIL_VERIFICATION` policy for administrator-created users and new workspace owners; the one-time bootstrap administrator remains verified to avoid setup lockout.
+- Added hashed, single-use 30-minute email verification tokens with a 60-second resend cooldown and non-enumerating request API.
+- Blocked login until required email verification is complete; added verification request/confirm endpoints and dashboard email-link handling.
+- Existing accounts migrate as verified; advanced SQLite schema to v8 and added identity/API/SMTP regression tests.
+
 ## 0.13.0 — 2026-12-23
 
 - Added a tenant-scoped persistent AI model registry with provider/model/version uniqueness, metadata and admin-controlled enable/disable state.

@@ -419,6 +419,10 @@ class PasswordResetRequestInput(APIInput):
     email: str = Field(min_length=3, max_length=254)
 
 
+class EmailVerificationConfirmInput(APIInput):
+    token: str = Field(min_length=20, max_length=256)
+
+
 class PasswordResetConfirmInput(APIInput):
     token: str = Field(min_length=20, max_length=256)
     new_password: str = Field(min_length=12, max_length=256)
@@ -478,6 +482,8 @@ def login_user(payload: AuthLoginInput) -> dict[str, object]:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     if result is None:
         raise HTTPException(status_code=401, detail="Invalid email, password or MFA code")
+    if result.get("email_verification_required"):
+        return JSONResponse(status_code=202, content={"email_verification_required": True, "message": "Verify your account email before signing in."})
     if result.get("mfa_required"):
         return JSONResponse(status_code=202, content={"mfa_required": True, "message": "Enter the authenticator code or a one-time recovery code."})
     return result
@@ -488,7 +494,7 @@ def current_user(request: Request) -> dict[str, object]:
     principal = getattr(request.state, "principal", None)
     if principal is None:
         raise HTTPException(status_code=401, detail="Authentication required")
-    return {key: principal[key] for key in ("user_id", "email", "role", "auth_type", "workspace_id")
+    return {key: principal[key] for key in ("user_id", "email", "role", "auth_type", "workspace_id", "email_verified")
             if key in principal}
 
 
@@ -501,13 +507,36 @@ def logout_user(request: Request) -> dict[str, object]:
     return {"status": "logged_out"}
 
 
+def _send_verification_for_user(user: dict[str, object]) -> None:
+    if user.get("email_verified", True):
+        return
+    from nexora.security.email import send_email_verification_email, smtp_configured
+    if not smtp_configured():
+        raise RuntimeError("SMTP must be configured when REQUIRE_EMAIL_VERIFICATION is enabled")
+    verification = identity_store.create_email_verification_token(str(user["email"]))
+    if verification:
+        try:
+            send_email_verification_email(verification["email"], verification["token"])
+        except Exception:
+            identity_store.revoke_email_verification_token(verification["token"])
+            raise
+
+
 @router.post("/auth/users", tags=["identity"], status_code=201)
 def create_user(payload: UserCreateInput, request: Request) -> dict[str, object]:
+    from nexora.config import settings
+    if settings.require_email_verification:
+        from nexora.security.email import smtp_configured
+        if not smtp_configured():
+            raise HTTPException(status_code=503, detail="SMTP must be configured before creating unverified accounts")
     try:
         workspace_id = getattr(request.state, "principal", {}).get("workspace_id", "default")
         user = identity_store.create_user(payload.email, payload.password, payload.role, workspace_id)
+        _send_verification_for_user(user)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Verification email could not be sent; account remains unverified") from exc
     actor = getattr(request.state, "principal", {}).get("email", "admin")
     audit_log.record(actor, "identity_user_created", user["user_id"],
                      details={"role": user["role"]})
@@ -792,12 +821,20 @@ def create_workspace(payload: WorkspaceCreateInput, request: Request) -> dict[st
     principal = getattr(request.state, "principal", {})
     if principal.get("role") != "admin":
         raise HTTPException(status_code=403, detail="admin role required")
+    from nexora.config import settings
+    if settings.require_email_verification:
+        from nexora.security.email import smtp_configured
+        if not smtp_configured():
+            raise HTTPException(status_code=503, detail="SMTP must be configured before creating unverified workspace owners")
     try:
         created = identity_store.create_workspace(
             payload.name, payload.owner_email, payload.owner_password
         )
+        _send_verification_for_user(created["owner"])
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Workspace owner verification email could not be sent") from exc
     audit_log.record(principal.get("email", "admin"), "workspace_created",
                      created["workspace"]["workspace_id"],
                      details={"owner_user_id": created["owner"]["user_id"]})
@@ -936,3 +973,28 @@ def list_registered_model_evaluations(model_id: str,
         raise HTTPException(status_code=404, detail="Registered model not found")
     items = list_evaluation_runs(model_id, limit)
     return {"count": len(items), "items": items}
+
+
+@router.post("/auth/email-verification/request", tags=["identity"])
+def request_email_verification(payload: PasswordResetRequestInput) -> dict[str, str]:
+    from nexora.security.email import send_email_verification_email, smtp_configured
+    if not smtp_configured():
+        raise HTTPException(status_code=503, detail="Email verification delivery is not configured")
+    try:
+        verification = identity_store.create_email_verification_token(payload.email)
+    except ValueError:
+        verification = None
+    if verification:
+        try:
+            send_email_verification_email(verification["email"], verification["token"])
+        except Exception as exc:
+            identity_store.revoke_email_verification_token(verification["token"])
+            raise HTTPException(status_code=503, detail="Verification email could not be sent") from exc
+    return {"message": "If the account needs verification, a verification email has been sent."}
+
+
+@router.post("/auth/email-verification/confirm", tags=["identity"])
+def confirm_email_verification(payload: EmailVerificationConfirmInput) -> dict[str, str]:
+    if not identity_store.verify_email_token(payload.token):
+        raise HTTPException(status_code=400, detail="Email verification token is invalid or expired")
+    return {"message": "Email verified. You can now sign in."}

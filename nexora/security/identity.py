@@ -69,11 +69,14 @@ class IdentityStore:
                 disabled INTEGER NOT NULL DEFAULT 0 CHECK(disabled IN (0,1)),
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL,
-                workspace_id TEXT
+                workspace_id TEXT,
+                email_verified INTEGER NOT NULL DEFAULT 1 CHECK(email_verified IN (0,1))
             )""")
             user_columns = {row["name"] for row in db.execute("PRAGMA table_info(users)")}
             if "workspace_id" not in user_columns:
                 db.execute("ALTER TABLE users ADD COLUMN workspace_id TEXT")
+            if "email_verified" not in user_columns:
+                db.execute("ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 1")
             db.execute("UPDATE users SET workspace_id='default' WHERE workspace_id IS NULL OR workspace_id=''")
             db.execute("CREATE INDEX IF NOT EXISTS idx_users_workspace ON users(workspace_id,created_at)")
             db.execute("""CREATE TABLE IF NOT EXISTS api_sessions (
@@ -105,6 +108,15 @@ class IdentityStore:
                 used_at TEXT
             )""")
             db.execute("CREATE INDEX IF NOT EXISTS idx_password_reset_user ON password_reset_tokens(user_id,created_at)")
+            db.execute("""CREATE TABLE IF NOT EXISTS email_verification_tokens (
+                verification_id TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+                token_hash TEXT NOT NULL UNIQUE,
+                created_at TEXT NOT NULL,
+                expires_at TEXT NOT NULL,
+                used_at TEXT
+            )""")
+            db.execute("CREATE INDEX IF NOT EXISTS idx_email_verification_user ON email_verification_tokens(user_id,created_at)")
 
     def _connect(self) -> sqlite3.Connection:
         db = sqlite3.connect(self.path, uri=self._uri, check_same_thread=False, timeout=10)
@@ -136,6 +148,7 @@ class IdentityStore:
             "user_id": row["user_id"], "email": row["email"], "role": row["role"],
             "disabled": bool(row["disabled"]), "created_at": row["created_at"],
             "workspace_id": row["workspace_id"] if "workspace_id" in row.keys() else "default",
+            "email_verified": bool(row["email_verified"]) if "email_verified" in row.keys() else True,
         }
 
     def _new_session(self, db: sqlite3.Connection, user_id: str) -> dict[str, Any]:
@@ -178,9 +191,10 @@ class IdentityStore:
                 db.execute("INSERT INTO workspaces(workspace_id,name,created_at) VALUES(?,?,?)",
                            (workspace_id, clean_name, now))
                 db.execute("""INSERT INTO users
-                    (user_id,email,password_hash,password_salt,role,disabled,created_at,updated_at,workspace_id)
-                    VALUES(?,?,?,?, 'admin',0,?,?,?)""",
-                    (user_id, normalized, password_hash, salt, now, now, workspace_id))
+                    (user_id,email,password_hash,password_salt,role,disabled,created_at,updated_at,workspace_id,email_verified)
+                    VALUES(?,?,?,?, 'admin',0,?,?,?,?)""",
+                    (user_id, normalized, password_hash, salt, now, now, workspace_id,
+                     int(not settings.require_email_verification)))
                 user = db.execute("SELECT * FROM users WHERE user_id=?", (user_id,)).fetchone()
         except sqlite3.IntegrityError as exc:
             raise ValueError("A user with this email already exists") from exc
@@ -198,8 +212,8 @@ class IdentityStore:
                 raise RuntimeError("Initial administrator is already configured")
             user_id = str(uuid4())
             db.execute(
-                """INSERT INTO users(user_id,email,password_hash,password_salt,role,disabled,created_at,updated_at,workspace_id)
-                   VALUES(?,?,?,?, 'admin',0,?,?, 'default')""",
+                """INSERT INTO users(user_id,email,password_hash,password_salt,role,disabled,created_at,updated_at,workspace_id,email_verified)
+                   VALUES(?,?,?,?, 'admin',0,?,?, 'default',1)""",
                 (user_id, normalized, password_hash, salt, now, now),
             )
             session = self._new_session(db, user_id)
@@ -218,14 +232,73 @@ class IdentityStore:
         try:
             with self._db() as db:
                 db.execute(
-                    """INSERT INTO users(user_id,email,password_hash,password_salt,role,disabled,created_at,updated_at,workspace_id)
-                       VALUES(?,?,?,?,?,0,?,?,?)""",
-                    (user_id, normalized, password_hash, salt, role, now, now, workspace_id),
+                    """INSERT INTO users(user_id,email,password_hash,password_salt,role,disabled,created_at,updated_at,workspace_id,email_verified)
+                       VALUES(?,?,?,?,?,0,?,?,?,?)""",
+                    (user_id, normalized, password_hash, salt, role, now, now, workspace_id,
+                     int(not settings.require_email_verification)),
                 )
                 row = db.execute("SELECT * FROM users WHERE user_id=?", (user_id,)).fetchone()
         except sqlite3.IntegrityError as exc:
             raise ValueError("A user with this email already exists") from exc
         return self._public_user(row)
+
+    def create_email_verification_token(self, email: str) -> dict[str, str] | None:
+        normalized = self._email(email)
+        now_dt = datetime.now(timezone.utc)
+        now = now_dt.isoformat()
+        cutoff = (now_dt - timedelta(seconds=60)).isoformat()
+        with self._db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            user = db.execute(
+                "SELECT user_id,email,email_verified FROM users WHERE email=? AND disabled=0",
+                (normalized,),
+            ).fetchone()
+            if user is None or user["email_verified"]:
+                return None
+            latest = db.execute(
+                "SELECT MAX(created_at) FROM email_verification_tokens WHERE user_id=?",
+                (user["user_id"],),
+            ).fetchone()[0]
+            if latest and latest > cutoff:
+                return None
+            db.execute("DELETE FROM email_verification_tokens WHERE expires_at<=? OR used_at IS NOT NULL",
+                       (now,))
+            token = secrets.token_urlsafe(32)
+            expires = (now_dt + timedelta(minutes=30)).isoformat()
+            db.execute("""INSERT INTO email_verification_tokens
+                (verification_id,user_id,token_hash,created_at,expires_at,used_at)
+                VALUES(?,?,?,?,?,NULL)""",
+                (str(uuid4()), user["user_id"], hashlib.sha256(token.encode()).hexdigest(),
+                 now, expires))
+        return {"email": user["email"], "token": token, "expires_at": expires}
+
+    def verify_email_token(self, token: str) -> bool:
+        if not isinstance(token, str) or not 20 <= len(token) <= 256:
+            return False
+        now = _now()
+        token_hash = hashlib.sha256(token.encode()).hexdigest()
+        with self._db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                """SELECT user_id FROM email_verification_tokens
+                   WHERE token_hash=? AND used_at IS NULL AND expires_at>?""",
+                (token_hash, now),
+            ).fetchone()
+            if row is None:
+                return False
+            db.execute("UPDATE users SET email_verified=1,updated_at=? WHERE user_id=?",
+                       (now, row["user_id"]))
+            db.execute("DELETE FROM email_verification_tokens WHERE user_id=?",
+                       (row["user_id"],))
+        return True
+
+    def revoke_email_verification_token(self, token: str) -> bool:
+        if not token:
+            return False
+        with self._db() as db:
+            result = db.execute("DELETE FROM email_verification_tokens WHERE token_hash=?",
+                                (hashlib.sha256(token.encode()).hexdigest(),))
+            return result.rowcount == 1
 
     def create_password_reset_token(self, email: str) -> dict[str, str] | None:
         normalized = self._email(email)
@@ -293,6 +366,8 @@ class IdentityStore:
                 password, row["password_hash"], row["password_salt"]
             ):
                 return None
+            if not row["email_verified"]:
+                return {"email_verification_required": True}
             mfa = db.execute("SELECT enabled FROM user_mfa WHERE user_id=?",
                              (row["user_id"],)).fetchone()
             if mfa and mfa["enabled"]:

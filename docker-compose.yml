@@ -1,7 +1,7 @@
 services:
   nexora:
     build: .
-    image: nexora-x:0.13.0
+    image: nexora-x:0.14.0
     container_name: nexora-x
     restart: unless-stopped
     environment:
@@ -9,6 +9,7 @@ services:
       API_ACCESS_TOKEN: ${API_ACCESS_TOKEN:?Set API_ACCESS_TOKEN in your environment or .env file}
       DATABASE_PATH: /data/nexora.db
       MFA_ENCRYPTION_KEY: ${MFA_ENCRYPTION_KEY:-}
+      REQUIRE_EMAIL_VERIFICATION: ${REQUIRE_EMAIL_VERIFICATION:-false}
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}
       SMTP_USERNAME: ${SMTP_USERNAME:-}
@@ -42,7 +43,7 @@ services:
       start_period: 10s
 
   nexora-worker:
-    image: nexora-x:0.13.0
+    image: nexora-x:0.14.0
     profiles: ["workers"]
     restart: unless-stopped
     command: ["python", "-m", "nexora.agents.worker", "--concurrency", "2"]

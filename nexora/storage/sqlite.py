@@ -261,6 +261,26 @@ class SQLiteStore:
                     (7, "ai_model_registry_and_evaluation_history", datetime.now(timezone.utc).isoformat()),
                 )
                 db.execute("PRAGMA user_version=7")
+                current_version = 7
+
+            if current_version < 8:
+                user_columns = {row["name"] for row in db.execute("PRAGMA table_info(users)")}
+                if "email_verified" not in user_columns:
+                    db.execute("ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 1")
+                db.execute("""CREATE TABLE IF NOT EXISTS email_verification_tokens (
+                    verification_id TEXT PRIMARY KEY,
+                    user_id TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+                    token_hash TEXT NOT NULL UNIQUE,
+                    created_at TEXT NOT NULL,
+                    expires_at TEXT NOT NULL,
+                    used_at TEXT
+                )""")
+                db.execute("CREATE INDEX IF NOT EXISTS idx_email_verification_user ON email_verification_tokens(user_id,created_at)")
+                db.execute(
+                    "INSERT OR IGNORE INTO schema_migrations(version,name,applied_at) VALUES(?,?,?)",
+                    (8, "optional_email_verification", datetime.now(timezone.utc).isoformat()),
+                )
+                db.execute("PRAGMA user_version=8")
 
     def schema_info(self) -> dict[str, Any]:
         with self._lock, self._db() as db:
