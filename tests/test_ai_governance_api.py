@@ -20,9 +20,9 @@ def test_ai_provider_registry_endpoint_hides_secrets(monkeypatch):
 
 
 def test_ai_auto_generation_uses_policy_router(monkeypatch):
-    from nexora.api import routes
+    from nexora.ai import governance
     from nexora.ai.providers import AIResult
-    monkeypatch.setattr(routes, "generate_with_policy", lambda prompt: (
+    monkeypatch.setattr(governance, "generate_with_policy", lambda prompt: (
         AIResult("anthropic", "policy response", "test-model"),
         [{"provider": "anthropic", "status": "success"}],
     ))
