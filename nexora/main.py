@@ -1,5 +1,8 @@
 """NEXORA-X FastAPI entry point and security boundary."""
 import hmac
+import time
+from collections import deque
+from threading import Lock
 from pathlib import Path
 
 from fastapi import FastAPI, Request
@@ -9,6 +12,28 @@ from nexora import __version__
 from nexora.api.routes import router
 from nexora.config import settings
 from nexora.technology_catalog import list_capabilities
+
+_REQUEST_BUCKETS: dict[str, deque[float]] = {}
+_REQUEST_BUCKETS_LOCK = Lock()
+
+
+def _rate_limited(client_ip: str, now: float | None = None) -> bool:
+    current = time.monotonic() if now is None else now
+    cutoff = current - 60.0
+    with _REQUEST_BUCKETS_LOCK:
+        bucket = _REQUEST_BUCKETS.setdefault(client_ip, deque())
+        while bucket and bucket[0] <= cutoff:
+            bucket.popleft()
+        if len(bucket) >= settings.api_rate_limit_per_minute:
+            return True
+        bucket.append(current)
+        if len(_REQUEST_BUCKETS) > 4096:
+            expired = [key for key, values in _REQUEST_BUCKETS.items()
+                       if not values or values[-1] <= cutoff]
+            for key in expired:
+                _REQUEST_BUCKETS.pop(key, None)
+        return False
+
 
 if settings.app_env.lower() == "production" and not settings.api_access_token:
     raise RuntimeError("API_ACCESS_TOKEN must be configured when APP_ENV=production")
@@ -27,6 +52,10 @@ app = FastAPI(
 async def protect_api(request: Request, call_next):
     """Require a configured bearer token for API routes when one is set."""
     if request.url.path.startswith("/api/"):
+        client_ip = request.client.host if request.client else "unknown"
+        if _rate_limited(client_ip):
+            return JSONResponse(status_code=429, content={"detail": "API rate limit exceeded"},
+                                headers={"Retry-After": "60"})
         expected = settings.api_access_token
         if settings.app_env.lower() == "production" and not expected:
             return JSONResponse(status_code=503, content={"detail": "API authentication is not configured"})
