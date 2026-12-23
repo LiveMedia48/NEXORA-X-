@@ -176,6 +176,37 @@ class SQLiteStore:
                     (4, "persistent_interval_scheduling", datetime.now(timezone.utc).isoformat()),
                 )
                 db.execute("PRAGMA user_version=4")
+                current_version = 4
+
+            if current_version < 5:
+                db.execute("""CREATE TABLE IF NOT EXISTS workspaces (
+                    workspace_id TEXT PRIMARY KEY,
+                    name TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                )""")
+                db.execute(
+                    "INSERT OR IGNORE INTO workspaces(workspace_id,name,created_at) VALUES('default','Default workspace',?)",
+                    (datetime.now(timezone.utc).isoformat(),),
+                )
+                user_columns = {row["name"] for row in db.execute("PRAGMA table_info(users)")}
+                if "workspace_id" not in user_columns:
+                    db.execute("ALTER TABLE users ADD COLUMN workspace_id TEXT")
+                db.execute("UPDATE users SET workspace_id='default' WHERE workspace_id IS NULL OR workspace_id=''")
+                db.execute("CREATE INDEX IF NOT EXISTS idx_users_workspace ON users(workspace_id,created_at)")
+                db.execute("""CREATE TABLE IF NOT EXISTS user_mfa (
+                    user_id TEXT PRIMARY KEY REFERENCES users(user_id) ON DELETE CASCADE,
+                    encrypted_secret TEXT NOT NULL,
+                    enabled INTEGER NOT NULL DEFAULT 0 CHECK(enabled IN (0,1)),
+                    recovery_hashes_json TEXT NOT NULL DEFAULT '[]',
+                    pending_expires_at TEXT,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                )""")
+                db.execute(
+                    "INSERT OR IGNORE INTO schema_migrations(version,name,applied_at) VALUES(?,?,?)",
+                    (5, "workspace_isolation_and_totp_mfa", datetime.now(timezone.utc).isoformat()),
+                )
+                db.execute("PRAGMA user_version=5")
 
     def schema_info(self) -> dict[str, Any]:
         with self._lock, self._db() as db:
