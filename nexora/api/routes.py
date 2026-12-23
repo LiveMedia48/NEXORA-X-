@@ -998,3 +998,63 @@ def confirm_email_verification(payload: EmailVerificationConfirmInput) -> dict[s
     if not identity_store.verify_email_token(payload.token):
         raise HTTPException(status_code=400, detail="Email verification token is invalid or expired")
     return {"message": "Email verified. You can now sign in."}
+
+
+@router.get("/auth/oidc/login", tags=["identity"])
+async def oidc_login(request: Request):
+    import secrets
+    from nexora.config import settings
+    from nexora.security.oidc import create_oidc_client, oidc_configured
+    if not oidc_configured():
+        raise HTTPException(status_code=503, detail="OpenID Connect is not configured")
+    try:
+        client = create_oidc_client()
+        nonce = secrets.token_urlsafe(32)
+        return await client.authorize_redirect(
+            request, redirect_uri=settings.oidc_redirect_uri, nonce=nonce
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="OpenID Connect authorization could not start") from exc
+
+
+@router.get("/auth/oidc/callback", tags=["identity"])
+async def oidc_callback(request: Request):
+    from urllib.parse import quote
+    from fastapi.responses import RedirectResponse
+    from nexora.config import settings
+    from nexora.security.oidc import create_oidc_client, oidc_configured
+    if not oidc_configured():
+        raise HTTPException(status_code=503, detail="OpenID Connect is not configured")
+    try:
+        client = create_oidc_client()
+        token = await client.authorize_access_token(request)
+        userinfo = token.get("userinfo")
+        if not userinfo:
+            userinfo = await client.userinfo(token=token)
+        issuer_claim = userinfo.get("iss")
+        if issuer_claim and issuer_claim.rstrip("/") != settings.oidc_issuer.rstrip("/"):
+            raise PermissionError("OIDC issuer mismatch")
+        subject = userinfo.get("sub")
+        email = userinfo.get("email")
+        email_verified = userinfo.get("email_verified") in (True, "true", "True", 1)
+        amr = userinfo.get("amr", [])
+        if isinstance(amr, str):
+            amr = [amr]
+        idp_mfa = bool(set(amr or []) & {"mfa", "otp", "hwk", "swk"})
+        if not subject or not email or not email_verified:
+            raise PermissionError("OIDC identity must include a verified email and subject")
+        result = identity_store.login_oidc(
+            settings.oidc_issuer, str(subject), str(email), True,
+            settings.oidc_default_workspace_id, idp_mfa,
+        )
+        request.session.clear()
+        return RedirectResponse(
+            url=f"/dashboard#oidc_access_token={quote(result['access_token'])}",
+            status_code=303,
+        )
+    except Exception as exc:
+        request.session.clear()
+        raise HTTPException(
+            status_code=401,
+            detail="OpenID Connect sign-in failed or the identity claims were rejected",
+        ) from exc
