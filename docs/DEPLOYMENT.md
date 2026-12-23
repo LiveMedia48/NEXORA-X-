@@ -1,0 +1,60 @@
+# NEXORA-X deployment guide
+
+## Windows local development
+
+1. Install Python 3.11 or newer.
+2. Clone the repository.
+3. Run:
+
+```powershell
+Set-ExecutionPolicy -Scope Process Bypass
+.\scripts\setup.ps1
+.\scripts\run.ps1
+```
+
+4. Open `http://127.0.0.1:8000/dashboard`.
+5. Run `.scripts\test.ps1` to execute the test suite.
+
+Development mode defaults to localhost and does not require an API token. Do not expose this mode to a public network.
+
+## Docker production mode
+
+Requirements: Docker Engine and Docker Compose plugin.
+
+Generate a strong token and start:
+
+```powershell
+$env:API_ACCESS_TOKEN = (python -c "import secrets; print(secrets.token_urlsafe(48))")
+docker compose up -d --build
+```
+
+The Compose configuration:
+- Requires `API_ACCESS_TOKEN` and sets `APP_ENV=production`.
+- Binds the service to `127.0.0.1:8000`, not all network interfaces.
+- Runs the container as an unprivileged user.
+- Uses a persistent named volume for SQLite data.
+- Makes the container root filesystem read-only and gives `/tmp` a small no-exec temporary filesystem.
+- Enables a health check and `no-new-privileges`.
+
+Open the dashboard and paste the token into the token field. The token is held only in the current page's memory and is not written to browser storage.
+
+To stop:
+
+```powershell
+docker compose down
+```
+
+To stop without deleting the persistent database volume, do not add `-v`. Back up the named volume before upgrades or migration work.
+
+## Reverse proxy and public hosting
+
+The Compose file intentionally binds to loopback. If publishing behind a reverse proxy:
+- Terminate TLS at the proxy and enable HTTPS.
+- Keep the upstream private on the host/container network.
+- Add request-size limits, rate limiting, monitoring and access logs at the proxy.
+- Store `API_ACCESS_TOKEN` in the deployment platform's secret manager.
+- Restrict dashboard and API access to intended operators.
+- Back up and protect the SQLite volume.
+- Perform a threat model and independent security review before production use.
+
+The current token is a single shared operator credential, not multi-user identity management. Do not share it among untrusted users.
