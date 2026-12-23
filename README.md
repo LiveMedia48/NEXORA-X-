@@ -18,7 +18,7 @@ NEXORA-X is a modular platform for researching and integrating emerging technolo
 - Agent tools for DNA analysis, EEG band-power, IoT telemetry, 3D transforms, circular orbit calculation, XRD d-spacing, LIF neurons and quantum statevector simulation; robot and energy simulations require approval.
 - Allow-listed local agent tools; energy simulation requires explicit approval.
 - Optional bearer-token protection for every `/api/*` endpoint.
-- Per-client API rate limit (default 120 requests per minute), configurable via `API_RATE_LIMIT_PER_MINUTE`.
+- Per-client API rate limit (default 120 requests per minute), configurable via `API_RATE_LIMIT_PER_MINUTE`.\n- Defensive AST-based source audit detects selected unsafe code patterns without executing or retaining submitted source.
 - Production mode refuses to start without an API access token.
 - Local echo demo, optional local Ollama model adapter, and optional OpenAI Responses API adapter using the operator's own `OPENAI_API_KEY`.
 - Deterministic energy simulation, defensive configuration baseline, bounded robot simulator and a pure-Python quantum statevector simulator (up to 12 qubits).
@@ -108,7 +108,7 @@ The application refuses to start in production mode if the token is missing. Kee
 | `POST /api/v1/bci/eeg/bandpower` | Offline EEG frequency-band power estimation |
 | `POST /api/v1/advanced-computing/lif-neuron` | Neuromorphic LIF neuron simulation |
 | `POST /api/v1/materials/xrd/d-spacing` | Bragg-law XRD d-spacing calculation |
-| `POST /api/v1/security/baseline` | Defensive configuration checklist |
+| `POST /api/v1/security/baseline` | Defensive configuration checklist |\n| `POST /api/v1/security/code-audit` | Static source code security audit (no execution) |
 | `GET /api/v1/security/audit-events` | Persistent security audit events |
 | `GET /api/v1/system/diagnostics` | Basic runtime diagnostics |
 
