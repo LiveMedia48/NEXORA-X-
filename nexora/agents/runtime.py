@@ -64,9 +64,9 @@ class AgentRuntime:
                          details={"task_id": task.task_id})
         return task
 
-    def run_next(self) -> AgentTask | None:
+    def run_next(self, lease_seconds: int = 300) -> AgentTask | None:
         worker_id = str(uuid4())
-        record = store.claim_next_task(worker_id)
+        record = store.claim_next_task(worker_id, lease_seconds=lease_seconds)
         if record is None:
             return None
         task = AgentTask(**record)
