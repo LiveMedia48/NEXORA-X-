@@ -7,6 +7,8 @@ import os
 from typing import Protocol
 from urllib.parse import urlparse
 
+from nexora.config import settings
+
 
 @dataclass(frozen=True)
 class AIResult:
@@ -29,8 +31,8 @@ class LocalEchoProvider:
 class OllamaProvider:
     """Optional local Ollama server; restricted to loopback to prevent SSRF."""
     def __init__(self, base_url: str | None = None, model: str | None = None) -> None:
-        self.base_url = (base_url or os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434")).rstrip("/")
-        self.model = model or os.getenv("OLLAMA_MODEL", "qwen2.5:3b")
+        self.base_url = (base_url or settings.ollama_base_url).rstrip("/")
+        self.model = model or settings.ollama_model
         parsed = urlparse(self.base_url)
         if (parsed.scheme != "http" or parsed.hostname not in {"127.0.0.1", "localhost", "::1"}
                 or parsed.username or parsed.password or parsed.query or parsed.fragment
@@ -56,7 +58,7 @@ class OllamaProvider:
 class OpenAIProvider:
     """Optional OpenAI Responses API adapter; uses the operator's own key."""
     def __init__(self, api_key: str | None = None, model: str = "gpt-4.1-mini") -> None:
-        self.api_key = api_key or os.getenv("OPENAI_API_KEY")
+        self.api_key = api_key or (settings.openai_api_key.get_secret_value() if settings.openai_api_key else None)
         self.model = model
         if not self.api_key:
             raise ValueError("OPENAI_API_KEY is required for the OpenAI provider")
