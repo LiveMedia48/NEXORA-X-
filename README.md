@@ -231,13 +231,13 @@ Intervals are bounded to 30 seconds–30 days. Sensitive tools still require exp
 
 Set a separate high-entropy SCIM_TOKEN (at least 32 characters) and SCIM_WORKSPACE_ID to an existing workspace. Register the base URL https://your-host.example/api/v1/scim/v2 with your identity provider and expose it only over HTTPS. SCIM Users and Groups support discovery, create/list/get/replace/patch/delete, filtered user/group listing and group membership updates. New users receive the viewer role and a random undisclosed password; existing accounts are linked only within the configured workspace and only when email is already verified. Deactivation revokes sessions.
 
-Optional role mapping is controlled by the server-side SCIM_ROLE_MAPPING JSON allow-list, mapping group display names to viewer, operator or admin, for example:
+Optional role mapping is controlled by the server-side SCIM_ROLE_MAPPING JSON allow-list, mapping stable SCIM group externalIds to viewer, operator or admin, for example:
 
 ```json
-{"NEXORA Operators":"operator","NEXORA Admins":"admin"}
+{"group-operators":"operator","group-admins":"admin"}
 ```
 
-Group membership alone does not grant privileges unless this allow-list is configured. Admin elevation is therefore explicit and operator-controlled; the last active workspace administrator cannot be demoted. SAML SSO is not included.
+Role mapping uses SCIM externalId rather than mutable displayName. Group membership alone does not grant privileges unless this allow-list is configured. Admin elevation is therefore explicit and operator-controlled; the last active workspace administrator cannot be demoted. SAML SSO is not included.
 
 ## API keys and external services
 
