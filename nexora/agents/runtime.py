@@ -71,20 +71,37 @@ class AgentRuntime:
             return None
         task = AgentTask(**record)
         audit_log.record(task.agent_name, "agent_task_started", task.tool_name,
-                         details={"task_id": task.task_id})
+                         details={"task_id": task.task_id, "worker_id": worker_id})
         try:
             task.result = tool_registry.execute(task.tool_name, task.input_data)
-            task.status = "completed"
-            store.finish_queued_task(task.task_id, worker_id, task.status, task.result)
-            audit_log.record(task.agent_name, "agent_task_completed", task.tool_name,
-                             details={"task_id": task.task_id})
+            committed = store.finish_queued_task(
+                task.task_id, worker_id, "completed", task.result
+            )
+            if committed:
+                task.status = "completed"
+                audit_log.record(task.agent_name, "agent_task_completed", task.tool_name,
+                                 details={"task_id": task.task_id})
+            else:
+                task.status = "lease_lost"
+                task.error = "Worker lease expired or task was reclaimed; result was not committed."
+                audit_log.record(task.agent_name, "agent_task_lease_lost", task.tool_name,
+                                 outcome="conflict", details={"task_id": task.task_id})
         except Exception as exc:
-            task.status = "failed"
-            task.error = str(exc) if isinstance(exc, (ValueError, TypeError, KeyError)) else "Tool execution failed."
-            store.finish_queued_task(task.task_id, worker_id, task.status, error=task.error)
-            audit_log.record(task.agent_name, "agent_task_failed", task.tool_name,
-                             outcome="error", details={"task_id": task.task_id,
-                                                       "error_type": type(exc).__name__})
+            error = str(exc) if isinstance(exc, (ValueError, TypeError, KeyError)) else "Tool execution failed."
+            committed = store.finish_queued_task(
+                task.task_id, worker_id, "failed", error=error
+            )
+            if committed:
+                task.status = "failed"
+                task.error = error
+                audit_log.record(task.agent_name, "agent_task_failed", task.tool_name,
+                                 outcome="error", details={"task_id": task.task_id,
+                                                           "error_type": type(exc).__name__})
+            else:
+                task.status = "lease_lost"
+                task.error = "Worker lease expired or task was reclaimed; failure was not committed."
+                audit_log.record(task.agent_name, "agent_task_lease_lost", task.tool_name,
+                                 outcome="conflict", details={"task_id": task.task_id})
         return task
 
     def cancel(self, task_id: str) -> bool:
