@@ -82,9 +82,10 @@ def test_scim_api_requires_dedicated_token_and_supports_lifecycle(monkeypatch):
     assert config.status_code == 200
     assert config.json()["patch"]["supported"] is True
     resource_types = client.get("/api/v1/scim/v2/ResourceTypes", headers=headers)
-    assert resource_types.json()["Resources"][0]["id"] == "User"
+    assert resource_types.json()["totalResults"] == 2
+    assert {item["id"] for item in resource_types.json()["Resources"]} == {"User", "Group"}
     schemas = client.get("/api/v1/scim/v2/Schemas", headers=headers)
-    assert schemas.json()["Resources"][0]["name"] == "User"
+    assert {item["name"] for item in schemas.json()["Resources"]} == {"User", "Group"}
     unauthorized = client.get(path)
     assert unauthorized.status_code == 401
     wrong_token = client.get(path, headers={"Authorization": "Bearer invalid-scim-token"})
@@ -201,6 +202,11 @@ def test_scim_group_api_create_patch_list_and_delete(monkeypatch):
     listed = client.get(groups_path, headers=headers)
     assert listed.status_code == 200
     assert listed.json()["totalResults"] >= 1
+    filtered = client.get(groups_path, headers=headers, params={
+        "filter": 'displayName eq "Operations"'
+    })
+    assert filtered.status_code == 200
+    assert filtered.json()["totalResults"] == 1
 
     patched = client.patch(groups_path + "/" + group["id"], headers=headers, json={
         "Operations": [
