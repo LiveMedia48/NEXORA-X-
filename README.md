@@ -100,6 +100,13 @@ The application refuses to start in production mode if the token is missing. Kee
 | `GET /api/v1/agents/workflows` | Workflow history |
 | `GET /api/v1/agents/workflows/{workflow_id}` | Read workflow results |
 | `GET /api/v1/agents/permissions` | Tool permission list |
+| `POST /api/v1/auth/bootstrap` | One-time initial administrator setup |
+| `POST /api/v1/auth/login` | Create an expiring bearer session |
+| `GET /api/v1/auth/me` | Current authenticated identity and role |
+| `POST /api/v1/auth/logout` | Revoke current bearer session |
+| `GET, POST /api/v1/auth/users` | List users / create user (admin only) |
+| `PATCH /api/v1/auth/users/{user_id}/role` | Change user role (admin only) |
+| `PATCH /api/v1/auth/users/{user_id}/status` | Disable or re-enable a user (admin only) |
 | `POST /api/v1/ai/generate` | Local demo, local Ollama model or optional OpenAI generation |
 | `POST /api/v1/digital-twins/state` | Save twin state |
 | `GET /api/v1/digital-twins/{twin_id}` | Read twin state |
