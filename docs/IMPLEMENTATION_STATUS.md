@@ -5,7 +5,7 @@ This document distinguishes working local code from integration contracts and ro
 ## Implemented in this repository
 
 - FastAPI backend, health and capability endpoints.
-- In-memory research notes, agent task registry, permission allow-list and audit events.
+- In-memory research notes and audit events; permission-gated local agent runtime with explicit registered tools, execution results and task lookup.
 - SQLite persistence primitives for research notes and digital-twin snapshots.
 - Provider-neutral AI interface with local echo and optional OpenAI Responses API adapter.
 - Digital-twin state snapshots in SQLite (software state only).
@@ -13,7 +13,7 @@ This document distinguishes working local code from integration contracts and ro
 - Deterministic energy-balance simulation.
 - Robot command simulator that cannot operate physical hardware.
 - Quantum gate-sequence validator; it does not calculate a quantum statevector.
-- Browser dashboard for status, catalog, local AI test, twin state and safe simulations.
+- Browser dashboard for status, catalog, local AI test, twin state, agent tasks and safe simulations.
 - Pytest suite and GitHub Actions CI workflow.
 
 ## Not yet implemented / requires separate engineering
