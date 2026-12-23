@@ -215,3 +215,25 @@ def test_queue_retry_endpoint_requeues_failed_task():
     retry = client.post(f"/api/v1/agents/tasks/{task_id}/retry")
     assert retry.status_code == 200
     assert client.get(f"/api/v1/agents/tasks/{task_id}").json()["status"] == "queued"
+
+
+def test_standalone_worker_once_processes_one_task(monkeypatch):
+    from types import SimpleNamespace
+    from nexora.agents import worker
+    processed = []
+    monkeypatch.setattr(
+        worker.agent_runtime, "run_next",
+        lambda lease_seconds: SimpleNamespace(task_id="worker-task-1", status="completed"),
+    )
+    count = worker.run_worker(
+        once=True, lease_seconds=30,
+        on_task=lambda task_id, status: processed.append((task_id, status)),
+    )
+    assert count == 1
+    assert processed == [("worker-task-1", "completed")]
+
+
+def test_standalone_worker_once_exits_when_queue_is_empty(monkeypatch):
+    from nexora.agents import worker
+    monkeypatch.setattr(worker.agent_runtime, "run_next", lambda lease_seconds: None)
+    assert worker.run_worker(once=True) == 0
