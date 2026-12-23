@@ -19,6 +19,9 @@ class AgentTask:
     created_at: str
     result: dict[str, object] | None = None
     error: str | None = None
+    worker_id: str | None = None
+    attempts: int = 0
+    max_attempts: int = 3
 
 
 class AgentRuntime:
@@ -60,7 +63,8 @@ class AgentRuntime:
         return task
 
     def run_next(self) -> AgentTask | None:
-        record = store.claim_next_task()
+        worker_id = str(uuid4())
+        record = store.claim_next_task(worker_id)
         if record is None:
             return None
         task = AgentTask(**record)
@@ -69,13 +73,13 @@ class AgentRuntime:
         try:
             task.result = tool_registry.execute(task.tool_name, task.input_data)
             task.status = "completed"
-            store.finish_queued_task(task.task_id, task.status, task.result)
+            store.finish_queued_task(task.task_id, worker_id, task.status, task.result)
             audit_log.record(task.agent_name, "agent_task_completed", task.tool_name,
                              details={"task_id": task.task_id})
         except Exception as exc:
             task.status = "failed"
             task.error = str(exc) if isinstance(exc, (ValueError, TypeError, KeyError)) else "Tool execution failed."
-            store.finish_queued_task(task.task_id, task.status, error=task.error)
+            store.finish_queued_task(task.task_id, worker_id, task.status, error=task.error)
             audit_log.record(task.agent_name, "agent_task_failed", task.tool_name,
                              outcome="error", details={"task_id": task.task_id,
                                                        "error_type": type(exc).__name__})
