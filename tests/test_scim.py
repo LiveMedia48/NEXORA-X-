@@ -248,7 +248,7 @@ def test_scim_group_role_mapping_is_explicit_and_recomputed_transactionally(tmp_
     assert identities.get_scim_user(operator["id"])["user"]["role"] == "operator"
 
     identities.delete_scim_group(
-        group["id"], role_mapping={"operators": "operator", "platform admins": "admin"}
+        group["id"], role_mapping={"group-operators": "operator", "group-admins": "admin"}
     )
     assert identities.get_scim_user(operator["id"])["user"]["role"] == "viewer"
 
