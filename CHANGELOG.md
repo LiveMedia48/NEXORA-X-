@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.0 — 2026-12-23
+
+- Added one-time administrator bootstrap and multi-user login with PBKDF2-HMAC-SHA256 password hashing.
+- Added expiring, revocable bearer sessions; only SHA-256 token hashes are persisted.
+- Added admin-only user creation, role changes and account disable controls, with safeguards against removing the last active administrator.
+- Added viewer/operator/admin API role enforcement and schema v3 migration for users and sessions.
+- Added dependency-aware workflow DAG execution with bounded parallel branches, dependency validation and failure propagation.
+- Added regression coverage for identity lifecycle, RBAC, session revocation, DAG scheduling and concurrency.
+
 ## Unreleased — Workflow DAG orchestration
 
 - Added dependency-aware workflow DAGs with bounded parallel execution of independent branches.
