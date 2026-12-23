@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.16.0 — 2026-12-23
+
+- Added the versioned `nexora_core_smoke_v1` evaluation suite covering exact instruction following and arithmetic checks.
+- Added a benchmark catalog endpoint and made built-in suite execution the default when no custom cases are supplied.
+- Benchmark runs reuse the persistent model registry/history and retain case-level metrics only; the suite is an internal smoke benchmark, not an external standardized leaderboard.
+
 ## 0.15.0 — 2026-12-23
 
 - Added optional OpenID Connect authorization-code SSO using Authlib discovery and signed, short-lived browser state sessions.
