@@ -1,6 +1,8 @@
 """NEXORA-X FastAPI entry point."""
 
+from pathlib import Path
 from fastapi import FastAPI
+from fastapi.responses import FileResponse
 
 from nexora import __version__
 from nexora.api.routes import router
@@ -32,3 +34,9 @@ def health() -> dict[str, str]:
 def capabilities() -> dict[str, object]:
     items = list_capabilities()
     return {"count": len(items), "items": items}
+
+
+@app.get("/dashboard", include_in_schema=False)
+def dashboard() -> FileResponse:
+    page = Path(__file__).parent / "dashboard" / "index.html"
+    return FileResponse(page, media_type="text/html")
