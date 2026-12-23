@@ -96,6 +96,15 @@ class IdentityStore:
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL
             )""")
+            db.execute("""CREATE TABLE IF NOT EXISTS password_reset_tokens (
+                reset_id TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+                token_hash TEXT NOT NULL UNIQUE,
+                created_at TEXT NOT NULL,
+                expires_at TEXT NOT NULL,
+                used_at TEXT
+            )""")
+            db.execute("CREATE INDEX IF NOT EXISTS idx_password_reset_user ON password_reset_tokens(user_id,created_at)")
 
     def _connect(self) -> sqlite3.Connection:
         db = sqlite3.connect(self.path, uri=self._uri, check_same_thread=False, timeout=10)
@@ -217,6 +226,64 @@ class IdentityStore:
         except sqlite3.IntegrityError as exc:
             raise ValueError("A user with this email already exists") from exc
         return self._public_user(row)
+
+    def create_password_reset_token(self, email: str) -> dict[str, str] | None:
+        normalized = self._email(email)
+        now_dt = datetime.now(timezone.utc)
+        now = now_dt.isoformat()
+        cutoff = (now_dt - timedelta(seconds=60)).isoformat()
+        with self._db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            user = db.execute("SELECT user_id,email FROM users WHERE email=? AND disabled=0",
+                              (normalized,)).fetchone()
+            if user is None:
+                return None
+            latest = db.execute(
+                "SELECT MAX(created_at) FROM password_reset_tokens WHERE user_id=?",
+                (user["user_id"],),
+            ).fetchone()[0]
+            if latest and latest > cutoff:
+                return None
+            db.execute("DELETE FROM password_reset_tokens WHERE expires_at<=? OR used_at IS NOT NULL",
+                       (now,))
+            token = secrets.token_urlsafe(32)
+            expires = (now_dt + timedelta(minutes=15)).isoformat()
+            db.execute("""INSERT INTO password_reset_tokens
+                (reset_id,user_id,token_hash,created_at,expires_at,used_at)
+                VALUES(?,?,?,?,?,NULL)""",
+                (str(uuid4()), user["user_id"], hashlib.sha256(token.encode()).hexdigest(),
+                 now, expires))
+        return {"email": user["email"], "token": token, "expires_at": expires}
+
+    def revoke_password_reset_token(self, token: str) -> bool:
+        if not token:
+            return False
+        with self._db() as db:
+            result = db.execute("DELETE FROM password_reset_tokens WHERE token_hash=?",
+                                (hashlib.sha256(token.encode()).hexdigest(),))
+            return result.rowcount == 1
+
+    def reset_password(self, token: str, new_password: str) -> bool:
+        if not isinstance(token, str) or not 20 <= len(token) <= 256:
+            return False
+        password_hash, salt = _password_record(new_password)
+        now = _now()
+        token_hash = hashlib.sha256(token.encode()).hexdigest()
+        with self._db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                """SELECT user_id FROM password_reset_tokens
+                   WHERE token_hash=? AND used_at IS NULL AND expires_at>?""",
+                (token_hash, now),
+            ).fetchone()
+            if row is None:
+                return False
+            db.execute("UPDATE users SET password_hash=?,password_salt=?,updated_at=? WHERE user_id=?",
+                       (password_hash, salt, now, row["user_id"]))
+            db.execute("UPDATE api_sessions SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL",
+                       (now, row["user_id"]))
+            db.execute("DELETE FROM password_reset_tokens WHERE user_id=?", (row["user_id"],))
+        return True
 
     def login(self, email: str, password: str, otp_code: str | None = None) -> dict[str, Any] | None:
         normalized = self._email(email)
