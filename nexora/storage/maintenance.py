@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 
@@ -14,12 +15,14 @@ def backup_database(source_path: str, destination_path: str) -> dict[str, str | 
     if source == destination:
         raise ValueError("Backup destination must differ from the source database")
     destination.parent.mkdir(parents=True, exist_ok=True)
-    if destination.exists():
-        raise FileExistsError(f"Backup destination already exists: {destination}")
+    # Exclusive creation prevents accidental overwrite, including a concurrent race.
+    with destination.open("xb"):
+        pass
     try:
-        with sqlite3.connect(str(source)) as source_db:
-            with sqlite3.connect(str(destination)) as backup_db:
+        with closing(sqlite3.connect(str(source))) as source_db:
+            with closing(sqlite3.connect(str(destination))) as backup_db:
                 source_db.backup(backup_db)
+                backup_db.commit()
                 result = backup_db.execute("PRAGMA integrity_check").fetchone()
                 if not result or result[0] != "ok":
                     raise sqlite3.DatabaseError("Backup integrity check failed")
@@ -34,7 +37,7 @@ def check_database(database_path: str) -> dict[str, str]:
     path = Path(database_path).expanduser().resolve()
     if not path.is_file():
         raise FileNotFoundError(f"Database file not found: {path}")
-    with sqlite3.connect(str(path)) as connection:
+    with closing(sqlite3.connect(str(path))) as connection:
         integrity = connection.execute("PRAGMA integrity_check").fetchone()
         foreign_keys = connection.execute("PRAGMA foreign_key_check").fetchall()
     status = str(integrity[0]) if integrity else "unknown"
