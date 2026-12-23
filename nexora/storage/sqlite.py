@@ -1,4 +1,4 @@
-"""SQLite persistence for research notes, digital twins and agent tasks."""
+"""SQLite persistence for research notes, digital twins, agent tasks and audit events."""
 from __future__ import annotations
 
 import json
@@ -48,6 +48,12 @@ class SQLiteStore:
                 result_json TEXT, error TEXT
             )""")
             db.execute("CREATE INDEX IF NOT EXISTS idx_agent_tasks_created ON agent_tasks(created_at)")
+            db.execute("""CREATE TABLE IF NOT EXISTS audit_events (
+                event_id TEXT PRIMARY KEY, timestamp TEXT NOT NULL, actor TEXT NOT NULL,
+                action TEXT NOT NULL, resource TEXT NOT NULL, outcome TEXT NOT NULL,
+                details_json TEXT NOT NULL
+            )""")
+            db.execute("CREATE INDEX IF NOT EXISTS idx_audit_events_timestamp ON audit_events(timestamp)")
 
     def create_note(self, title: str, body: str, tags: list[str], created_at: str) -> dict[str, Any]:
         with self._lock, self._db() as db:
@@ -124,6 +130,28 @@ class SQLiteStore:
                 "SELECT * FROM agent_tasks ORDER BY created_at DESC LIMIT ?", (bounded,)
             ).fetchall()
         return [self._task_dict(row) for row in rows]
+
+    def create_audit_event(self, event: dict[str, Any]) -> dict[str, Any]:
+        with self._lock, self._db() as db:
+            db.execute("""INSERT INTO audit_events
+                (event_id,timestamp,actor,action,resource,outcome,details_json)
+                VALUES(?,?,?,?,?,?,?)""", (
+                event["event_id"], event["timestamp"], event["actor"], event["action"],
+                event["resource"], event["outcome"], json.dumps(event["details"])))
+        return event
+
+    def list_audit_events(self, limit: int = 100) -> list[dict[str, Any]]:
+        bounded = max(1, min(int(limit), 500))
+        with self._lock, self._db() as db:
+            rows = db.execute(
+                "SELECT * FROM audit_events ORDER BY timestamp DESC LIMIT ?", (bounded,)
+            ).fetchall()
+        return [{
+            "event_id": row["event_id"], "timestamp": row["timestamp"],
+            "actor": row["actor"], "action": row["action"],
+            "resource": row["resource"], "outcome": row["outcome"],
+            "details": json.loads(row["details_json"]),
+        } for row in rows]
 
 
 store = SQLiteStore(settings.database_path)
