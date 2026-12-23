@@ -34,6 +34,7 @@ This page describes the actual behavior present in the repository. "Implemented"
 - Policy-ordered AI fallback skips unconfigured providers, records sanitized attempt outcomes and never silently substitutes the local echo demo.
 - Bounded model-driven function calling for OpenAI Responses, Anthropic Messages and Gemini; only allow-listed registered tools without an approval requirement are exposed, with a five-call ceiling, input/output size bounds and audit events.
 - Operator-triggered evaluation runs bounded user-supplied cases with non-empty, exact-match and contains checks plus latency measurements; prompts and generated text are not retained in the evaluation report.
+- Tenant-scoped model registry stores provider/model/version metadata and enabled state; persistent evaluation history records pass rate, mean/p95 latency and per-case checks without persisting prompts or generated outputs.
 - Tenant-scoped model registry stores provider/model/version metadata and enabled state; persistent evaluation history records pass rate, mean/p95 latency and case checks without persisting prompts or generated outputs.
 - Allow-listed agent tools; no arbitrary shell, code execution or dynamic module loading.
 - Per-tool permission checks and explicit approval for selected actions.
