@@ -11,6 +11,7 @@ class Settings(BaseSettings):
     api_access_token: str | None = Field(default=None, min_length=32)
     database_path: str = "data/nexora.db"
     api_rate_limit_per_minute: int = Field(default=120, ge=10, le=10000)
+    trusted_proxy_ips: list[str] = Field(default_factory=list)
     openai_api_key: SecretStr | None = None
     ollama_base_url: str = "http://127.0.0.1:11434"
     ollama_model: str = "qwen2.5:3b"
