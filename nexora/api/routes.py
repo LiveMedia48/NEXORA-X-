@@ -1130,7 +1130,7 @@ def scim_list_users(
 
 
 @router.post("/scim/v2/Users", tags=["SCIM"], status_code=201)
-def scim_create_user(payload: SCIMUserInput) -> dict[str, object]:
+def scim_create_user(payload: SCIMUserInput, response: Response) -> dict[str, object]:
     try:
         item = identity_store.provision_scim_user(
             payload.external_id, payload.user_name, payload.display_name,
@@ -1140,6 +1140,7 @@ def scim_create_user(payload: SCIMUserInput) -> dict[str, object]:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    response.headers["Location"] = f"/api/v1/scim/v2/Users/{item['id']}"
     return _scim_user_resource(item)
 
 
