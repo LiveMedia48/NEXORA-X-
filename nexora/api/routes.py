@@ -914,8 +914,8 @@ class AIModelEnabledInput(APIInput):
 
 
 class AIModelEvaluationInput(APIInput):
-    suite_name: str = Field(default="operator-defined", min_length=1, max_length=80)
-    cases: list[AIEvaluationCaseInput] = Field(min_length=1, max_length=20)
+    suite_name: str = Field(default="nexora_core_smoke_v1", min_length=1, max_length=80)
+    cases: list[AIEvaluationCaseInput] = Field(default_factory=list, max_length=20)
 
 
 @router.get("/ai/models", tags=["ai-model-registry"])
@@ -1058,3 +1058,11 @@ async def oidc_callback(request: Request):
             status_code=401,
             detail="OpenID Connect sign-in failed or the identity claims were rejected",
         ) from exc
+
+
+@router.get("/ai/benchmarks", tags=["ai-model-registry"])
+def list_ai_benchmark_suites() -> dict[str, object]:
+    from nexora.ai.benchmarks import list_benchmark_suites
+    items = list_benchmark_suites()
+    return {"count": len(items), "items": items,
+            "note": "Built-in smoke suites are reproducible internal checks, not external standardized benchmarks."}
