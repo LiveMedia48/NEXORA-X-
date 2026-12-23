@@ -1109,18 +1109,17 @@ def scim_list_users(
     count: int = Query(default=100, ge=0, le=200),
 ) -> dict[str, object]:
     workspace_id = settings.scim_workspace_id
-    items = identity_store.list_scim_users(
-        limit=200, workspace_id=workspace_id, offset=0
-    )
+    email = None
     if filter:
         match = re.fullmatch(r'\s*userName\s+eq\s+"([^"]{1,254})"\s*', filter, re.I)
         if not match:
             raise HTTPException(status_code=400, detail="Only SCIM userName eq filters are supported")
         email = match.group(1).strip().lower()
-        items = [item for item in items if item["user"]["email"].lower() == email]
-    total = len(items)
-    start = startIndex - 1
-    page = items[start:start + count] if count else []
+    total = identity_store.count_scim_users(workspace_id, email)
+    page = identity_store.list_scim_users(
+        limit=count, workspace_id=workspace_id, offset=startIndex - 1,
+        user_name=email,
+    ) if count else []
     return {
         "schemas": ["urn:ietf:params:scim:api:messages:2.0:ListResponse"],
         "totalResults": total,
