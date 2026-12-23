@@ -77,12 +77,19 @@ def test_scim_api_requires_dedicated_token_and_supports_lifecycle(monkeypatch):
     monkeypatch.setattr(settings, "scim_workspace_id", "default")
     client = TestClient(app)
     path = "/api/v1/scim/v2/Users"
+    headers = {"Authorization": "Bearer " + settings.scim_token.get_secret_value()}
+    config = client.get("/api/v1/scim/v2/ServiceProviderConfig", headers=headers)
+    assert config.status_code == 200
+    assert config.json()["patch"]["supported"] is True
+    resource_types = client.get("/api/v1/scim/v2/ResourceTypes", headers=headers)
+    assert resource_types.json()["Resources"][0]["id"] == "User"
+    schemas = client.get("/api/v1/scim/v2/Schemas", headers=headers)
+    assert schemas.json()["Resources"][0]["name"] == "User"
     unauthorized = client.get(path)
     assert unauthorized.status_code == 401
     wrong_token = client.get(path, headers={"Authorization": "Bearer invalid-scim-token"})
     assert wrong_token.status_code == 401
 
-    headers = {"Authorization": "Bearer " + settings.scim_token.get_secret_value()}
     created = client.post(path, headers=headers, json={
         "schemas": ["urn:ietf:params:scim:schemas:core:2.0:User"],
         "externalId": "scim-api-test-1",
