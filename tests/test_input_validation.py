@@ -44,3 +44,6 @@ def test_api_rejects_non_finite_numeric_values(path, payload):
         headers={"content-type": "application/json"},
     )
     assert response.status_code == 422
+    # Validation responses must remain JSON-serializable even when the rejected input
+    # contained NaN or Infinity (the raw invalid value must not be echoed back).
+    assert response.json()["detail"]
