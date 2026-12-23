@@ -15,7 +15,7 @@ NEXORA-X is a modular platform for researching and integrating emerging technolo
 - SQLite persistence for research notes, digital-twin state/history, agent tasks, workflows and audit events.
 - Agent task listing and lookup across application restarts.
 - Sequential multi-step agent workflows (up to 10 steps), persisted workflow history and per-tool approval enforcement.
-- Agent tools for DNA analysis, circular orbit calculation, XRD d-spacing and quantum statevector simulation; robot simulation requires approval.
+- Agent tools for DNA analysis, EEG band-power, IoT telemetry, 3D transforms, circular orbit calculation, XRD d-spacing, LIF neurons and quantum statevector simulation; robot and energy simulations require approval.
 - Allow-listed local agent tools; energy simulation requires explicit approval.
 - Optional bearer-token protection for every `/api/*` endpoint.
 - Production mode refuses to start without an API access token.
@@ -46,7 +46,7 @@ Set-ExecutionPolicy -Scope Process Bypass
 .\scripts\run.ps1
 ```
 
-Run the test suite with ` .\scripts\test.ps1 `. The setup script creates the virtual environment, installs dependencies and copies `.env.example` to `.env` if needed.
+Run the test suite with `.\scripts\test.ps1`. The setup script creates the virtual environment, installs dependencies and copies `.env.example` to `.env` if needed.
 
 Open the dashboard at `http://127.0.0.1:8000/dashboard`.
 
