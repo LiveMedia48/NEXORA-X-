@@ -24,7 +24,7 @@ Please allow time for investigation and a coordinated fix before public disclosu
 ## Authentication and account security
 
 - Configure `APP_ENV=production` and a unique `API_ACCESS_TOKEN` before public deployment. The master token is an administrative service credential; keep it in a secret manager and rotate it if exposed.
-- Bootstrap the first administrator once through `POST /api/v1/auth/bootstrap`. The endpoint refuses all subsequent bootstrap attempts after an account exists.
+- Bootstrap the first administrator once through `POST /api/v1/auth/bootstrap`. In production, include the configured master bearer token in the Authorization header. The endpoint refuses all subsequent bootstrap attempts after an account exists.
 - User passwords are PBKDF2-HMAC-SHA256 hashed with per-user random salts. Bearer session tokens are random and only their SHA-256 hashes are stored.
 - Set `SESSION_TTL_HOURS` to the shortest practical lifetime. Users should log out when finished; administrators should disable compromised accounts to revoke all their active sessions.
 - Use HTTPS for all non-local deployments. Do not expose development mode without authentication to a public network.
