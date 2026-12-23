@@ -54,6 +54,27 @@ Run the test suite with `.\scripts\test.ps1`. The setup script creates the virtu
 
 Open the dashboard at `http://127.0.0.1:8000/dashboard`.
 
+## Multi-user accounts and roles
+
+On a fresh database, create the first administrator exactly once:
+
+```http
+POST /api/v1/auth/bootstrap
+Content-Type: application/json
+
+{"email":"admin@example.com","password":"use-a-unique-password-at-least-12-characters"}
+```
+
+The response contains a bearer session token. Save it securely; the raw token is shown only once. Sign in later with `POST /api/v1/auth/login`, then send `Authorization: Bearer <access_token>` with API requests. Sessions expire after `SESSION_TTL_HOURS` (default 12) and can be revoked with `POST /api/v1/auth/logout`.
+
+An administrator creates accounts with `POST /api/v1/auth/users` and assigns one of three roles:
+
+- `viewer`: read-only API access.
+- `operator`: read and write access to normal platform APIs.
+- `admin`: operator access plus user/role/account management.
+
+The last active administrator cannot be demoted or disabled. User passwords are stored using PBKDF2-HMAC-SHA256; session tokens are stored only as SHA-256 hashes. The optional `API_ACCESS_TOKEN` remains a master/service credential. In production, keep it private and use HTTPS. Workspace-level tenant isolation, password recovery, email verification, SSO and MFA are not part of this release.
+
 ## Enable API authentication
 
 Generate a strong random token:
