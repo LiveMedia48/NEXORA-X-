@@ -14,7 +14,8 @@ This page describes the actual behavior present in the repository. "Implemented"
 - Environment-based configuration and optional API bearer-token authentication.
 - Production mode refuses to start without a configured API token.
 - Browser security response headers and configurable per-client API rate limiting (default 120 requests per minute per process).
-- Authenticated Prometheus-compatible HTTP request counters and latency histograms, labelled by route template to avoid exposing path identifiers. Metrics are process-local; aggregate collection across multiple workers requires an external metrics backend or scraping each worker.
+- Authenticated Prometheus-compatible HTTP request counters and latency histograms, labelled by route template to avoid exposing path identifiers.
+- `/ready` readiness endpoint runs SQLite quick-integrity and foreign-key checks and returns HTTP 503 when the database is unhealthy; `/health` remains a lightweight liveness check. Metrics are process-local; aggregate collection across multiple workers requires an external metrics backend or scraping each worker.
 - Windows PowerShell setup, run and test scripts.
 - Docker image runs as a non-root user; Compose binds to localhost, uses a persistent database volume and requires a production API token.
 
