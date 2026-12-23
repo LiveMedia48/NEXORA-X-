@@ -17,15 +17,15 @@ CAPABILITIES: list[Capability] = [
     {"id": "robotics", "name": "Robotics and Physical AI", "status": "bounded-robot-simulator", "requirement": "hardware-driver-for-physical-control", "description": "Bounded 2D motion simulation with distance, speed and heading limits; no physical device driver."},
     {"id": "quantum", "name": "Quantum Computing", "status": "local-statevector-simulator", "requirement": "optional-provider-account-for-hardware", "description": "Ideal noiseless statevector simulator for up to 12 qubits with H, X, Y, Z and CNOT gates."},
     {"id": "cybersecurity", "name": "Cybersecurity", "status": "defensive-baseline-only", "requirement": "local", "description": "Defensive security research and validation tools."},
-    {"id": "biotech", "name": "Biotechnology and Bio-AI", "status": "planned", "requirement": "research-data-and-validated-tools", "description": "Research data workflows; not a clinical system."},
-    {"id": "spatial", "name": "Spatial Computing and XR", "status": "planned", "requirement": "headset-and-vendor-sdk", "description": "Interfaces for supported XR runtimes."},
+    {"id": "biotech", "name": "Biotechnology and Bio-AI", "status": "dna-sequence-analysis", "requirement": "validated-domain-datasets-for-advanced-workflows", "description": "Basic DNA alphabet, base counts, GC content and reverse-complement analysis; not clinical interpretation."},
+    {"id": "spatial", "name": "Spatial Computing and XR", "status": "3d-transform-foundation", "requirement": "headset-and-vendor-sdk-for-live-xr", "description": "Right-handed 3D rigid transform composition; XR device runtime integration is separate."},
     {"id": "digital-twins", "name": "Digital Twins", "status": "state-snapshot-foundation", "requirement": "domain-models-and-optional-sensors", "description": "Models and simulations of connected systems."},
     {"id": "bci", "name": "Brain-Computer Interfaces", "status": "planned", "requirement": "compatible-device-and-sdk", "description": "Research adapters for compatible BCI devices."},
-    {"id": "edge-iot", "name": "Edge AI and IoT", "status": "planned", "requirement": "edge-hardware-and-drivers", "description": "Local edge workloads and device connectors."},
-    {"id": "nanotechnology", "name": "Nanotechnology and Advanced Materials", "status": "planned", "requirement": "research-data-and-simulation-tools", "description": "Research knowledge and simulation integrations."},
+    {"id": "edge-iot", "name": "Edge AI and IoT", "status": "telemetry-validation", "requirement": "edge-hardware-and-drivers-for-live-devices", "description": "Validated ISO-8601 telemetry payloads and finite numeric metric validation."},
+    {"id": "nanotechnology", "name": "Nanotechnology and Advanced Materials", "status": "bragg-law-calculator", "requirement": "validated-material-datasets-and-specialist-simulation", "description": "Bragg-law XRD d-spacing calculator; not a material-property database."},
     {"id": "energy", "name": "Future Energy", "status": "basic-simulation", "requirement": "engineering-models-and-data", "description": "Energy system modelling and data adapters."},
-    {"id": "space", "name": "Space Technology", "status": "planned", "requirement": "datasets-and-simulation-tools", "description": "Space data and mission simulation adapters."},
-    {"id": "advanced-computing", "name": "Neuromorphic and Photonic Computing", "status": "planned", "requirement": "research-simulator-or-hardware", "description": "Research interfaces for emerging compute architectures."},
+    {"id": "space", "name": "Space Technology", "status": "circular-orbit-calculator", "requirement": "mission-datasets-and-perturbation-models-for-advanced-analysis", "description": "Ideal two-body circular Earth orbit estimates."},
+    {"id": "advanced-computing", "name": "Neuromorphic and Photonic Computing", "status": "lif-neuron-simulator", "requirement": "validated-neuromorphic-and-photonic-models-for-advanced-analysis", "description": "Discrete-time leaky integrate-and-fire neuron simulation."},
 ]
 
 
