@@ -9,7 +9,6 @@ from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
 
 from nexora import __version__
-from nexora.api.routes import router
 from nexora.config import settings
 from nexora.technology_catalog import list_capabilities
 
@@ -49,6 +48,8 @@ def _security_headers(response):
 
 if settings.app_env.lower() == "production" and not settings.api_access_token:
     raise RuntimeError("API_ACCESS_TOKEN must be configured when APP_ENV=production")
+
+from nexora.api.routes import router
 
 app = FastAPI(
     title=settings.app_name,
