@@ -68,6 +68,17 @@ For a custom database path, pass `-DatabasePath` too. For a custom backup path:
 ```
 
 
+## Encrypted full-workspace backups
+
+For encrypted backups, set a long unique passphrase in the PowerShell session before running the existing backup script:
+
+```powershell
+$env:BACKUP_ENCRYPTION_PASSPHRASE = (python -c "import secrets; print(secrets.token_urlsafe(40))")
+.\\scripts\\backup.ps1
+```
+
+The script creates a `.nxbak` file encrypted with AES-256-GCM and a PBKDF2-HMAC-SHA256-derived key. Keep the passphrase in a separate secret manager or offline recovery record; losing it makes the archive unrecoverable. Set the same environment variable before `restore.ps1`. Without the variable, backups remain unencrypted for backward compatibility. This protects backup files, not the live SQLite volume; use BitLocker, LUKS or encrypted cloud volumes for database-at-rest protection.
+
 ## Observability and metrics
 
 Use `GET /health` for liveness and `GET /ready` for database-backed readiness. The readiness endpoint runs SQLite quick-check and foreign-key validation and returns HTTP 503 if the database is unhealthy. Configure container orchestration or reverse proxies to use `/ready` for traffic readiness and `/health` for process liveness.

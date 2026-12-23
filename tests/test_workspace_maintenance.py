@@ -52,3 +52,42 @@ def test_workspace_restore_rejects_manifest_path_traversal(tmp_path):
     }), encoding="utf-8")
     with pytest.raises(ValueError, match="Invalid workspace backup manifest entry"):
         restore_all_workspaces(str(backup_dir), str(tmp_path / "restored.db"))
+
+
+
+def test_encrypted_workspace_backup_round_trip_and_wrong_passphrase_rejection(tmp_path):
+    central = tmp_path / "encrypted-source.db"
+    identity = IdentityStore(str(central))
+    created = identity.create_workspace(
+        "Encrypted Tenant", "encrypted-owner@example.test", "a-strong-encrypted-owner-password"
+    )
+    workspace_id = created["workspace"]["workspace_id"]
+    tenant = SQLiteStore(str(workspace_database_path(central, workspace_id)))
+    tenant.create_note("Encrypted note", "sensitive workspace data", [],
+                       "2026-12-23T00:00:00+00:00")
+
+    requested_dir = tmp_path / "encrypted-backup"
+    result = backup_all_workspaces(
+        str(central), str(requested_dir), "a-long-encryption-passphrase"
+    )
+    encrypted_file = Path(result["destination"])
+    assert result["encrypted"] is True
+    assert result["algorithm"] == "AES-256-GCM"
+    assert encrypted_file.suffix == ".nxbak"
+    assert encrypted_file.is_file()
+    assert not requested_dir.exists()
+
+    restored_path = tmp_path / "encrypted-restored.db"
+    with pytest.raises(ValueError, match="authentication failed"):
+        restore_all_workspaces(
+            str(encrypted_file), str(restored_path), "incorrect-passphrase"
+        )
+    assert not restored_path.exists()
+
+    restored = restore_all_workspaces(
+        str(encrypted_file), str(restored_path), "a-long-encryption-passphrase"
+    )
+    assert restored["integrity"] == "ok"
+    assert workspace_id in restored["restored_workspaces"]
+    restored_tenant = SQLiteStore(str(workspace_database_path(restored_path, workspace_id)))
+    assert restored_tenant.list_notes()[0]["title"] == "Encrypted note"

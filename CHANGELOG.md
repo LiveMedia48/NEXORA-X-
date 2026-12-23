@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.24.0 — 2026-12-23
+
+- Added optional AES-256-GCM authenticated encryption for full-workspace backup archives, using PBKDF2-HMAC-SHA256 key derivation with a random salt and nonce.
+- Added authenticated restore with path traversal and symlink rejection; wrong passphrases fail before any destination database is modified.
+- PowerShell backup/restore scripts automatically use encrypted archive mode when `BACKUP_ENCRYPTION_PASSPHRASE` is set.
+- Added encrypted backup round-trip and wrong-passphrase regression tests.
+
 ## 0.23.0 — 2026-12-23
 
 - Added privacy-preserving AI runtime telemetry for provider success/failure/skips and latency; prompts, outputs and credentials are never persisted.

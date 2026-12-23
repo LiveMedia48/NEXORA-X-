@@ -16,10 +16,10 @@ Please allow time for investigation and a coordinated fix before public disclosu
 
 ## Security boundaries
 
-- Never commit .env, credentials, private datasets or production database files.
+- Never commit .env, credentials, private datasets, backup passphrases or production database files.
 - Development mode without API_ACCESS_TOKEN is intended for localhost only.
 - The current bearer token is a shared operator credential, not multi-user authentication.
-- The static source audit is heuristic and does not replace expert review or penetration testing.
+- Encrypted backup archives are supported when BACKUP_ENCRYPTION_PASSPHRASE is set; this does not encrypt live SQLite files. The static source audit is heuristic and does not replace expert review or penetration testing.
 - Simulators must never be treated as safety-certified physical control systems.
 ## Authentication and account security
 

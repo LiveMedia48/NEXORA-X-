@@ -21,7 +21,7 @@ if ($confirmation -cne "RESTORE") {
     throw "Restore cancelled. No database was changed."
 }
 
-if (Test-Path $BackupPath -PathType Container) {
+if ((Test-Path $BackupPath -PathType Container) -or $BackupPath.EndsWith(".nxbak", [System.StringComparison]::OrdinalIgnoreCase)) {
     & $python -m nexora.storage.workspace_maintenance restore --backup-dir $BackupPath --destination $DatabasePath
 } else {
     # Backward-compatible restore of a legacy single-database backup.
