@@ -2,7 +2,7 @@
 
 ## 0.18.0 — 2026-12-23
 
-- Added workspace-scoped SCIM 2.0 Users provisioning with create, list, get, filtered pagination, patch and deactivation operations.
+- Added workspace-scoped SCIM 2.0 Users provisioning with discovery endpoints, create, list, filtered pagination, get, PUT/PATCH and deactivation operations.
 - Added dedicated constant-time checked SCIM bearer credentials and workspace scoping independent of normal user sessions.
 - Provisioned accounts receive the least-privilege viewer role; existing accounts are linked only within the selected workspace and only when email is verified.
 - SCIM deactivation revokes active sessions and protects the last active workspace administrator.
