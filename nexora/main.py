@@ -17,6 +17,7 @@ from nexora.config import settings
 from nexora.technology_catalog import list_capabilities
 from nexora.storage.sqlite import store
 from nexora.security.identity import identity_store
+from nexora.storage.tenancy import set_current_workspace, reset_current_workspace
 
 _REQUEST_BUCKETS: dict[str, deque[float]] = {}
 _REQUEST_BUCKETS_LOCK = Lock()
@@ -163,7 +164,7 @@ async def protect_api(request: Request, call_next):
 
             request.state.principal = principal
             role = principal["role"]
-            if path.startswith("/api/v1/auth/users"):
+            if path.startswith("/api/v1/auth/users") or path.startswith("/api/v1/workspaces"):
                 required_role = "admin"
             elif path == "/api/v1/auth/logout":
                 required_role = "viewer"
@@ -173,7 +174,16 @@ async def protect_api(request: Request, call_next):
             if rank.get(role, -1) < rank[required_role]:
                 return _security_headers(JSONResponse(
                     status_code=403, content={"detail": f"{required_role} role required"}))
-    response = await call_next(request)
+    workspace_id = "default"
+    if request.url.path.startswith("/api/"):
+        principal = getattr(request.state, "principal", None)
+        if principal:
+            workspace_id = principal.get("workspace_id", "default")
+    workspace_token = set_current_workspace(workspace_id)
+    try:
+        response = await call_next(request)
+    finally:
+        reset_current_workspace(workspace_token)
     if request.url.path.startswith("/api/") and request.url.path != "/api/v1/metrics":
         route = request.scope.get("route")
         route_label = getattr(route, "path", "__unmatched__")
