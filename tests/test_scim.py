@@ -79,6 +79,8 @@ def test_scim_api_requires_dedicated_token_and_supports_lifecycle(monkeypatch):
     path = "/api/v1/scim/v2/Users"
     unauthorized = client.get(path)
     assert unauthorized.status_code == 401
+    wrong_token = client.get(path, headers={"Authorization": "Bearer invalid-scim-token"})
+    assert wrong_token.status_code == 401
 
     headers = {"Authorization": "Bearer " + settings.scim_token.get_secret_value()}
     created = client.post(path, headers=headers, json={
@@ -89,6 +91,7 @@ def test_scim_api_requires_dedicated_token_and_supports_lifecycle(monkeypatch):
         "active": True,
     })
     assert created.status_code == 201
+    assert created.headers["location"].endswith(created.json()["id"])
     body = created.json()
     assert body["userName"] == "scim.api.user@example.test"
     assert body["active"] is True
@@ -123,3 +126,12 @@ def test_scim_token_requires_high_entropy_secret(monkeypatch):
     monkeypatch.setattr(settings, "scim_token", SecretStr("too-short"))
     with pytest.raises(RuntimeError, match="SCIM_TOKEN"):
         validate_startup_security()
+
+
+def test_scim_api_is_disabled_without_configured_token(monkeypatch):
+    monkeypatch.setattr(settings, "app_env", "development")
+    monkeypatch.setattr(settings, "api_access_token", None)
+    monkeypatch.setattr(settings, "scim_token", None)
+    client = TestClient(app)
+    response = client.get("/api/v1/scim/v2/Users")
+    assert response.status_code == 503
