@@ -17,7 +17,8 @@ NEXORA-X is a modular platform for researching and integrating emerging technolo
 - Sequential multi-step agent workflows (up to 10 steps), persisted workflow history and per-tool approval enforcement.
 - Agent tools for DNA analysis, EEG band-power, IoT telemetry, 3D transforms, circular orbit calculation, XRD d-spacing, LIF neurons and quantum statevector simulation; robot and energy simulations require approval.
 - Allow-listed local agent tools; energy simulation requires explicit approval.
-- Optional bearer-token protection for every `/api/*` endpoint.\n- Per-client API rate limit (default 120 requests per minute), configurable via `API_RATE_LIMIT_PER_MINUTE`.
+- Optional bearer-token protection for every `/api/*` endpoint.
+- Per-client API rate limit (default 120 requests per minute), configurable via `API_RATE_LIMIT_PER_MINUTE`.
 - Production mode refuses to start without an API access token.
 - Local echo demo, optional local Ollama model adapter, and optional OpenAI Responses API adapter using the operator's own `OPENAI_API_KEY`.
 - Deterministic energy simulation, defensive configuration baseline, bounded robot simulator and a pure-Python quantum statevector simulator (up to 12 qubits).
