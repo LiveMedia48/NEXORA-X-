@@ -22,7 +22,8 @@ NEXORA-X is a modular platform for researching and integrating emerging technolo
 - Local echo demo, optional local Ollama model adapter, and optional OpenAI Responses API adapter using the operator's own `OPENAI_API_KEY`.
 - Deterministic energy simulation, defensive configuration baseline, bounded robot simulator and a pure-Python quantum statevector simulator (up to 12 qubits).
 - Research calculators for DNA sequence statistics, IoT telemetry validation, 3D spatial transforms, ideal circular orbits, offline EEG band-power analysis, leaky integrate-and-fire neurons and XRD d-spacing.
-- Windows PowerShell setup/run/test scripts, non-root Docker image and Docker Compose deployment.\n- GitHub Actions CI tests on Python 3.11, 3.12 and 3.13 (47 tests passed in the latest verified test run).
+- Windows PowerShell setup/run/test scripts, non-root Docker image and Docker Compose deployment.
+- GitHub Actions CI tests on Python 3.11, 3.12 and 3.13 (47 tests passed in the latest verified test run).
 
 ## Technology domains
 
