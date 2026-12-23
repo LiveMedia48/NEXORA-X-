@@ -14,6 +14,8 @@ def validate_telemetry(device_id: str, timestamp: str, metrics: dict[str, float]
         parsed = datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
     except (TypeError, ValueError) as exc:
         raise ValueError("timestamp must be an ISO-8601 datetime") from exc
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        raise ValueError("timestamp must include an explicit timezone")
     normalized: dict[str, float] = {}
     for key, value in metrics.items():
         if not key or len(key) > 80:
