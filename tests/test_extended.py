@@ -98,3 +98,10 @@ def test_digital_twin_history_keeps_prior_states(tmp_path):
     assert len(history) == 2
     assert history[0]["state"]["rpm"] == 200
     assert history[1]["state"]["rpm"] == 100
+
+
+def test_response_has_browser_security_headers():
+    response = client.get("/health")
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert response.headers["x-frame-options"] == "DENY"
+    assert response.headers["referrer-policy"] == "no-referrer"
