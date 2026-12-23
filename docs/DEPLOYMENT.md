@@ -65,6 +65,10 @@ This creates a timestamped copy under `backups\`, refuses to overwrite an existi
 ```
 
 
+## Observability and metrics
+
+NEXORA-X exposes Prometheus text-format request counters and latency histograms at `GET /api/v1/metrics`. The endpoint is covered by the same bearer-token authentication and rate limit as other API routes. Configure your Prometheus scraper with an `Authorization: Bearer <API_ACCESS_TOKEN>` header and protect that secret as a deployment credential. Metrics are held in process memory and reset on restart; when running multiple workers or replicas, scrape each process or use an external aggregation layer. Avoid publishing this endpoint to unauthenticated networks.
+
 ## Reverse proxy and public hosting
 
 The Compose file intentionally binds to loopback. If publishing behind a reverse proxy:
