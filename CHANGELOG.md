@@ -42,6 +42,8 @@
 ## Unreleased durable queue and migration improvements
 
 - Added SQLite schema v2 migration for durable agent queue lease metadata.
+- Added a standalone `nexora-worker` polling process with one-shot mode, graceful shutdown and configurable polling/lease intervals.
+- Fence stale worker completions so an expired worker cannot overwrite a task claimed by another worker.
 - Added atomic task claims, expiring worker leases, bounded retries and stale-worker completion fencing.
 - Recover expired worker leases safely instead of requeuing every running task at process import.
 - Added tests for legacy schema migration, lease expiry, retry limits and task retry API.
