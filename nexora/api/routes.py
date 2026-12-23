@@ -1278,3 +1278,143 @@ def scim_deactivate_user(scim_id: str) -> Response:
         raise HTTPException(status_code=404, detail="SCIM user not found")
     return Response(status_code=204)
 
+
+
+class SCIMGroupInput(APIInput):
+    model_config = ConfigDict(populate_by_name=True, extra="ignore", allow_inf_nan=False)
+    external_id: str = Field(alias="externalId", min_length=1, max_length=255)
+    display_name: str = Field(alias="displayName", min_length=1, max_length=200)
+    members: list[dict[str, object]] = Field(default_factory=list, max_length=500)
+
+
+def _scim_group_resource(item: dict[str, object]) -> dict[str, object]:
+    group_id = item["id"]
+    return {
+        "schemas": ["urn:ietf:params:scim:schemas:core:2.0:Group"],
+        "id": group_id,
+        "externalId": item["external_id"],
+        "displayName": item["display_name"],
+        "members": item["members"],
+        "meta": {
+            "resourceType": "Group",
+            "created": item["created_at"],
+            "lastModified": item["updated_at"],
+            "location": f"/api/v1/scim/v2/Groups/{group_id}",
+        },
+    }
+
+
+def _scim_member_ids(members: list[dict[str, object]]) -> list[str]:
+    result = []
+    for member in members:
+        value = member.get("value")
+        if not isinstance(value, str) or not value:
+            raise HTTPException(status_code=400, detail="Each SCIM group member requires a user resource value")
+        result.append(value)
+    return result
+
+
+@router.get("/scim/v2/Groups", tags=["SCIM"])
+def scim_list_groups(
+    startIndex: int = Query(default=1, ge=1, le=1000000),
+    count: int = Query(default=100, ge=0, le=200),
+) -> dict[str, object]:
+    workspace_id = settings.scim_workspace_id
+    total = identity_store.count_scim_groups(workspace_id)
+    items = identity_store.list_scim_groups(
+        limit=count, offset=startIndex - 1, workspace_id=workspace_id
+    ) if count else []
+    return {
+        "schemas": ["urn:ietf:params:scim:api:messages:2.0:ListResponse"],
+        "totalResults": total, "startIndex": startIndex,
+        "itemsPerPage": len(items),
+        "Resources": [_scim_group_resource(item) for item in items],
+    }
+
+
+@router.post("/scim/v2/Groups", tags=["SCIM"], status_code=201)
+def scim_create_group(payload: SCIMGroupInput, response: Response) -> dict[str, object]:
+    try:
+        item = identity_store.create_scim_group(
+            payload.external_id, payload.display_name,
+            _scim_member_ids(payload.members), settings.scim_workspace_id,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    response.headers["Location"] = f"/api/v1/scim/v2/Groups/{item['id']}"
+    return _scim_group_resource(item)
+
+
+@router.get("/scim/v2/Groups/{group_id}", tags=["SCIM"])
+def scim_get_group(group_id: str) -> dict[str, object]:
+    item = identity_store.get_scim_group(group_id, settings.scim_workspace_id)
+    if item is None:
+        raise HTTPException(status_code=404, detail="SCIM group not found")
+    return _scim_group_resource(item)
+
+
+@router.put("/scim/v2/Groups/{group_id}", tags=["SCIM"])
+def scim_replace_group(group_id: str, payload: SCIMGroupInput) -> dict[str, object]:
+    existing = identity_store.get_scim_group(group_id, settings.scim_workspace_id)
+    if existing is None:
+        raise HTTPException(status_code=404, detail="SCIM group not found")
+    if payload.external_id != existing["external_id"]:
+        raise HTTPException(status_code=400, detail="SCIM replacement cannot change externalId")
+    try:
+        item = identity_store.update_scim_group(
+            group_id, settings.scim_workspace_id,
+            display_name=payload.display_name,
+            replace_members=_scim_member_ids(payload.members),
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    if item is None:
+        raise HTTPException(status_code=404, detail="SCIM group not found")
+    return _scim_group_resource(item)
+
+
+@router.patch("/scim/v2/Groups/{group_id}", tags=["SCIM"])
+def scim_patch_group(group_id: str, payload: SCIMPatchInput) -> dict[str, object]:
+    display_name = None
+    add_members: list[str] = []
+    remove_members: list[str] = []
+    replace_members: list[str] | None = None
+    for operation in payload.Operations:
+        op = str(operation.get("op", "")).lower()
+        path = str(operation.get("path", "")).lower()
+        value = operation.get("value")
+        if op not in {"add", "replace", "remove"}:
+            raise HTTPException(status_code=400, detail="Unsupported SCIM group patch operation")
+        if path == "displayname" and op in {"add", "replace"} and isinstance(value, str):
+            display_name = value
+        elif path == "members" and op in {"add", "replace"} and isinstance(value, list):
+            member_ids = _scim_member_ids(value)
+            if op == "replace":
+                replace_members = member_ids
+            else:
+                add_members.extend(member_ids)
+        elif path.startswith("members[") and op == "remove":
+            match = re.fullmatch(r'members\[value\s+eq\s+"([^"]{1,255})"\]', path, re.I)
+            if not match:
+                raise HTTPException(status_code=400, detail="Unsupported SCIM member removal filter")
+            remove_members.append(match.group(1))
+        else:
+            raise HTTPException(status_code=400, detail="Unsupported SCIM group patch path or value")
+    try:
+        item = identity_store.update_scim_group(
+            group_id, settings.scim_workspace_id, display_name,
+            add_members, remove_members, replace_members,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    if item is None:
+        raise HTTPException(status_code=404, detail="SCIM group not found")
+    return _scim_group_resource(item)
+
+
+@router.delete("/scim/v2/Groups/{group_id}", tags=["SCIM"], status_code=204)
+def scim_delete_group(group_id: str) -> Response:
+    if not identity_store.delete_scim_group(group_id, settings.scim_workspace_id):
+        raise HTTPException(status_code=404, detail="SCIM group not found")
+    return Response(status_code=204)
+
