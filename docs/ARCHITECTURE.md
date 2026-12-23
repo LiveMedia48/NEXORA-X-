@@ -58,3 +58,8 @@ Agent code never evaluates submitted Python or runs arbitrary shell commands. Th
 ## Safety boundaries
 
 Simulators and calculators are idealized research tools, not safety-certified engineering systems. Physical robotics, XR, BCI acquisition, quantum hardware, laboratory instruments, mission systems and live IoT devices require their own vendor SDKs, drivers, device safety interlocks, authorization and validation before connection.
+
+
+## Agent workflow DAG execution
+
+Agent workflows accept up to 10 named steps with dependency edges. A step becomes runnable only after all dependencies complete successfully. Independent roots (or branches) are executed concurrently with a bounded pool of four workers. Failed or approval-blocked dependencies cause descendants to be marked as skipped; independent branches can still finish. Unknown dependencies, duplicate IDs, self-dependencies and cycles are rejected before any tool executes. When `depends_on` is omitted, the API preserves the previous sequential workflow behavior by linking the step to its predecessor. Workflow definitions and ordered results remain persisted in SQLite.
