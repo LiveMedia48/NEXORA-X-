@@ -952,6 +952,23 @@ class SQLiteStore:
             "reason": row["reason"],
         } for row in rows]
 
+    def record_ai_runtime_event(self, record: dict[str, Any]) -> None:
+        with self._lock, self._db() as db:
+            db.execute("""INSERT INTO ai_runtime_events
+                (event_id,provider,model_name,status,latency_ms,error_type,occurred_at)
+                VALUES(?,?,?,?,?,?,?)""",
+                (record["event_id"], record["provider"], record["model_name"],
+                 record["status"], float(record["latency_ms"]),
+                 record.get("error_type", ""), record["occurred_at"]))
+
+    def list_ai_runtime_events(self, since: str, limit: int = 10000) -> list[dict[str, Any]]:
+        bounded = max(1, min(int(limit), 50000))
+        with self._lock, self._db() as db:
+            rows = db.execute("""SELECT provider,model_name,status,latency_ms,error_type,occurred_at
+                FROM ai_runtime_events WHERE occurred_at>=?
+                ORDER BY occurred_at DESC LIMIT ?""", (since, bounded)).fetchall()
+        return [dict(row) for row in rows]
+
     def create_ai_evaluation_run(self, record: dict[str, Any]) -> dict[str, Any]:
         with self._lock, self._db() as db:
             db.execute("""INSERT INTO ai_evaluation_runs
