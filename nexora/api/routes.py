@@ -349,3 +349,18 @@ def static_code_audit(payload: SourceAuditInput) -> dict[str, object]:
         return audit_source(payload.source)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+class PhotonicMZIInput(BaseModel):
+    phase_a_rad: float
+    phase_b_rad: float
+    input_power_mw: float = Field(default=1.0, ge=0, le=1000)
+
+
+@router.post("/advanced-computing/photonic-mzi", tags=["advanced-computing"])
+def simulate_photonic_mzi(payload: PhotonicMZIInput) -> dict[str, object]:
+    from nexora.advanced_computing.photonics import simulate_mach_zehnder
+    try:
+        return simulate_mach_zehnder(**payload.model_dump())
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
