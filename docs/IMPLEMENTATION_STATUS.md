@@ -11,7 +11,7 @@ This page describes the actual behavior present in the repository. "Implemented"
 - SQLite storage for research notes, digital-twin current state and timestamped snapshot history, agent tasks, sequential workflows and audit events.
 - Environment-based configuration and optional API bearer-token authentication.
 - Production mode refuses to start without a configured API token.
-- Browser security response headers.
+- Browser security response headers and configurable per-client API rate limiting (default 120 requests per minute per process).
 - Windows PowerShell setup, run and test scripts.
 - Docker image runs as a non-root user; Compose binds to localhost, uses a persistent database volume and requires a production API token.
 
@@ -47,7 +47,7 @@ This page describes the actual behavior present in the repository. "Implemented"
 - Quantum hardware accounts/providers and hardware-noise models.
 - Authorized cybersecurity scanning, endpoint telemetry, SIEM and incident-response integrations.
 - XR headset runtimes, BCI device streaming, advanced biotech/lab instruments, spacecraft telemetry and live IoT/edge-device connectors.
-- Database migrations, automated backup/restore, encryption-at-rest policy, centralized secrets management, rate limiting, observability, load testing and independent security review.
+- Database migrations, automated backup/restore, encryption-at-rest policy, centralized secrets management, distributed rate limiting, observability, load testing and independent security review.
 - Commercial licensing service, if a separate proprietary edition is developed. AGPL-3.0-only community use is not license-key gated.
 
 ## Security and credential boundary
