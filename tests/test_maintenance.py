@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from nexora.storage.maintenance import backup_database, check_database
 from nexora.storage.sqlite import SQLiteStore
 
@@ -66,3 +68,55 @@ def test_sqlite_restore_rejects_newer_schema(tmp_path):
     with pytest.raises(ValueError, match="newer than supported"):
         restore_database(str(backup), str(destination), expected_schema_version=1)
     assert not destination.exists()
+
+
+def test_restore_uses_current_schema_version_by_default(tmp_path):
+    from nexora.storage.maintenance import restore_database
+    from nexora.storage.schema_version import SCHEMA_VERSION
+    source = tmp_path / "source-current.db"
+    backup = tmp_path / "backup-current.db"
+    destination = tmp_path / "destination-current.db"
+    SQLiteStore(str(source))
+    backup_database(str(source), str(backup))
+    result = restore_database(str(backup), str(destination))
+    assert result["schema_version"] == SCHEMA_VERSION
+
+
+def test_restore_aborts_when_destination_has_exclusive_writer_lock(tmp_path):
+    import sqlite3
+    import pytest
+    from nexora.storage.maintenance import restore_database
+    source = tmp_path / "source-lock.db"
+    backup = tmp_path / "backup-lock.db"
+    destination = tmp_path / "destination-lock.db"
+    SQLiteStore(str(source))
+    backup_database(str(source), str(backup))
+    SQLiteStore(str(destination))
+    blocker = sqlite3.connect(destination, isolation_level=None, timeout=0.1)
+    blocker.execute("BEGIN EXCLUSIVE")
+    try:
+        with pytest.raises(RuntimeError, match="database is locked"):
+            restore_database(str(backup), str(destination))
+    finally:
+        blocker.execute("ROLLBACK")
+        blocker.close()
+    assert destination.exists()
+
+
+def test_restore_removes_stale_wal_sidecars(tmp_path):
+    from nexora.storage.maintenance import restore_database
+    source = tmp_path / "source-wal.db"
+    backup = tmp_path / "backup-wal.db"
+    destination = tmp_path / "destination-wal.db"
+    source_store = SQLiteStore(str(source))
+    source_store.create_note("fresh", "from backup", [], "2026-12-23T00:00:00Z")
+    backup_database(str(source), str(backup))
+    SQLiteStore(str(destination))
+    wal = Path(f"{destination}-wal")
+    shm = Path(f"{destination}-shm")
+    wal.write_bytes(b"stale")
+    shm.write_bytes(b"stale")
+    restore_database(str(backup), str(destination))
+    assert not wal.exists()
+    assert not shm.exists()
+    assert SQLiteStore(str(destination)).list_notes()[0]["title"] == "fresh"
