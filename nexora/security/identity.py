@@ -157,7 +157,7 @@ class IdentityStore:
             raise ValueError("A user with this email already exists") from exc
         return self._public_user(row)
 
-    def login(self, email: str, password: str) -> dict[str, Any] | None:
+    def login(self, email: str, password: str, otp_code: str | None = None) -> dict[str, Any] | None:
         normalized = self._email(email)
         with self._db() as db:
             row = db.execute("SELECT * FROM users WHERE email=?", (normalized,)).fetchone()
@@ -165,6 +165,14 @@ class IdentityStore:
                 password, row["password_hash"], row["password_salt"]
             ):
                 return None
+            mfa = db.execute("SELECT enabled FROM user_mfa WHERE user_id=?",
+                             (row["user_id"],)).fetchone()
+            if mfa and mfa["enabled"]:
+                if not otp_code:
+                    return {"mfa_required": True}
+                from nexora.security.mfa import MFAService
+                if not MFAService.verify_code(db, row["user_id"], otp_code):
+                    return None
             session = self._new_session(db, row["user_id"])
             user = self._public_user(row)
         return {"user": user, **session}
