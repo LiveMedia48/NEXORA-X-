@@ -7,6 +7,7 @@ from threading import Lock
 from pathlib import Path
 
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 
 from nexora.observability import request_metrics
@@ -100,6 +101,20 @@ def create_app() -> FastAPI:
 
 
 app = create_app()
+
+
+@app.exception_handler(RequestValidationError)
+async def request_validation_error_handler(request: Request, exc: RequestValidationError):
+    """Return safe validation details without echoing invalid/non-JSON input values."""
+    details = [
+        {
+            "loc": list(error.get("loc", ())),
+            "msg": str(error.get("msg", "Invalid request")),
+            "type": str(error.get("type", "value_error")),
+        }
+        for error in exc.errors()
+    ]
+    return _security_headers(JSONResponse(status_code=422, content={"detail": details}))
 
 
 @app.middleware("http")
