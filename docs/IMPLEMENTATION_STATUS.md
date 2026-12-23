@@ -61,15 +61,22 @@ This page describes the actual behavior present in the repository. "Implemented"
 - Defensive configuration baseline checks over supplied values; not a vulnerability scanner or penetration test.
 - Digital-twin state snapshots and history; no live industrial sensor connection.
 
+### Configurable external technology bridge layer
+- Added a server-side outbound bridge registry for robotics, quantum, BCI, XR, IoT, laboratory instruments, space telemetry and SIEM.
+- Bridge destinations and bearer credentials are operator-configured through environment variables; API callers cannot choose arbitrary URLs or paths.
+- Remote gateways require HTTPS; plain HTTP is accepted only for loopback development. Redirects are disabled, requests have bounded timeouts, and secrets are never returned by status APIs.
+- Each provider exposes an allow-list of operations. Device-affecting operations (robotics/IoT submission, XR sessions, BCI streaming and spacecraft commands) require an explicit approval flag and the normal operator-authenticated API path.
+- Bridge protocol: JSON POST to `/v1/<operation>` on an operator-managed gateway. A vendor-specific gateway/driver must translate this contract to the real hardware SDK and enforce physical interlocks.
+
 ## Production integrations still requiring external systems
 
 - SAML SSO and production validation with a real identity provider. SCIM group-to-role mapping is supported through an operator-managed allow-list, not arbitrary IdP claims. Generic OIDC SSO and SCIM Users provisioning are implemented but require operator-supplied IdP and SCIM credentials.
 - Multi-host worker coordination and hardened OS/container-level worker isolation. Multiple worker threads/containers can coordinate on a same-host local SQLite volume; network filesystems and multi-host SQLite are not supported. Multi-host deployment requires a server database/queue backend such as PostgreSQL plus a deployment-specific worker topology.
 - External standardized benchmark compatibility, statistically powered quality baselines, centralized telemetry aggregation and full production model monitoring/alert delivery. Current health signals are local to each workspace database and are not statistically powered. The built-in `nexora_core_smoke_v1` suite is a small internal smoke benchmark, not a broad standardized benchmark.
-- Physical robotics drivers, certified safety interlocks and hardware validation.
-- Quantum hardware accounts/providers and hardware-noise models.
-- Authorized cybersecurity scanning, endpoint telemetry, SIEM and incident-response integrations.
-- XR headset runtimes, BCI device streaming, advanced biotech/lab instruments, spacecraft telemetry and live IoT/edge-device connectors.
+- Vendor-specific physical robotics drivers, certified safety interlocks and hardware validation; the new bridge is a transport contract, not a certified driver.
+- Quantum hardware accounts/providers and hardware-noise models; connect them through an operator-managed quantum gateway.
+- Authorized cybersecurity scanning, endpoint telemetry, and SIEM/incident-response vendor gateway configuration.
+- XR headset runtimes, BCI headset drivers, advanced biotech/lab instrument drivers, spacecraft telemetry adapters and live IoT/edge-device connectors; the bridge layer is present but requires each vendor gateway.
 - Live database encryption-at-rest, centralized secrets management, centralized/distributed observability, load testing and independent security review. Backup archives can be encrypted, but live SQLite files still rely on OS/volume encryption. Redis-backed distributed API rate limiting is implemented; distributed worker coordination still requires a server database/queue backend. SQLite schema migrations are already versioned and tracked; additional migration tooling may be needed if the storage backend changes.
 - Commercial licensing service, if a separate proprietary edition is developed. AGPL-3.0-only community use is not license-key gated.
 
