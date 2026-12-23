@@ -42,6 +42,11 @@ class SQLiteStore:
             db.execute("""CREATE TABLE IF NOT EXISTS twin_snapshots (
                 twin_id TEXT PRIMARY KEY, state_json TEXT NOT NULL, updated_at TEXT NOT NULL
             )""")
+            db.execute("""CREATE TABLE IF NOT EXISTS twin_history (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, twin_id TEXT NOT NULL,
+                state_json TEXT NOT NULL, updated_at TEXT NOT NULL
+            )""")
+            db.execute("CREATE INDEX IF NOT EXISTS idx_twin_history_id ON twin_history(twin_id, id DESC)")
             db.execute("""CREATE TABLE IF NOT EXISTS agent_tasks (
                 task_id TEXT PRIMARY KEY, agent_name TEXT NOT NULL, tool_name TEXT NOT NULL,
                 input_json TEXT NOT NULL, status TEXT NOT NULL, created_at TEXT NOT NULL,
@@ -87,6 +92,18 @@ class SQLiteStore:
                 VALUES(?,?,?) ON CONFLICT(twin_id) DO UPDATE SET
                 state_json=excluded.state_json, updated_at=excluded.updated_at""",
                 (twin_id, json.dumps(state), updated_at))
+            db.execute("INSERT INTO twin_history(twin_id,state_json,updated_at) VALUES(?,?,?)",
+                       (twin_id, json.dumps(state), updated_at))
+
+    def list_twin_history(self, twin_id: str, limit: int = 50) -> list[dict[str, Any]]:
+        bounded = max(1, min(int(limit), 200))
+        with self._lock, self._db() as db:
+            rows = db.execute(
+                "SELECT state_json,updated_at FROM twin_history WHERE twin_id=? "
+                "ORDER BY id DESC LIMIT ?", (twin_id, bounded)
+            ).fetchall()
+        return [{"twin_id": twin_id, "state": json.loads(row["state_json"]),
+                 "updated_at": row["updated_at"]} for row in rows]
 
     def get_twin(self, twin_id: str) -> dict[str, Any] | None:
         with self._lock, self._db() as db:
