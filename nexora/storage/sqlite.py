@@ -224,6 +224,43 @@ class SQLiteStore:
                     (6, "secure_single_use_password_recovery", datetime.now(timezone.utc).isoformat()),
                 )
                 db.execute("PRAGMA user_version=6")
+                current_version = 6
+
+            if current_version < 7:
+                db.execute("""CREATE TABLE IF NOT EXISTS ai_models (
+                    model_id TEXT PRIMARY KEY,
+                    provider TEXT NOT NULL,
+                    model_name TEXT NOT NULL,
+                    version TEXT NOT NULL,
+                    enabled INTEGER NOT NULL DEFAULT 1 CHECK(enabled IN (0,1)),
+                    metadata_json TEXT NOT NULL DEFAULT '{}',
+                    created_by TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    UNIQUE(provider,model_name,version)
+                )""")
+                db.execute("""CREATE TABLE IF NOT EXISTS ai_evaluation_runs (
+                    run_id TEXT PRIMARY KEY,
+                    model_id TEXT NOT NULL REFERENCES ai_models(model_id) ON DELETE RESTRICT,
+                    suite_name TEXT NOT NULL,
+                    started_at TEXT NOT NULL,
+                    finished_at TEXT NOT NULL,
+                    total INTEGER NOT NULL,
+                    passed INTEGER NOT NULL,
+                    failed INTEGER NOT NULL,
+                    pass_rate REAL NOT NULL,
+                    latency_mean_ms REAL NOT NULL,
+                    latency_p95_ms REAL NOT NULL,
+                    results_json TEXT NOT NULL,
+                    created_by TEXT NOT NULL
+                )""")
+                db.execute("CREATE INDEX IF NOT EXISTS idx_ai_models_provider ON ai_models(provider,enabled)")
+                db.execute("CREATE INDEX IF NOT EXISTS idx_ai_eval_model_time ON ai_evaluation_runs(model_id,started_at)")
+                db.execute(
+                    "INSERT OR IGNORE INTO schema_migrations(version,name,applied_at) VALUES(?,?,?)",
+                    (7, "ai_model_registry_and_evaluation_history", datetime.now(timezone.utc).isoformat()),
+                )
+                db.execute("PRAGMA user_version=7")
 
     def schema_info(self) -> dict[str, Any]:
         with self._lock, self._db() as db:
