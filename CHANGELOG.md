@@ -4,6 +4,13 @@
 
 - Added a tenant-scoped persistent AI model registry with provider/model/version uniqueness, metadata and admin-controlled enable/disable state.
 - Added persistent evaluation-run history with pass rate, mean/p95 latency and per-case checks.
+- Added registered-model evaluation using the selected provider model identifier; evaluation history stores case IDs/metrics only, not prompts or generated output.
+- Added admin model registration/update APIs and operator evaluation APIs; advanced SQLite schema to v7.
+
+## 0.13.0 — 2026-12-23
+
+- Added a tenant-scoped persistent AI model registry with provider/model/version uniqueness, metadata and admin-controlled enable/disable state.
+- Added persistent evaluation-run history with pass rate, mean/p95 latency and per-case checks.
 - Added registered-model evaluation using the chosen provider model identifier; evaluation history stores case IDs/metrics only, not prompts or generated output.
 - Added admin model registration/update APIs and operator evaluation APIs; advanced SQLite schema to v7.
 
