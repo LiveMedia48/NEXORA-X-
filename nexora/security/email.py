@@ -29,7 +29,7 @@ def send_password_reset_email(recipient: str, token: str) -> None:
         raise ValueError("APP_PUBLIC_URL must be an absolute HTTP(S) origin/path without credentials or query")
     if settings.app_env == "production" and parsed.scheme != "https":
         raise ValueError("APP_PUBLIC_URL must use HTTPS in production")
-    reset_url = f"{base_url}/dashboard?password_reset_token={quote(token)}"
+    reset_url = f"{base_url}/dashboard#password_reset_token={quote(token)}"
     message = EmailMessage()
     message["Subject"] = "NEXORA-X account password reset"
     message["From"] = settings.smtp_from
