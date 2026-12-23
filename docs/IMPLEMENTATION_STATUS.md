@@ -27,7 +27,7 @@ This page describes the actual behavior present in the repository. "Implemented"
 - Optional OpenAI Responses API provider using the operator's own API key.
 - Allow-listed agent tools; no arbitrary shell, code execution or dynamic module loading.
 - Per-tool permission checks and explicit approval for selected actions.
-- Sequential multi-step workflows with up to 10 steps, stop-on-failure behavior and persistent workflow history.
+- Dependency-aware agent workflow DAGs with up to 10 steps, bounded parallel branches, cycle detection, dependency-failure propagation, per-tool approval checks and persistent workflow history.
 - Durable SQLite-backed agent queue with atomic worker claims, expiring worker leases, bounded retry attempts, stale-worker completion fencing, queued cancellation and failed-task retry.
 - Agent tools include capability lookup, energy simulation, DNA sequence analysis, orbit calculation, XRD d-spacing, quantum statevector simulation, robot simulation, EEG band-power estimation, spatial transforms, IoT telemetry validation and LIF neuron simulation.
 
