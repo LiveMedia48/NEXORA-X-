@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.11.0 — 2026-12-23
+
+- Added email-based password recovery using 256-bit random tokens stored only as SHA-256 hashes.
+- Reset tokens expire after 15 minutes, are single-use, and account requests are throttled with a 60-second cooldown.
+- Successful password reset revokes every existing API session for the account.
+- Added SMTP delivery settings, non-enumerating request/confirmation APIs and dashboard reset flow.
+- Added regression tests for token hashing, expiry, cooldown, one-time use, email delivery and session revocation; advanced SQLite schema to v6.
+
 ## 0.10.0 — 2026-12-23
 
 - Added bounded model-driven function calling for OpenAI Responses, Anthropic Messages and Gemini function declarations.
