@@ -2,11 +2,14 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
+from datetime import datetime, timezone
 from time import perf_counter
+from uuid import uuid4
 from typing import Any, Iterable
 
 from nexora.ai.providers import AIResult, get_provider
 from nexora.config import settings
+from nexora.storage.sqlite import store
 
 
 PROVIDERS = ("openai", "anthropic", "gemini", "ollama", "local")
@@ -56,21 +59,46 @@ def _provider_order() -> list[str]:
     return list(dict.fromkeys(order))
 
 
+def _record_runtime_event(provider: str, model_name: str, status: str,
+                          latency_ms: float, error_type: str = "") -> None:
+    try:
+        store.record_ai_runtime_event({
+            "event_id": str(uuid4()), "provider": provider, "model_name": model_name,
+            "status": status, "latency_ms": max(0.0, float(latency_ms)),
+            "error_type": error_type, "occurred_at": datetime.now(timezone.utc).isoformat(),
+        })
+    except Exception:
+        # Observability storage must never change the outcome of an AI request.
+        return
+
+
 def generate_with_policy(prompt: str) -> tuple[AIResult, list[dict[str, str]]]:
     """Try configured providers in policy order; never silently downgrade to demo output."""
     registry = {item["provider"]: item for item in provider_registry()}
     attempts: list[dict[str, str]] = []
     for name in _provider_order():
         if not registry[name]["configured"]:
+            _record_runtime_event(name, str(registry[name]["model"] or "unknown"),
+                                  "skipped", 0.0, "not_configured")
             attempts.append({"provider": name, "status": "skipped", "reason": "not_configured"})
             continue
+        started = perf_counter()
+        model_name = str(registry[name]["model"] or "unknown")
         try:
-            result = get_provider(name).generate(prompt)
+            provider = get_provider(name)
+            model_name = str(getattr(provider, "model", model_name))
+            result = provider.generate(prompt)
+            elapsed_ms = round((perf_counter() - started) * 1000, 2)
             if not result.text.strip():
                 raise ValueError("Provider returned empty text")
+            _record_runtime_event(name, str(result.model or model_name),
+                                  "success", elapsed_ms)
             attempts.append({"provider": name, "status": "success"})
             return result, attempts
         except Exception as exc:
+            elapsed_ms = round((perf_counter() - started) * 1000, 2)
+            _record_runtime_event(name, model_name, "failed", elapsed_ms,
+                                  type(exc).__name__)
             # Deliberately omit exception text: HTTP clients may include request URLs or secrets.
             attempts.append({"provider": name, "status": "failed",
                              "reason": type(exc).__name__})
