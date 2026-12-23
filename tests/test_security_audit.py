@@ -35,7 +35,8 @@ requests.get("https://example.invalid", verify=False)
 
 
 def test_static_audit_does_not_flag_safe_loader():
-    result = audit_source("import yaml\nyaml.load(data, Loader=yaml.SafeLoader)")
+    result = audit_source("""import yaml
+yaml.load(data, Loader=yaml.SafeLoader)""")
     assert not any(item["rule"] == "SER002" for item in result["findings"])
 
 
