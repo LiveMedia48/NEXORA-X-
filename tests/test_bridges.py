@@ -88,3 +88,13 @@ def test_cybersecurity_scan_requires_explicit_approval(monkeypatch):
     monkeypatch.setenv("NEXORA_BRIDGE_CYBERSECURITY_URL", "http://127.0.0.1:9000")
     with pytest.raises(PermissionError):
         bridges.call_bridge("cybersecurity", "scan", {"target": "localhost"})
+
+
+def test_bridge_status_reports_invalid_configuration_without_failing(monkeypatch):
+    monkeypatch.setenv("NEXORA_BRIDGE_QUANTUM_URL", "https://quantum-gateway.example")
+    monkeypatch.delenv("NEXORA_BRIDGE_QUANTUM_TOKEN", raising=False)
+    items = bridges.bridge_status()
+    quantum = next(item for item in items if item["provider"] == "quantum")
+    assert quantum["configured"] is False
+    assert "bearer token" in quantum["configuration_error"]
+    assert len(items) == 14
