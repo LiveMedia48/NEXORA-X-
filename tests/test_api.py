@@ -32,3 +32,17 @@ def test_readiness_endpoint_checks_database():
     assert payload["status"] == "ready"
     assert payload["integrity"] == "ok"
     assert payload["foreign_key_violations"] == 0
+
+
+def test_dashboard_has_content_security_policy():
+    response = client.get("/dashboard")
+    assert response.status_code == 200
+    assert "script-src 'self'" in response.headers["content-security-policy"]
+    assert 'src="/dashboard.js"' in response.text
+    assert "onclick=" not in response.text
+
+
+def test_dashboard_script_is_served_separately():
+    response = client.get("/dashboard.js")
+    assert response.status_code == 200
+    assert "text/javascript" in response.headers["content-type"]
