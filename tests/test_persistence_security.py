@@ -129,11 +129,27 @@ def test_database_schema_status_api():
 
 
 def test_non_ascii_bearer_token_returns_401_not_500(monkeypatch):
+    import asyncio
+    from starlette.requests import Request
     from nexora import main
     main._REQUEST_BUCKETS.clear()
     monkeypatch.setattr(settings, "api_access_token", "valid-ascii-token-0123456789012345")
     monkeypatch.setattr(settings, "app_env", "development")
-    response = client.get("/api/v1/capabilities", headers={"Authorization": "Bearer മലയാളം"})
+    scope = {
+        "type": "http", "method": "GET", "path": "/api/v1/capabilities",
+        "query_string": b"", "headers": [
+            (b"authorization", "Bearer മലയാളം".encode("utf-8"))
+        ],
+        "client": ("127.0.0.1", 12345), "server": ("testserver", 80),
+        "scheme": "http", "root_path": "",
+    }
+    request = Request(scope)
+
+    async def next_handler(_request):
+        from starlette.responses import JSONResponse
+        return JSONResponse({"unexpected": True})
+
+    response = asyncio.run(main.protect_api(request, next_handler))
     assert response.status_code == 401
     main._REQUEST_BUCKETS.clear()
 
