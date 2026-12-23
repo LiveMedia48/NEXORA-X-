@@ -70,3 +70,15 @@ def test_ai_settings_load_from_env_file(tmp_path):
     configured = Settings(_env_file=str(env_file))
     assert configured.openai_api_key.get_secret_value() == "example-secret-token"
     assert configured.ollama_model == "local-test-model"
+
+
+def test_unauthorized_api_response_has_security_headers(monkeypatch):
+    from nexora import main
+    main._REQUEST_BUCKETS.clear()
+    monkeypatch.setattr(settings, "api_access_token", "test-token")
+    monkeypatch.setattr(settings, "app_env", "development")
+    response = client.get("/api/v1/capabilities")
+    assert response.status_code == 401
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert response.headers["cache-control"] == "no-store"
+    main._REQUEST_BUCKETS.clear()
