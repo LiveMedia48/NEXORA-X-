@@ -195,7 +195,7 @@ def test_schema_v1_database_migrates_to_v6(tmp_path):
         connection.execute("PRAGMA user_version=1")
     migrated = SQLiteStore(str(path))
     assert migrated.schema_info()["current_version"] == SCHEMA_VERSION == 6
-    assert migrated.schema_info()["migrations"][-1]["name"] == "workspace_isolation_and_totp_mfa"
+    assert migrated.schema_info()["migrations"][-1]["name"] == "secure_single_use_password_recovery"
 
 
 def test_queue_retry_endpoint_requeues_failed_task():
