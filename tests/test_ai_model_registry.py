@@ -141,7 +141,7 @@ def test_model_lifecycle_requires_passing_evaluation_and_tracks_promotion(tmp_pa
     monkeypatch.setattr(model_registry, "store", database)
     monkeypatch.setattr(governance, "get_provider", lambda name: SimpleNamespace(
         model="default",
-        generate=lambda prompt: AIResult(name, "NEXORA_READY", "lifecycle-model"),
+        generate=lambda prompt: AIResult(name, ("NEXORA_READY" if "NEXORA_READY" in prompt else "323" if "17 multiplied" in prompt else "42"), "lifecycle-model"),
     ))
     model = model_registry.register_model(
         "openai", "gpt-lifecycle-a", "v1", {}, "admin"
@@ -208,7 +208,7 @@ def test_model_lifecycle_transition_api_and_admin_policy(monkeypatch):
     assert rejected.status_code == 409
 
     monkeypatch.setattr(governance, "get_provider", lambda name: SimpleNamespace(
-        model="default", generate=lambda prompt: AIResult(name, "NEXORA_READY", "api-model")
+        model="default", generate=lambda prompt: AIResult(name, ("NEXORA_READY" if "NEXORA_READY" in prompt else "323" if "17 multiplied" in prompt else "42"), "api-model")
     ))
     evaluated = client.post(f"/api/v1/ai/models/{model_id}/evaluate", json={})
     assert evaluated.status_code == 200
