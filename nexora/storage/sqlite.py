@@ -377,6 +377,24 @@ class SQLiteStore:
                     (12, "ai_model_lifecycle_governance", datetime.now(timezone.utc).isoformat()),
                 )
                 db.execute("PRAGMA user_version=12")
+                current_version = 12
+
+            if current_version < 13:
+                db.execute("""CREATE TABLE IF NOT EXISTS ai_runtime_events (
+                    event_id TEXT PRIMARY KEY,
+                    provider TEXT NOT NULL,
+                    model_name TEXT NOT NULL,
+                    status TEXT NOT NULL CHECK(status IN ('success','failed','skipped')),
+                    latency_ms REAL NOT NULL CHECK(latency_ms >= 0),
+                    error_type TEXT NOT NULL DEFAULT '',
+                    occurred_at TEXT NOT NULL
+                )""")
+                db.execute("CREATE INDEX IF NOT EXISTS idx_ai_runtime_provider_time ON ai_runtime_events(provider,occurred_at)")
+                db.execute(
+                    "INSERT OR IGNORE INTO schema_migrations(version,name,applied_at) VALUES(?,?,?)",
+                    (13, "ai_runtime_observability", datetime.now(timezone.utc).isoformat()),
+                )
+                db.execute("PRAGMA user_version=13")
 
     def schema_info(self) -> dict[str, Any]:
         with self._lock, self._db() as db:
