@@ -1,5 +1,5 @@
 const api='/api/v1';
-async function call(path,body){const token=document.getElementById('apiToken')?.value?.trim();const headers={'Content-Type':'application/json'};if(token)headers.Authorization='Bearer '+token;const r=await fetch(api+path,{method:body?'POST':'GET',headers,body:body?JSON.stringify(body):undefined});const d=await r.json();if(!r.ok)throw Error(d.detail||r.statusText);return d}
+async function call(path,body,method){const token=document.getElementById('apiToken')?.value?.trim();const headers={'Content-Type':'application/json'};if(token)headers.Authorization='Bearer '+token;const r=await fetch(api+path,{method:method||(body?'POST':'GET'),headers,body:body?JSON.stringify(body):undefined});const d=await r.json();if(!r.ok)throw Error(d.detail||r.statusText);return d}
 function show(id,d){document.getElementById(id).textContent=JSON.stringify(d,null,2)}
 function err(e){show('errors',{error:e.message})}
 async function loadStatus(){try{show('status',await call('/system/diagnostics'))}catch(e){err(e)}}
@@ -19,5 +19,10 @@ async function loginUser(){try{const response=await fetch(api+'/auth/login',{met
 async function bootstrapAdmin(){try{const headers={'Content-Type':'application/json'};const master=document.getElementById('apiToken').value.trim();if(master)headers.Authorization='Bearer '+master;const response=await fetch(api+'/auth/bootstrap',{method:'POST',headers,body:JSON.stringify({email:document.getElementById('loginEmail').value,password:document.getElementById('loginPassword').value})});const data=await response.json();if(!response.ok)throw Error(data.detail||response.statusText);document.getElementById('apiToken').value=data.access_token;document.getElementById('loginPassword').value='';show('authStatus',{message:'Administrator created. Store the bearer token securely.',user:data.user,expires_at:data.expires_at});loadStatus();loadDomains()}catch(e){err(e)}}
 async function logoutUser(){try{await call('/auth/logout',{});document.getElementById('apiToken').value='';show('authStatus',{status:'logged_out'})}catch(e){err(e)}}
 async function loadIdentity(){try{show('authStatus',await call('/auth/me'))}catch(e){err(e)}}
+async function createSchedule(){try{const payload=JSON.parse(document.getElementById('scheduleInput').value);show('scheduleResult',await call('/agents/schedules',payload))}catch(e){err(e)}}
+async function loadSchedules(){try{show('scheduleResult',await call('/agents/schedules?limit=100'))}catch(e){err(e)}}
+async function updateSchedule(){try{const id=encodeURIComponent(document.getElementById('scheduleId').value.trim());if(!id)throw Error('Enter a scheduled job ID');show('scheduleResult',await call('/agents/schedules/'+id,{enabled:document.getElementById('scheduleEnabled').checked},'PATCH'))}catch(e){err(e)}}
+async function deleteSchedule(){try{const id=encodeURIComponent(document.getElementById('scheduleId').value.trim());if(!id)throw Error('Enter a scheduled job ID');show('scheduleResult',await call('/agents/schedules/'+id,null,'DELETE'))}catch(e){err(e)}}
+async function loadScheduleRuns(){try{const id=encodeURIComponent(document.getElementById('scheduleId').value.trim());if(!id)throw Error('Enter a scheduled job ID');show('scheduleResult',await call('/agents/schedules/'+id+'/runs'))}catch(e){err(e)}}
 document.querySelectorAll('[data-action]').forEach(button=>button.addEventListener('click',()=>{const action=button.dataset.action;if(typeof window[action]==='function')window[action]()}));
 loadStatus();loadDomains();
