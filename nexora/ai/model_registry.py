@@ -113,3 +113,17 @@ def evaluate_registered_model(model_id: str, suite_name: str,
 def list_evaluation_runs(model_id: str | None = None,
                          limit: int = 50) -> list[dict[str, Any]]:
     return store.list_ai_evaluation_runs(model_id, limit)
+
+
+
+def transition_model_stage(model_id: str, target_stage: str,
+                           changed_by: str, reason: str) -> dict[str, Any] | None:
+    from nexora.config import settings
+    return store.transition_ai_model_stage(
+        model_id, target_stage, changed_by, reason,
+        settings.ai_model_promotion_min_pass_rate,
+    )
+
+
+def list_model_stage_history(model_id: str, limit: int = 50) -> list[dict[str, Any]]:
+    return store.list_ai_model_stage_history(model_id, limit)

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.22.0 — 2026-12-23
+
+- Added AI model lifecycle stages: development, candidate, production and retired.
+- Candidate/production promotion requires an enabled model with a latest evaluation run containing zero failures and meeting the configurable minimum pass rate (default 90%).
+- Added transactional production replacement per provider, audited stage history, explicit transition reasons and automatic production-to-candidate demotion when a model is disabled.
+- Added administrator-only lifecycle transition and history APIs, schema v12 migration and regression tests.
+
 ## 0.21.0 — 2026-12-23
 
 - Added CodeQL security-extended analysis, Bandit high-severity/high-confidence checks, strict pip-audit dependency scanning and pull-request dependency review.

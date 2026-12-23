@@ -130,3 +130,97 @@ def test_model_registry_rejects_secret_metadata():
             "openai", "gpt-private", "v1",
             {"provider": {"api_key": "must-not-be-stored"}}, "admin"
         )
+
+
+
+def test_model_lifecycle_requires_passing_evaluation_and_tracks_promotion(tmp_path, monkeypatch):
+    from nexora.ai.providers import AIResult
+    from nexora.storage.sqlite import SQLiteStore
+
+    database = SQLiteStore(str(tmp_path / "lifecycle.db"))
+    monkeypatch.setattr(model_registry, "store", database)
+    monkeypatch.setattr(governance, "get_provider", lambda name: SimpleNamespace(
+        model="default",
+        generate=lambda prompt: AIResult(name, ("NEXORA_READY" if "NEXORA_READY" in prompt else "323" if "17 multiplied" in prompt else "42"), "lifecycle-model"),
+    ))
+    model = model_registry.register_model(
+        "openai", "gpt-lifecycle-a", "v1", {}, "admin"
+    )
+    assert model["lifecycle_stage"] == "development"
+    with pytest.raises(ValueError, match="latest evaluation"):
+        model_registry.transition_model_stage(
+            model["model_id"], "candidate", "admin", "Request candidate review"
+        )
+
+    result = model_registry.evaluate_registered_model(
+        model["model_id"], "nexora_core_smoke_v1", [], "operator"
+    )
+    assert result["pass_rate"] == 1.0
+    candidate = model_registry.transition_model_stage(
+        model["model_id"], "candidate", "admin", "Candidate passed smoke suite"
+    )
+    assert candidate["lifecycle_stage"] == "candidate"
+    production = model_registry.transition_model_stage(
+        model["model_id"], "production", "admin", "Approved for production traffic"
+    )
+    assert production["lifecycle_stage"] == "production"
+
+    second = model_registry.register_model(
+        "openai", "gpt-lifecycle-b", "v2", {}, "admin"
+    )
+    model_registry.evaluate_registered_model(
+        second["model_id"], "nexora_core_smoke_v1", [], "operator"
+    )
+    model_registry.transition_model_stage(
+        second["model_id"], "candidate", "admin", "Candidate passed smoke suite"
+    )
+    model_registry.transition_model_stage(
+        second["model_id"], "production", "admin", "Promote replacement model"
+    )
+    assert model_registry.get_model(model["model_id"])["lifecycle_stage"] == "candidate"
+    assert model_registry.get_model(second["model_id"])["lifecycle_stage"] == "production"
+
+    model_registry.set_model_enabled(second["model_id"], False)
+    assert model_registry.get_model(second["model_id"])["lifecycle_stage"] == "candidate"
+    history = model_registry.list_model_stage_history(second["model_id"])
+    assert [item["to_stage"] for item in history][:2] == ["candidate", "production"] or            history[0]["to_stage"] == "candidate"
+    with pytest.raises(ValueError, match="Disabled models"):
+        model_registry.transition_model_stage(
+            second["model_id"], "production", "admin", "Try disabled promotion"
+        )
+
+
+def test_model_lifecycle_transition_api_and_admin_policy(monkeypatch):
+    from fastapi.testclient import TestClient
+    from nexora.main import app
+    from nexora.ai.providers import AIResult
+
+    client = TestClient(app)
+    created = client.post("/api/v1/ai/models", json={
+        "provider": "openai", "model_name": "gpt-lifecycle-api", "version": "v1"
+    })
+    assert created.status_code == 201
+    model_id = created.json()["model_id"]
+
+    rejected = client.post(f"/api/v1/ai/models/{model_id}/lifecycle", json={
+        "target_stage": "production", "reason": "Promote without evaluation"
+    })
+    assert rejected.status_code == 409
+
+    monkeypatch.setattr(governance, "get_provider", lambda name: SimpleNamespace(
+        model="default", generate=lambda prompt: AIResult(name, ("NEXORA_READY" if "NEXORA_READY" in prompt else "323" if "17 multiplied" in prompt else "42"), "api-model")
+    ))
+    evaluated = client.post(f"/api/v1/ai/models/{model_id}/evaluate", json={})
+    assert evaluated.status_code == 200
+    candidate = client.post(f"/api/v1/ai/models/{model_id}/lifecycle", json={
+        "target_stage": "candidate", "reason": "Smoke evaluation passed"
+    })
+    assert candidate.status_code == 200
+    production = client.post(f"/api/v1/ai/models/{model_id}/lifecycle", json={
+        "target_stage": "production", "reason": "Approved for production"
+    })
+    assert production.status_code == 200
+    assert production.json()["lifecycle_stage"] == "production"
+    history = client.get(f"/api/v1/ai/models/{model_id}/lifecycle/history")
+    assert history.status_code == 200
+    assert history.json()["count"] == 2
