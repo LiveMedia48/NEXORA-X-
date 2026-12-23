@@ -121,3 +121,12 @@ def test_api_rate_limit_returns_429(monkeypatch):
     assert third.headers["retry-after"] == "60"
     assert third.headers["x-frame-options"] == "DENY"
     main._REQUEST_BUCKETS.clear()
+
+
+def test_digital_twin_rejects_non_finite_and_oversized_state():
+    import pytest
+    from nexora.digital_twin.engine import digital_twin
+    with pytest.raises(ValueError):
+        digital_twin.create_or_update("invalid", {"value": float("nan")})
+    with pytest.raises(ValueError):
+        digital_twin.create_or_update("oversized", {"payload": "x" * 70000})
