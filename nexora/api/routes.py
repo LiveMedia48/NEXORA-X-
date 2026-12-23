@@ -1,6 +1,7 @@
 """API routers for research, agents, simulations and integrations."""
 
 from fastapi import APIRouter, HTTPException, Query
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from nexora.agents.permissions import PermissionDenied
@@ -367,3 +368,15 @@ def simulate_photonic_mzi(payload: PhotonicMZIInput) -> dict[str, object]:
         return simulate_mach_zehnder(**payload.model_dump())
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+
+@router.get("/metrics", tags=["system"], include_in_schema=True)
+def prometheus_metrics() -> Response:
+    """Expose process-local Prometheus metrics; protected by the API auth middleware."""
+    from nexora.observability import request_metrics
+    return Response(
+        content=request_metrics.render(),
+        media_type="text/plain; version=0.0.4; charset=utf-8",
+        headers={"Cache-Control": "no-store"},
+    )
