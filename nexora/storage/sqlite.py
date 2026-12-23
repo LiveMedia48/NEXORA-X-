@@ -224,6 +224,43 @@ class SQLiteStore:
                     (6, "secure_single_use_password_recovery", datetime.now(timezone.utc).isoformat()),
                 )
                 db.execute("PRAGMA user_version=6")
+                current_version = 6
+
+            if current_version < 7:
+                db.execute("""CREATE TABLE IF NOT EXISTS ai_models (
+                    model_id TEXT PRIMARY KEY,
+                    provider TEXT NOT NULL,
+                    model_name TEXT NOT NULL,
+                    version TEXT NOT NULL,
+                    enabled INTEGER NOT NULL DEFAULT 1 CHECK(enabled IN (0,1)),
+                    metadata_json TEXT NOT NULL DEFAULT '{}',
+                    created_by TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    UNIQUE(provider,model_name,version)
+                )""")
+                db.execute("""CREATE TABLE IF NOT EXISTS ai_evaluation_runs (
+                    run_id TEXT PRIMARY KEY,
+                    model_id TEXT NOT NULL REFERENCES ai_models(model_id) ON DELETE RESTRICT,
+                    suite_name TEXT NOT NULL,
+                    started_at TEXT NOT NULL,
+                    finished_at TEXT NOT NULL,
+                    total INTEGER NOT NULL,
+                    passed INTEGER NOT NULL,
+                    failed INTEGER NOT NULL,
+                    pass_rate REAL NOT NULL,
+                    latency_mean_ms REAL NOT NULL,
+                    latency_p95_ms REAL NOT NULL,
+                    results_json TEXT NOT NULL,
+                    created_by TEXT NOT NULL
+                )""")
+                db.execute("CREATE INDEX IF NOT EXISTS idx_ai_models_provider ON ai_models(provider,enabled)")
+                db.execute("CREATE INDEX IF NOT EXISTS idx_ai_eval_model_time ON ai_evaluation_runs(model_id,started_at)")
+                db.execute(
+                    "INSERT OR IGNORE INTO schema_migrations(version,name,applied_at) VALUES(?,?,?)",
+                    (7, "ai_model_registry_and_evaluation_history", datetime.now(timezone.utc).isoformat()),
+                )
+                db.execute("PRAGMA user_version=7")
 
     def schema_info(self) -> dict[str, Any]:
         with self._lock, self._db() as db:
@@ -641,6 +678,88 @@ class SQLiteStore:
             "scheduled_for": row["scheduled_for"], "enqueued_at": row["enqueued_at"],
             "status": row["status"], "attempts": row["attempts"], "error": row["error"],
         } for row in rows]
+
+    @staticmethod
+    def _ai_model_dict(row: sqlite3.Row) -> dict[str, Any]:
+        return {
+            "model_id": row["model_id"], "provider": row["provider"],
+            "model_name": row["model_name"], "version": row["version"],
+            "enabled": bool(row["enabled"]), "metadata": json.loads(row["metadata_json"]),
+            "created_by": row["created_by"], "created_at": row["created_at"],
+            "updated_at": row["updated_at"],
+        }
+
+    def create_ai_model(self, record: dict[str, Any]) -> dict[str, Any]:
+        with self._lock, self._db() as db:
+            db.execute("""INSERT INTO ai_models
+                (model_id,provider,model_name,version,enabled,metadata_json,created_by,created_at,updated_at)
+                VALUES(?,?,?,?,?,?,?,?,?)""",
+                (record["model_id"], record["provider"], record["model_name"],
+                 record["version"], int(record.get("enabled", True)),
+                 json.dumps(record.get("metadata", {}), allow_nan=False), record["created_by"],
+                 record["created_at"], record["updated_at"]))
+            row = db.execute("SELECT * FROM ai_models WHERE model_id=?",
+                             (record["model_id"],)).fetchone()
+        return self._ai_model_dict(row)
+
+    def get_ai_model(self, model_id: str) -> dict[str, Any] | None:
+        with self._lock, self._db() as db:
+            row = db.execute("SELECT * FROM ai_models WHERE model_id=?", (model_id,)).fetchone()
+        return self._ai_model_dict(row) if row else None
+
+    def list_ai_models(self, limit: int = 100) -> list[dict[str, Any]]:
+        bounded = max(1, min(int(limit), 500))
+        with self._lock, self._db() as db:
+            rows = db.execute(
+                "SELECT * FROM ai_models ORDER BY created_at DESC LIMIT ?", (bounded,)
+            ).fetchall()
+        return [self._ai_model_dict(row) for row in rows]
+
+    def set_ai_model_enabled(self, model_id: str, enabled: bool) -> bool:
+        with self._lock, self._db() as db:
+            result = db.execute(
+                "UPDATE ai_models SET enabled=?,updated_at=? WHERE model_id=?",
+                (int(enabled), datetime.now(timezone.utc).isoformat(), model_id),
+            )
+            return result.rowcount == 1
+
+    def create_ai_evaluation_run(self, record: dict[str, Any]) -> dict[str, Any]:
+        with self._lock, self._db() as db:
+            db.execute("""INSERT INTO ai_evaluation_runs
+                (run_id,model_id,suite_name,started_at,finished_at,total,passed,failed,
+                 pass_rate,latency_mean_ms,latency_p95_ms,results_json,created_by)
+                VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (record["run_id"], record["model_id"], record["suite_name"],
+                 record["started_at"], record["finished_at"], record["total"],
+                 record["passed"], record["failed"], record["pass_rate"],
+                 record["latency_mean_ms"], record["latency_p95_ms"],
+                 json.dumps(record["results"], allow_nan=False), record["created_by"]))
+        return record
+
+    def list_ai_evaluation_runs(self, model_id: str | None = None,
+                                limit: int = 50) -> list[dict[str, Any]]:
+        bounded = max(1, min(int(limit), 200))
+        with self._lock, self._db() as db:
+            if model_id:
+                rows = db.execute(
+                    """SELECT * FROM ai_evaluation_runs WHERE model_id=?
+                       ORDER BY started_at DESC LIMIT ?""", (model_id, bounded)
+                ).fetchall()
+            else:
+                rows = db.execute(
+                    "SELECT * FROM ai_evaluation_runs ORDER BY started_at DESC LIMIT ?",
+                    (bounded,),
+                ).fetchall()
+        return [{
+            "run_id": row["run_id"], "model_id": row["model_id"],
+            "suite_name": row["suite_name"], "started_at": row["started_at"],
+            "finished_at": row["finished_at"], "total": row["total"],
+            "passed": row["passed"], "failed": row["failed"],
+            "pass_rate": row["pass_rate"], "latency_mean_ms": row["latency_mean_ms"],
+            "latency_p95_ms": row["latency_p95_ms"], "results": json.loads(row["results_json"]),
+            "created_by": row["created_by"],
+        } for row in rows]
+
 
 class TenantAwareStore:
     """Route storage calls to a separate SQLite database for each workspace."""

@@ -1,6 +1,6 @@
 # NEXORA-X implementation status
 
-Last updated: 2026-12-23 · Package version: 0.12.0
+Last updated: 2026-12-23 · Package version: 0.13.0
 
 This page describes the actual behavior present in the repository. "Implemented" means a local function or API exists and is covered by automated tests; it does not imply a live connection to external equipment or a certified engineering model.
 
@@ -34,6 +34,8 @@ This page describes the actual behavior present in the repository. "Implemented"
 - Policy-ordered AI fallback skips unconfigured providers, records sanitized attempt outcomes and never silently substitutes the local echo demo.
 - Bounded model-driven function calling for OpenAI Responses, Anthropic Messages and Gemini; only allow-listed registered tools without an approval requirement are exposed, with a five-call ceiling, input/output size bounds and audit events.
 - Operator-triggered evaluation runs bounded user-supplied cases with non-empty, exact-match and contains checks plus latency measurements; prompts and generated text are not retained in the evaluation report.
+- Tenant-scoped model registry stores provider/model/version metadata and enabled state; persistent evaluation history records pass rate, mean/p95 latency and per-case checks without persisting prompts or generated outputs.
+- Tenant-scoped model registry stores provider/model/version metadata and enabled state; persistent evaluation history records pass rate, mean/p95 latency and case checks without persisting prompts or generated outputs.
 - Allow-listed agent tools; no arbitrary shell, code execution or dynamic module loading.
 - Per-tool permission checks and explicit approval for selected actions.
 - Multi-user roles (admin/operator/viewer), admin-only user provisioning/role changes/account disable, role-based API method access and last-active-admin safeguards. The initial administrator can be bootstrapped once; raw session tokens are not stored.
@@ -61,7 +63,7 @@ This page describes the actual behavior present in the repository. "Implemented"
 
 - Email verification and enterprise SSO. Password recovery and TOTP MFA are implemented; SMTP credentials are required for email-based recovery, and SSO still requires an identity-provider integration.
 - Multi-host worker coordination and hardened OS/container-level worker isolation. Multiple worker threads/containers can coordinate on a same-host local SQLite volume; network filesystems and multi-host SQLite are not supported. Multi-host deployment requires a server database/queue backend such as PostgreSQL plus a deployment-specific worker topology.
-- AI model lifecycle/version governance, standardized benchmark datasets, quality baselines and production model monitoring. The current evaluation endpoint remains a bounded smoke-test harness, not a standardized benchmark.
+- Full AI model lifecycle/version governance, standardized benchmark datasets, statistically meaningful quality baselines and production model monitoring. The current registry and user-supplied evaluation harness provide version tracking and repeatable smoke checks, not a standardized benchmark.
 - Physical robotics drivers, certified safety interlocks and hardware validation.
 - Quantum hardware accounts/providers and hardware-noise models.
 - Authorized cybersecurity scanning, endpoint telemetry, SIEM and incident-response integrations.

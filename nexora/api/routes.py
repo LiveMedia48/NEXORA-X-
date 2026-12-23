@@ -863,3 +863,76 @@ def confirm_password_reset(payload: PasswordResetConfirmInput) -> dict[str, str]
     if not changed:
         raise HTTPException(status_code=400, detail="Password reset token is invalid or expired")
     return {"message": "Password updated. Sign in again; all existing sessions were revoked."}
+
+
+class AIModelRegisterInput(APIInput):
+    provider: str = Field(pattern="^(openai|anthropic|gemini|ollama)$")
+    model_name: str = Field(min_length=1, max_length=120)
+    version: str = Field(min_length=1, max_length=64)
+    metadata: dict[str, object] = Field(default_factory=dict)
+
+
+class AIModelEnabledInput(APIInput):
+    enabled: bool
+
+
+class AIModelEvaluationInput(APIInput):
+    suite_name: str = Field(default="operator-defined", min_length=1, max_length=80)
+    cases: list[AIEvaluationCaseInput] = Field(min_length=1, max_length=20)
+
+
+@router.get("/ai/models", tags=["ai-model-registry"])
+def list_registered_ai_models() -> dict[str, object]:
+    from nexora.ai.model_registry import list_models
+    from nexora.ai.governance import provider_registry
+    return {"providers": provider_registry(), "registered_models": list_models()}
+
+
+@router.post("/ai/models", tags=["ai-model-registry"], status_code=201)
+def register_ai_model(payload: AIModelRegisterInput, request: Request) -> dict[str, object]:
+    import sqlite3
+    from nexora.ai.model_registry import register_model
+    actor = getattr(request.state, "principal", {}).get("email", "admin")
+    try:
+        return register_model(payload.provider, payload.model_name, payload.version,
+                              payload.metadata, actor)
+    except sqlite3.IntegrityError as exc:
+        raise HTTPException(status_code=409, detail="This provider/model/version is already registered") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.patch("/ai/models/{model_id}", tags=["ai-model-registry"])
+def update_ai_model(model_id: str, payload: AIModelEnabledInput) -> dict[str, object]:
+    from nexora.ai.model_registry import set_model_enabled
+    model = set_model_enabled(model_id, payload.enabled)
+    if model is None:
+        raise HTTPException(status_code=404, detail="Registered model not found")
+    return model
+
+
+@router.post("/ai/models/{model_id}/evaluate", tags=["ai-model-registry"])
+def evaluate_registered_ai_model(model_id: str, payload: AIModelEvaluationInput,
+                                 request: Request) -> dict[str, object]:
+    from nexora.ai.governance import EvaluationCase
+    from nexora.ai.model_registry import evaluate_registered_model
+    actor = getattr(request.state, "principal", {}).get("email", "operator")
+    cases = [EvaluationCase(**item.model_dump()) for item in payload.cases]
+    try:
+        return evaluate_registered_model(model_id, payload.suite_name, cases, actor)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Model evaluation could not be completed") from exc
+
+
+@router.get("/ai/models/{model_id}/evaluations", tags=["ai-model-registry"])
+def list_registered_model_evaluations(model_id: str,
+                                      limit: int = Query(default=50, ge=1, le=200)) -> dict[str, object]:
+    from nexora.ai.model_registry import get_model, list_evaluation_runs
+    if get_model(model_id) is None:
+        raise HTTPException(status_code=404, detail="Registered model not found")
+    items = list_evaluation_runs(model_id, limit)
+    return {"count": len(items), "items": items}

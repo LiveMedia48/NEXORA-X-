@@ -1,3 +1,3 @@
 """Single source of truth for the on-disk SQLite schema version."""
 
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7

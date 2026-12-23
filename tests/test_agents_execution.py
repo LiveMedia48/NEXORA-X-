@@ -194,8 +194,8 @@ def test_schema_v1_database_migrates_to_v6(tmp_path):
         connection.execute("CREATE TABLE agent_tasks(task_id TEXT PRIMARY KEY,agent_name TEXT NOT NULL,tool_name TEXT NOT NULL,input_json TEXT NOT NULL,status TEXT NOT NULL,created_at TEXT NOT NULL,result_json TEXT,error TEXT)")
         connection.execute("PRAGMA user_version=1")
     migrated = SQLiteStore(str(path))
-    assert migrated.schema_info()["current_version"] == SCHEMA_VERSION == 6
-    assert migrated.schema_info()["migrations"][-1]["name"] == "secure_single_use_password_recovery"
+    assert migrated.schema_info()["current_version"] == SCHEMA_VERSION == 7
+    assert migrated.schema_info()["migrations"][-1]["name"] == "ai_model_registry_and_evaluation_history"
 
 
 def test_queue_retry_endpoint_requeues_failed_task():
