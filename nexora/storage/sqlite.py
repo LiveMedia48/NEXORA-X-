@@ -390,6 +390,7 @@ class SQLiteStore:
                     occurred_at TEXT NOT NULL
                 )""")
                 db.execute("CREATE INDEX IF NOT EXISTS idx_ai_runtime_provider_time ON ai_runtime_events(provider,occurred_at)")
+                db.execute("CREATE INDEX IF NOT EXISTS idx_ai_runtime_occurred_at ON ai_runtime_events(occurred_at)")
                 db.execute(
                     "INSERT OR IGNORE INTO schema_migrations(version,name,applied_at) VALUES(?,?,?)",
                     (13, "ai_runtime_observability", datetime.now(timezone.utc).isoformat()),
