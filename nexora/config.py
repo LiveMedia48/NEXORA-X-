@@ -1,5 +1,5 @@
 """Environment-based configuration; never store credentials in source code."""
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -10,6 +10,9 @@ class Settings(BaseSettings):
     api_port: int = 8000
     api_access_token: str | None = Field(default=None, min_length=32)
     database_path: str = "data/nexora.db"
+    openai_api_key: SecretStr | None = None
+    ollama_base_url: str = "http://127.0.0.1:11434"
+    ollama_model: str = "qwen2.5:3b"
 
     model_config = SettingsConfigDict(
         env_file=".env",
