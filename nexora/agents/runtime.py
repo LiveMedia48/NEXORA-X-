@@ -39,12 +39,13 @@ class AgentRuntime:
             store.update_task(task.task_id, task.status, task.result)
             audit_log.record(agent_name, "agent_task_completed", tool_name,
                              details={"task_id": task.task_id})
-        except (ValueError, TypeError, KeyError) as exc:
+        except Exception as exc:
             task.status = "failed"
-            task.error = str(exc)
+            task.error = str(exc) if isinstance(exc, (ValueError, TypeError, KeyError)) else "Tool execution failed."
             store.update_task(task.task_id, task.status, error=task.error)
             audit_log.record(agent_name, "agent_task_failed", tool_name,
-                             outcome="error", details={"task_id": task.task_id})
+                             outcome="error", details={"task_id": task.task_id,
+                                                       "error_type": type(exc).__name__})
         return task
 
     def get(self, task_id: str) -> AgentTask | None:
