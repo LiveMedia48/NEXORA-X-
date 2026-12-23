@@ -1,0 +1,239 @@
+"""Multi-user identity, password hashing, bearer sessions and role management."""
+from __future__ import annotations
+
+import hashlib
+import hmac
+import re
+import secrets
+import sqlite3
+from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from threading import RLock
+from typing import Any
+from uuid import uuid4
+
+from nexora.config import settings
+
+
+_EMAIL = re.compile(r"^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,63}$")
+_ROLES = {"admin", "operator", "viewer"}
+_PBKDF2_ROUNDS = 310_000
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _password_record(password: str, salt: bytes | None = None) -> tuple[str, str]:
+    if not isinstance(password, str) or not 12 <= len(password) <= 256:
+        raise ValueError("Password must contain 12 to 256 characters")
+    salt = salt or secrets.token_bytes(16)
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, _PBKDF2_ROUNDS)
+    return digest.hex(), salt.hex()
+
+
+def _verify_password(password: str, password_hash: str, salt_hex: str) -> bool:
+    try:
+        salt = bytes.fromhex(salt_hex)
+        digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, _PBKDF2_ROUNDS)
+        return hmac.compare_digest(digest.hex(), password_hash)
+    except (ValueError, TypeError, UnicodeError):
+        return False
+
+
+class IdentityStore:
+    """SQLite-backed identity store. Raw session tokens are never persisted."""
+
+    def __init__(self, database_path: str | None = None) -> None:
+        path = database_path or settings.database_path
+        self._uri = path == ":memory:"
+        self.path = f"file:nexora_identity_{uuid4().hex}?mode=memory&cache=shared" if self._uri else path
+        self._lock = RLock()
+        self._anchor = sqlite3.connect(self.path, uri=True, check_same_thread=False) if self._uri else None
+        if not self._uri:
+            Path(path).parent.mkdir(parents=True, exist_ok=True)
+        with self._db() as db:
+            db.execute("""CREATE TABLE IF NOT EXISTS users (
+                user_id TEXT PRIMARY KEY,
+                email TEXT NOT NULL COLLATE NOCASE UNIQUE,
+                password_hash TEXT NOT NULL,
+                password_salt TEXT NOT NULL,
+                role TEXT NOT NULL CHECK(role IN ('admin','operator','viewer')),
+                disabled INTEGER NOT NULL DEFAULT 0 CHECK(disabled IN (0,1)),
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )""")
+            db.execute("""CREATE TABLE IF NOT EXISTS api_sessions (
+                session_id TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+                token_hash TEXT NOT NULL UNIQUE,
+                created_at TEXT NOT NULL,
+                expires_at TEXT NOT NULL,
+                last_used_at TEXT,
+                revoked_at TEXT
+            )""")
+            db.execute("CREATE INDEX IF NOT EXISTS idx_api_sessions_user ON api_sessions(user_id)")
+            db.execute("CREATE INDEX IF NOT EXISTS idx_api_sessions_expiry ON api_sessions(expires_at)")
+
+    def _connect(self) -> sqlite3.Connection:
+        db = sqlite3.connect(self.path, uri=self._uri, check_same_thread=False, timeout=10)
+        db.row_factory = sqlite3.Row
+        db.execute("PRAGMA foreign_keys=ON")
+        db.execute("PRAGMA busy_timeout=10000")
+        return db
+
+    @contextmanager
+    def _db(self):
+        with self._lock:
+            db = self._connect()
+            try:
+                with db:
+                    yield db
+            finally:
+                db.close()
+
+    @staticmethod
+    def _email(value: str) -> str:
+        email = value.strip().lower() if isinstance(value, str) else ""
+        if len(email) > 254 or not _EMAIL.fullmatch(email):
+            raise ValueError("A valid email address is required")
+        return email
+
+    @staticmethod
+    def _public_user(row: sqlite3.Row) -> dict[str, Any]:
+        return {
+            "user_id": row["user_id"], "email": row["email"], "role": row["role"],
+            "disabled": bool(row["disabled"]), "created_at": row["created_at"],
+        }
+
+    def _new_session(self, db: sqlite3.Connection, user_id: str) -> dict[str, Any]:
+        token = secrets.token_urlsafe(48)
+        created = datetime.now(timezone.utc)
+        expires = created + timedelta(hours=settings.session_ttl_hours)
+        db.execute(
+            """INSERT INTO api_sessions
+               (session_id,user_id,token_hash,created_at,expires_at,last_used_at,revoked_at)
+               VALUES(?,?,?,?,?,?,NULL)""",
+            (str(uuid4()), user_id, hashlib.sha256(token.encode()).hexdigest(),
+             created.isoformat(), expires.isoformat(), created.isoformat()),
+        )
+        return {"access_token": token, "token_type": "bearer",
+                "expires_at": expires.isoformat()}
+
+    def bootstrap(self, email: str, password: str) -> dict[str, Any]:
+        normalized = self._email(email)
+        password_hash, salt = _password_record(password)
+        now = _now()
+        with self._db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if db.execute("SELECT 1 FROM users LIMIT 1").fetchone():
+                raise RuntimeError("Initial administrator is already configured")
+            user_id = str(uuid4())
+            db.execute(
+                """INSERT INTO users(user_id,email,password_hash,password_salt,role,disabled,created_at,updated_at)
+                   VALUES(?,?,?,?, 'admin',0,?,?)""",
+                (user_id, normalized, password_hash, salt, now, now),
+            )
+            session = self._new_session(db, user_id)
+            row = db.execute("SELECT * FROM users WHERE user_id=?", (user_id,)).fetchone()
+        return {"user": self._public_user(row), **session}
+
+    def create_user(self, email: str, password: str, role: str = "viewer") -> dict[str, Any]:
+        normalized = self._email(email)
+        if role not in _ROLES:
+            raise ValueError("role must be admin, operator or viewer")
+        password_hash, salt = _password_record(password)
+        now, user_id = _now(), str(uuid4())
+        try:
+            with self._db() as db:
+                db.execute(
+                    """INSERT INTO users(user_id,email,password_hash,password_salt,role,disabled,created_at,updated_at)
+                       VALUES(?,?,?,?,?,0,?,?)""",
+                    (user_id, normalized, password_hash, salt, role, now, now),
+                )
+                row = db.execute("SELECT * FROM users WHERE user_id=?", (user_id,)).fetchone()
+        except sqlite3.IntegrityError as exc:
+            raise ValueError("A user with this email already exists") from exc
+        return self._public_user(row)
+
+    def login(self, email: str, password: str) -> dict[str, Any] | None:
+        normalized = self._email(email)
+        with self._db() as db:
+            row = db.execute("SELECT * FROM users WHERE email=?", (normalized,)).fetchone()
+            if row is None or row["disabled"] or not _verify_password(
+                password, row["password_hash"], row["password_salt"]
+            ):
+                return None
+            session = self._new_session(db, row["user_id"])
+            user = self._public_user(row)
+        return {"user": user, **session}
+
+    def authenticate(self, token: str) -> dict[str, Any] | None:
+        if not token or len(token) > 256:
+            return None
+        token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+        now = _now()
+        with self._db() as db:
+            row = db.execute(
+                """SELECT u.*,s.session_id,s.expires_at,s.revoked_at
+                   FROM api_sessions s JOIN users u ON u.user_id=s.user_id
+                   WHERE s.token_hash=?""", (token_hash,)
+            ).fetchone()
+            if row is None or row["disabled"] or row["revoked_at"] is not None or row["expires_at"] <= now:
+                return None
+            db.execute("UPDATE api_sessions SET last_used_at=? WHERE session_id=?",
+                       (now, row["session_id"]))
+            return {**self._public_user(row), "auth_type": "session",
+                    "session_id": row["session_id"], "expires_at": row["expires_at"]}
+
+    def revoke(self, token: str) -> bool:
+        if not token:
+            return False
+        with self._db() as db:
+            changed = db.execute(
+                "UPDATE api_sessions SET revoked_at=? WHERE token_hash=? AND revoked_at IS NULL",
+                (_now(), hashlib.sha256(token.encode("utf-8")).hexdigest()),
+            )
+            return changed.rowcount == 1
+
+    def list_users(self, limit: int = 100) -> list[dict[str, Any]]:
+        bounded = max(1, min(int(limit), 500))
+        with self._db() as db:
+            rows = db.execute("SELECT * FROM users ORDER BY created_at LIMIT ?", (bounded,)).fetchall()
+        return [self._public_user(row) for row in rows]
+
+    def update_role(self, user_id: str, role: str) -> dict[str, Any] | None:
+        if role not in _ROLES:
+            raise ValueError("role must be admin, operator or viewer")
+        with self._db() as db:
+            row = db.execute("SELECT * FROM users WHERE user_id=?", (user_id,)).fetchone()
+            if row is None:
+                return None
+            if row["role"] == "admin" and role != "admin" and not row["disabled"]:
+                admins = db.execute("SELECT COUNT(*) FROM users WHERE role='admin' AND disabled=0").fetchone()[0]
+                if admins <= 1:
+                    raise ValueError("The last active administrator cannot be demoted")
+            db.execute("UPDATE users SET role=?,updated_at=? WHERE user_id=?",
+                       (role, _now(), user_id))
+            updated = db.execute("SELECT * FROM users WHERE user_id=?", (user_id,)).fetchone()
+        return self._public_user(updated)
+
+    def set_disabled(self, user_id: str, disabled: bool) -> bool:
+        with self._db() as db:
+            row = db.execute("SELECT * FROM users WHERE user_id=?", (user_id,)).fetchone()
+            if row is None:
+                return False
+            if disabled and row["role"] == "admin" and not row["disabled"]:
+                admins = db.execute("SELECT COUNT(*) FROM users WHERE role='admin' AND disabled=0").fetchone()[0]
+                if admins <= 1:
+                    raise ValueError("The last active administrator cannot be disabled")
+            db.execute("UPDATE users SET disabled=?,updated_at=? WHERE user_id=?",
+                       (int(disabled), _now(), user_id))
+            if disabled:
+                db.execute("UPDATE api_sessions SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL",
+                           (_now(), user_id))
+        return True
+
+
+identity_store = IdentityStore()
