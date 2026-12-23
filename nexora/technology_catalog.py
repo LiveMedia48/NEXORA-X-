@@ -25,7 +25,7 @@ CAPABILITIES: list[Capability] = [
     {"id": "nanotechnology", "name": "Nanotechnology and Advanced Materials", "status": "bragg-law-calculator", "requirement": "validated-material-datasets-and-specialist-simulation", "description": "Bragg-law XRD d-spacing calculator; not a material-property database."},
     {"id": "energy", "name": "Future Energy", "status": "basic-simulation", "requirement": "engineering-models-and-data", "description": "Energy system modelling and data adapters."},
     {"id": "space", "name": "Space Technology", "status": "circular-orbit-calculator", "requirement": "mission-datasets-and-perturbation-models-for-advanced-analysis", "description": "Ideal two-body circular Earth orbit estimates."},
-    {"id": "advanced-computing", "name": "Neuromorphic and Photonic Computing", "status": "lif-neuron-simulator", "requirement": "validated-neuromorphic-and-photonic-models-for-advanced-analysis", "description": "Discrete-time leaky integrate-and-fire neuron simulation."},
+    {"id": "advanced-computing", "name": "Neuromorphic and Photonic Computing", "status": "lif-neuron-and-photonic-mzi-simulators", "requirement": "validated-specialist-models-and-hardware-for-advanced-analysis", "description": "Discrete-time leaky integrate-and-fire neuron and ideal lossless Mach-Zehnder interferometer simulations."},
 ]
 
 
