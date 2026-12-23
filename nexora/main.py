@@ -2,6 +2,7 @@
 import hmac
 import ipaddress
 import time
+from urllib.parse import urlparse
 from collections import deque
 from threading import Lock
 from pathlib import Path
@@ -80,8 +81,24 @@ def _security_headers(response):
 
 
 def validate_startup_security() -> None:
-    if settings.app_env.lower() == "production" and not settings.api_access_token:
+    production = settings.app_env.lower() == "production"
+    if production and not settings.api_access_token:
         raise RuntimeError("API_ACCESS_TOKEN must be configured when APP_ENV=production")
+    if settings.session_secret and len(settings.session_secret.get_secret_value()) < 32:
+        raise RuntimeError("SESSION_SECRET must contain at least 32 characters")
+    oidc_values = (settings.oidc_issuer, settings.oidc_client_id,
+                   settings.oidc_client_secret, settings.oidc_redirect_uri)
+    if any(oidc_values):
+        if not all(oidc_values) or not settings.session_secret:
+            raise RuntimeError("OIDC requires issuer, client ID, client secret, redirect URI and SESSION_SECRET")
+        issuer = urlparse(settings.oidc_issuer or "")
+        redirect = urlparse(settings.oidc_redirect_uri or "")
+        if issuer.scheme not in {"https", "http"} or not issuer.hostname:
+            raise RuntimeError("OIDC_ISSUER must be an absolute HTTP(S) URL")
+        if not redirect.scheme in {"https", "http"} or not redirect.hostname:
+            raise RuntimeError("OIDC_REDIRECT_URI must be an absolute HTTP(S) URL")
+        if production and (issuer.scheme != "https" or redirect.scheme != "https"):
+            raise RuntimeError("OIDC issuer and redirect URI must use HTTPS in production")
 
 
 validate_startup_security()
