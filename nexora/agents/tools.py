@@ -73,6 +73,11 @@ def _lif_neuron(data: dict[str, Any]) -> dict[str, Any]:
                                float(data.get("reset_mv", 0)))
 
 
+def _static_code_audit(data: dict[str, Any]) -> dict[str, Any]:
+    from nexora.cybersecurity.code_audit import audit_source
+    return audit_source(str(data.get("source", "")))
+
+
 class ToolRegistry:
     def __init__(self) -> None:
         self._handlers: dict[str, ToolHandler] = {}
@@ -105,3 +110,5 @@ tool_registry.register("eeg_bandpower", _eeg_bandpower)
 tool_registry.register("spatial_transform", _spatial_transform)
 tool_registry.register("iot_telemetry_validation", _iot_telemetry)
 tool_registry.register("lif_neuron_simulation", _lif_neuron)
+
+tool_registry.register("static_code_audit", _static_code_audit)
