@@ -96,3 +96,5 @@ class AgentRuntime:
 
 
 agent_runtime = AgentRuntime()
+# Requeue tasks left in the running state by an interrupted process.
+store.recover_interrupted_tasks()
