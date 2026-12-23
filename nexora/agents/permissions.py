@@ -1,5 +1,4 @@
 """Explicit permission checks for agent tool execution."""
-
 from dataclasses import dataclass
 
 
@@ -39,12 +38,17 @@ class PermissionManager:
 
 
 default_permissions = PermissionManager()
-default_permissions.register(ToolPermission(
-    tool_name="read_capabilities", allowed=True, requires_approval=False,
-    description="Read the public capability catalog."
-))
-
-default_permissions.register(ToolPermission(
-    tool_name="energy_balance", allowed=True, requires_approval=True,
-    description="Run a bounded local energy-balance simulation."
-))
+default_permissions.register(ToolPermission("read_capabilities", True, False,
+    "Read the public capability catalog."))
+default_permissions.register(ToolPermission("energy_balance", True, True,
+    "Run a bounded local energy-balance simulation."))
+default_permissions.register(ToolPermission("dna_sequence_analysis", True, False,
+    "Run basic non-clinical DNA sequence statistics."))
+default_permissions.register(ToolPermission("circular_orbit", True, False,
+    "Calculate an ideal two-body circular Earth orbit."))
+default_permissions.register(ToolPermission("xrd_d_spacing", True, False,
+    "Calculate Bragg-law XRD d-spacing."))
+default_permissions.register(ToolPermission("quantum_statevector", True, False,
+    "Run a bounded ideal quantum statevector simulation of up to 12 qubits."))
+default_permissions.register(ToolPermission("robot_simulation", True, True,
+    "Run bounded software-only robot motion simulation; no physical hardware access."))
