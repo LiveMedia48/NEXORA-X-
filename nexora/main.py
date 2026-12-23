@@ -37,7 +37,12 @@ async def protect_api(request: Request, call_next):
             if not token or not hmac.compare_digest(token, expected):
                 return JSONResponse(status_code=401, content={"detail": "Valid bearer token required"},
                                     headers={"WWW-Authenticate": "Bearer"})
-    return await call_next(request)
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    return response
 
 
 app.include_router(router)
