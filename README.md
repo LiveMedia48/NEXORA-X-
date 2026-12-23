@@ -107,7 +107,8 @@ The application refuses to start in production mode if the token is missing. Kee
 | `POST /api/v1/spatial/transforms/compose` | 3D rigid transform calculation |
 | `POST /api/v1/space/orbits/circular` | Ideal circular Earth orbit calculation |
 | `POST /api/v1/bci/eeg/bandpower` | Offline EEG frequency-band power estimation |
-| `POST /api/v1/advanced-computing/lif-neuron` | Neuromorphic LIF neuron simulation |\n| `POST /api/v1/advanced-computing/photonic-mzi` | Ideal photonic Mach-Zehnder interferometer |
+| `POST /api/v1/advanced-computing/lif-neuron` | Neuromorphic LIF neuron simulation |
+| `POST /api/v1/advanced-computing/photonic-mzi` | Ideal photonic Mach-Zehnder interferometer |
 | `POST /api/v1/materials/xrd/d-spacing` | Bragg-law XRD d-spacing calculation |
 | `POST /api/v1/security/baseline` | Defensive configuration checklist |
 | `POST /api/v1/security/code-audit` | Static source code security audit (no execution) |
