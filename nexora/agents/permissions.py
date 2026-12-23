@@ -52,3 +52,12 @@ default_permissions.register(ToolPermission("quantum_statevector", True, False,
     "Run a bounded ideal quantum statevector simulation of up to 12 qubits."))
 default_permissions.register(ToolPermission("robot_simulation", True, True,
     "Run bounded software-only robot motion simulation; no physical hardware access."))
+
+default_permissions.register(ToolPermission("eeg_bandpower", True, False,
+    "Estimate offline EEG frequency-band power; not medical interpretation."))
+default_permissions.register(ToolPermission("spatial_transform", True, False,
+    "Compose a right-handed 3D rigid transform."))
+default_permissions.register(ToolPermission("iot_telemetry_validation", True, False,
+    "Validate an IoT telemetry record without connecting to a device."))
+default_permissions.register(ToolPermission("lif_neuron_simulation", True, False,
+    "Run a bounded educational leaky integrate-and-fire neuron simulation."))
