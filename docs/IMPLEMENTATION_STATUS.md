@@ -1,6 +1,6 @@
 # NEXORA-X implementation status
 
-Last updated: 2026-12-23 · Package version: 0.13.0
+Last updated: 2026-12-23 · Package version: 0.14.0
 
 This page describes the actual behavior present in the repository. "Implemented" means a local function or API exists and is covered by automated tests; it does not imply a live connection to external equipment or a certified engineering model.
 
@@ -15,6 +15,7 @@ This page describes the actual behavior present in the repository. "Implemented"
 - Workspace/tenant isolation: each workspace has a separate SQLite application database; authenticated API requests are bound to the user's workspace; user provisioning and role changes are workspace-scoped.
 - Workspace provisioning creates an isolated workspace and its first administrator. The standalone worker iterates all workspaces for queued and scheduled tasks.
 - Password recovery: optional SMTP delivery, non-enumerating request responses, 15-minute single-use hashed tokens, per-account cooldown and revocation of all existing sessions after reset.
+- Optional email verification: `REQUIRE_EMAIL_VERIFICATION=true` requires verified email for admin-created accounts and new workspace owners; 30-minute single-use hashed tokens, 60-second resend cooldown and generic request responses. Bootstrap admin and pre-existing users remain verified.
 - Full-workspace backup/restore includes the central identity database, each existing tenant database and a validated manifest; PowerShell backup/restore scripts use this format.
 - Optional RFC 6238 TOTP MFA with Fernet-encrypted secrets, one-time hashed recovery codes, MFA-enforced login and authenticated enrollment/disable APIs. Requires a persistent `MFA_ENCRYPTION_KEY` backup.
 - Production mode refuses to start without a configured API token.
@@ -35,7 +36,6 @@ This page describes the actual behavior present in the repository. "Implemented"
 - Bounded model-driven function calling for OpenAI Responses, Anthropic Messages and Gemini; only allow-listed registered tools without an approval requirement are exposed, with a five-call ceiling, input/output size bounds and audit events.
 - Operator-triggered evaluation runs bounded user-supplied cases with non-empty, exact-match and contains checks plus latency measurements; prompts and generated text are not retained in the evaluation report.
 - Tenant-scoped model registry stores provider/model/version metadata and enabled state; persistent evaluation history records pass rate, mean/p95 latency and per-case checks without persisting prompts or generated outputs.
-- Tenant-scoped model registry stores provider/model/version metadata and enabled state; persistent evaluation history records pass rate, mean/p95 latency and case checks without persisting prompts or generated outputs.
 - Allow-listed agent tools; no arbitrary shell, code execution or dynamic module loading.
 - Per-tool permission checks and explicit approval for selected actions.
 - Multi-user roles (admin/operator/viewer), admin-only user provisioning/role changes/account disable, role-based API method access and last-active-admin safeguards. The initial administrator can be bootstrapped once; raw session tokens are not stored.
@@ -61,7 +61,7 @@ This page describes the actual behavior present in the repository. "Implemented"
 
 ## Production integrations still requiring external systems
 
-- Email verification and enterprise SSO. Password recovery and TOTP MFA are implemented; SMTP credentials are required for email-based recovery, and SSO still requires an identity-provider integration.
+- Enterprise SSO. Email verification is optional and requires SMTP credentials when enabled; password recovery and TOTP MFA are also implemented. SSO still requires an identity-provider integration.
 - Multi-host worker coordination and hardened OS/container-level worker isolation. Multiple worker threads/containers can coordinate on a same-host local SQLite volume; network filesystems and multi-host SQLite are not supported. Multi-host deployment requires a server database/queue backend such as PostgreSQL plus a deployment-specific worker topology.
 - Full AI model lifecycle/version governance, standardized benchmark datasets, statistically meaningful quality baselines and production model monitoring. The current registry and user-supplied evaluation harness provide version tracking and repeatable smoke checks, not a standardized benchmark.
 - Physical robotics drivers, certified safety interlocks and hardware validation.
