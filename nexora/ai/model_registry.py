@@ -81,6 +81,12 @@ def evaluate_registered_model(model_id: str, suite_name: str,
     clean_suite = suite_name.strip() if isinstance(suite_name, str) else ""
     if not 1 <= len(clean_suite) <= 80:
         raise ValueError("suite_name must contain 1 to 80 characters")
+    if not cases:
+        from nexora.ai.benchmarks import get_benchmark_suite
+        suite = get_benchmark_suite(clean_suite)
+        if suite is None:
+            raise ValueError("Provide 1 to 20 cases or select a built-in benchmark suite")
+        cases = suite["cases"]
     if not 1 <= len(cases) <= 20:
         raise ValueError("Evaluation suite must contain 1 to 20 cases")
     started = datetime.now(timezone.utc).isoformat()
