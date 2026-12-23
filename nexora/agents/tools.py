@@ -78,6 +78,13 @@ def _static_code_audit(data: dict[str, Any]) -> dict[str, Any]:
     return audit_source(str(data.get("source", "")))
 
 
+def _photonic_mzi(data: dict[str, Any]) -> dict[str, Any]:
+    from nexora.advanced_computing.photonics import simulate_mach_zehnder
+    return simulate_mach_zehnder(float(data["phase_a_rad"]),
+                                 float(data["phase_b_rad"]),
+                                 float(data.get("input_power_mw", 1)))
+
+
 class ToolRegistry:
     def __init__(self) -> None:
         self._handlers: dict[str, ToolHandler] = {}
@@ -112,3 +119,5 @@ tool_registry.register("iot_telemetry_validation", _iot_telemetry)
 tool_registry.register("lif_neuron_simulation", _lif_neuron)
 
 tool_registry.register("static_code_audit", _static_code_audit)
+
+tool_registry.register("photonic_mzi", _photonic_mzi)
