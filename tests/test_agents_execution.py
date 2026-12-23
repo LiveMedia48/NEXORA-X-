@@ -39,3 +39,40 @@ def test_agent_task_energy_tool_runs_after_approval():
     })
     assert response.status_code == 202
     assert response.json()["status"] == "completed"
+
+
+def test_agent_workflow_runs_multiple_registered_tools():
+    response = client.post("/api/v1/agents/workflows", json={
+        "agent_name": "workflow-test",
+        "steps": [
+            {"tool_name": "read_capabilities", "input_data": {}, "approved": False},
+            {"tool_name": "circular_orbit", "input_data": {"altitude_km": 400}, "approved": False}
+        ]
+    })
+    assert response.status_code == 200
+    workflow = response.json()
+    assert workflow["status"] == "completed"
+    assert len(workflow["results"]) == 2
+    assert workflow["results"][1]["result"]["orbital_period_minutes"] > 90
+
+
+def test_agent_workflow_stops_at_unapproved_tool():
+    response = client.post("/api/v1/agents/workflows", json={
+        "agent_name": "workflow-test",
+        "steps": [
+            {"tool_name": "read_capabilities", "input_data": {}, "approved": False},
+            {"tool_name": "energy_balance",
+             "input_data": {"generation_kw": 10, "demand_kw": 5}, "approved": False},
+            {"tool_name": "circular_orbit", "input_data": {"altitude_km": 400}}
+        ]
+    })
+    assert response.status_code == 200
+    workflow = response.json()
+    assert workflow["status"] == "blocked"
+    assert len(workflow["results"]) == 2
+
+
+def test_agent_workflow_history_is_persistent():
+    response = client.get("/api/v1/agents/workflows?limit=5")
+    assert response.status_code == 200
+    assert response.json()["count"] >= 1
