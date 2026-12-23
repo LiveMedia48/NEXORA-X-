@@ -86,4 +86,4 @@ The Compose file intentionally binds to loopback. If publishing behind a reverse
 - Back up and protect the SQLite volume.
 - Perform a threat model and independent security review before production use.
 
-The current token is a single shared operator credential, not multi-user identity management. Do not share it among untrusted users. SQLite restore attempts BEGIN EXCLUSIVE and aborts when a writer holds the database; restore must still be performed with the application stopped because an idle process may not hold a SQLite write lock.
+NEXORA-X supports workspace-scoped accounts and roles. The optional master token remains a high-privilege service credential; do not share it among untrusted users. Workspace data is stored in separate SQLite files under the database path's sibling `_workspaces` directory. Back up and restore with the full-workspace scripts rather than copying only the central database. SQLite restore attempts BEGIN EXCLUSIVE and aborts when a writer holds the database; restore must still be performed with the application stopped because an idle process may not hold a SQLite write lock.
