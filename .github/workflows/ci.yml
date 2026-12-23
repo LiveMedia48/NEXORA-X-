@@ -34,6 +34,27 @@ jobs:
         run: docker compose config --quiet
       - name: Build production container
         run: docker build --tag nexora-x:ci .
+      - name: Smoke-test production container authentication
+        env:
+          API_ACCESS_TOKEN: ci-test-token-0123456789-abcdefghijklmnopqrstuvwxyz
+        run: |
+          docker run --detach --name nexora-ci --publish 127.0.0.1:8000:8000 \
+            --env APP_ENV=production --env API_ACCESS_TOKEN="$API_ACCESS_TOKEN" \
+            --env DATABASE_PATH=/data/nexora.db --volume nexora-ci-data:/data \
+            --read-only --tmpfs /tmp:rw,noexec,nosuid,size=32m \
+            --security-opt no-new-privileges:true nexora-x:ci
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:8000/health >/dev/null; then break; fi
+            sleep 1
+          done
+          curl --fail --silent http://127.0.0.1:8000/health
+          code=$(curl --silent --output /dev/null --write-out "%{http_code}" http://127.0.0.1:8000/api/v1/capabilities)
+          test "$code" = "401"
+          curl --fail --silent -H "Authorization: Bearer $API_ACCESS_TOKEN" \
+            http://127.0.0.1:8000/api/v1/capabilities >/dev/null
+      - name: Remove smoke-test container
+        if: always()
+        run: docker rm --force nexora-ci || true
 
   windows:
     runs-on: windows-latest
