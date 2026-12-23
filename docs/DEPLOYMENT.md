@@ -54,7 +54,7 @@ From the repository root on Windows, run:
 .\scripts\backup.ps1
 ```
 
-This creates a timestamped copy under `backups\`, refuses to overwrite an existing backup and verifies the SQLite integrity check before reporting success. Keep backups on separate protected storage and test restore procedures before relying on them. For a custom database path:
+This creates a timestamped copy under `backups\`, refuses to overwrite an existing backup and verifies the SQLite integrity check before reporting success. Keep backups on separate protected storage. Restore only while the NEXORA-X server is stopped. The restore script verifies the backup, checks schema compatibility, writes a temporary database, verifies the copy and atomically replaces the destination. It requires an explicit confirmation word. Example: `\\.\\scripts\\restore.ps1 -BackupPath "backups\\nexora_20261223_120000.db"`. For a custom database path, pass `-DatabasePath` too. For a custom backup path:
 
 ```powershell
 .\scripts\backup.ps1 -DatabasePath "D:\NEXORA\nexora.db" -BackupDirectory "E:\NEXORA-Backups"
