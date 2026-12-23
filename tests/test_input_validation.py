@@ -1,3 +1,5 @@
+import json
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -36,5 +38,9 @@ client = TestClient(app)
     ],
 )
 def test_api_rejects_non_finite_numeric_values(path, payload):
-    response = client.post(path, json=payload)
+    response = client.post(
+        path,
+        content=json.dumps(payload, allow_nan=True),
+        headers={"content-type": "application/json"},
+    )
     assert response.status_code == 422
