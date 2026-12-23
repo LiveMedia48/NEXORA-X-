@@ -63,3 +63,7 @@ Simulators and calculators are idealized research tools, not safety-certified en
 ## Agent workflow DAG execution
 
 Agent workflows accept up to 10 named steps with dependency edges. A step becomes runnable only after all dependencies complete successfully. Independent roots (or branches) are executed concurrently with a bounded pool of four workers. Failed or approval-blocked dependencies cause descendants to be marked as skipped; independent branches can still finish. Unknown dependencies, duplicate IDs, self-dependencies and cycles are rejected before any tool executes. When `depends_on` is omitted, the API preserves the previous sequential workflow behavior by linking the step to its predecessor. Workflow definitions and ordered results remain persisted in SQLite.
+
+## Identity and role-based API access
+
+The identity store uses the same SQLite database and schema migration history as the application. The first administrator is created through a one-time bootstrap endpoint; production bootstrap requires the configured master bearer token. Passwords are PBKDF2-HMAC-SHA256 hashes with per-user random salts. Random bearer sessions are stored as SHA-256 hashes, expire according to `SESSION_TTL_HOURS`, and can be revoked. Roles are installation-wide: viewers can read, operators can read/write platform APIs, and administrators can manage accounts and roles. The last active administrator cannot be demoted or disabled. This release does not implement workspace-level tenant isolation, password recovery, email verification, SSO or MFA.

@@ -116,6 +116,35 @@ class SQLiteStore:
                     (2, "durable_agent_queue_leases", datetime.now(timezone.utc).isoformat()),
                 )
                 db.execute("PRAGMA user_version=2")
+                current_version = 2
+
+            if current_version < 3:
+                db.execute("""CREATE TABLE IF NOT EXISTS users (
+                    user_id TEXT PRIMARY KEY,
+                    email TEXT NOT NULL COLLATE NOCASE UNIQUE,
+                    password_hash TEXT NOT NULL,
+                    password_salt TEXT NOT NULL,
+                    role TEXT NOT NULL CHECK(role IN ('admin','operator','viewer')),
+                    disabled INTEGER NOT NULL DEFAULT 0 CHECK(disabled IN (0,1)),
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                )""")
+                db.execute("""CREATE TABLE IF NOT EXISTS api_sessions (
+                    session_id TEXT PRIMARY KEY,
+                    user_id TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+                    token_hash TEXT NOT NULL UNIQUE,
+                    created_at TEXT NOT NULL,
+                    expires_at TEXT NOT NULL,
+                    last_used_at TEXT,
+                    revoked_at TEXT
+                )""")
+                db.execute("CREATE INDEX IF NOT EXISTS idx_api_sessions_user ON api_sessions(user_id)")
+                db.execute("CREATE INDEX IF NOT EXISTS idx_api_sessions_expiry ON api_sessions(expires_at)")
+                db.execute(
+                    "INSERT OR IGNORE INTO schema_migrations(version,name,applied_at) VALUES(?,?,?)",
+                    (3, "multi_user_identity_and_sessions", datetime.now(timezone.utc).isoformat()),
+                )
+                db.execute("PRAGMA user_version=3")
 
     def schema_info(self) -> dict[str, Any]:
         with self._lock, self._db() as db:

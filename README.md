@@ -6,7 +6,7 @@ Created by **Mani Thrissur 48** · GitHub: [@LiveMedia48](https://github.com/Liv
 
 NEXORA-X is a modular platform for researching and integrating emerging technologies: AI, AGI research, autonomous agents, robotics, quantum computing, cybersecurity, biotechnology, spatial computing, digital twins, brain-computer interfaces, edge AI/IoT, advanced materials, future energy, space technology and advanced computing.
 
-> **Status: Working modular prototype (v0.3.0).** The repository contains a runnable FastAPI backend, browser dashboard, SQLite persistence, durable agent task history, a permission-gated local tool runtime, optional bearer-token API protection, Ollama/OpenAI AI adapters, digital-twin history, dependency-aware agent workflow DAGs with bounded parallel execution, research calculators across multiple technology domains, secure Docker deployment and automated CI tests.
+> **Version: 0.4.0.** The repository contains a runnable FastAPI backend, browser dashboard, SQLite persistence, durable agent task history, a permission-gated local tool runtime, optional bearer-token API protection, Ollama/OpenAI AI adapters, digital-twin history, dependency-aware agent workflow DAGs with bounded parallel execution, research calculators across multiple technology domains, secure Docker deployment and automated CI tests.
 
 ## Current features
 
@@ -17,7 +17,8 @@ NEXORA-X is a modular platform for researching and integrating emerging technolo
 - Dependency-aware agent workflow DAGs (up to 10 steps), bounded parallel execution, persisted workflow history, cycle/dependency validation and per-tool approval enforcement.
 - Agent tools for DNA analysis, EEG band-power, IoT telemetry, 3D transforms, circular orbit calculation, XRD d-spacing, LIF neurons and quantum statevector simulation and static source auditing; robot and energy simulations require approval.
 - Allow-listed local agent tools; energy simulation requires explicit approval.
-- Optional bearer-token protection for every `/api/*` endpoint.
+- Multi-user identity with one-time administrator bootstrap, PBKDF2 password hashing, expiring/revocable bearer sessions, admin user provisioning, account disable and viewer/operator/admin role enforcement.
+- Optional master bearer token for operator recovery and service automation; user sessions can authenticate API requests when configured.
 - Per-client API rate limit (default 120 requests per minute), configurable via `API_RATE_LIMIT_PER_MINUTE`.
 - Authenticated Prometheus request counters and latency histograms at `GET /api/v1/metrics` (process-local, bounded-memory).
 - Defensive AST-based source audit detects selected unsafe code patterns without executing or retaining submitted source.
@@ -53,6 +54,27 @@ Run the test suite with `.\scripts\test.ps1`. The setup script creates the virtu
 
 Open the dashboard at `http://127.0.0.1:8000/dashboard`.
 
+## Multi-user accounts and roles
+
+On a fresh database, create the first administrator exactly once:
+
+```http
+POST /api/v1/auth/bootstrap
+Content-Type: application/json
+
+{"email":"admin@example.com","password":"use-a-unique-password-at-least-12-characters"}
+```
+
+The response contains a bearer session token. Save it securely; the raw token is shown only once. Sign in later with `POST /api/v1/auth/login`, then send `Authorization: Bearer <access_token>` with API requests. Sessions expire after `SESSION_TTL_HOURS` (default 12) and can be revoked with `POST /api/v1/auth/logout`.
+
+An administrator creates accounts with `POST /api/v1/auth/users` and assigns one of three roles:
+
+- `viewer`: read-only API access.
+- `operator`: read and write access to normal platform APIs.
+- `admin`: operator access plus user/role/account management.
+
+The last active administrator cannot be demoted or disabled. User passwords are stored using PBKDF2-HMAC-SHA256; session tokens are stored only as SHA-256 hashes. The optional `API_ACCESS_TOKEN` remains a master/service credential. In production, keep it private and use HTTPS. Workspace-level tenant isolation, password recovery, email verification, SSO and MFA are not part of this release.
+
 ## Enable API authentication
 
 Generate a strong random token:
@@ -67,11 +89,13 @@ Copy the generated value into your local, untracked `.env` file:
 API_ACCESS_TOKEN=PASTE_YOUR_RANDOM_TOKEN_HERE
 ```
 
-Restart the server. All `/api/*` requests now require:
+Restart the server. API requests accept either this master/service credential or a valid user session token:
 
 ```http
 Authorization: Bearer YOUR_TOKEN
 ```
+
+For normal interactive use, sign in through the multi-user account flow above and use the returned session token. The master token remains available for administration and service automation.
 
 For production, set both:
 
@@ -80,7 +104,7 @@ APP_ENV=production
 API_ACCESS_TOKEN=YOUR_LONG_RANDOM_TOKEN
 ```
 
-The application refuses to start in production mode if the token is missing. Keep the token private and use HTTPS behind a correctly configured reverse proxy before exposing the service publicly. Development mode without a token is intended for localhost only.
+The application refuses to start in production mode if the token is missing. Production first-admin bootstrap must include this master token; subsequent user login uses individual sessions. Keep the master token private and use HTTPS behind a correctly configured reverse proxy before exposing the service publicly. Development mode without a token is intended for localhost only.
 
 ## API endpoints
 
@@ -95,10 +119,17 @@ The application refuses to start in production mode if the token is missing. Kee
 | `POST /api/v1/agents/tasks` | Execute an allow-listed agent tool |
 | `GET /api/v1/agents/tasks` | Recent durable task history |
 | `GET /api/v1/agents/tasks/{task_id}` | Read a task result |
-| `POST /api/v1/agents/workflows` | Run a bounded sequential multi-tool workflow |
+| `POST /api/v1/agents/workflows` | Run a bounded dependency-aware workflow DAG |
 | `GET /api/v1/agents/workflows` | Workflow history |
 | `GET /api/v1/agents/workflows/{workflow_id}` | Read workflow results |
 | `GET /api/v1/agents/permissions` | Tool permission list |
+| `POST /api/v1/auth/bootstrap` | One-time initial administrator setup |
+| `POST /api/v1/auth/login` | Create an expiring bearer session |
+| `GET /api/v1/auth/me` | Current authenticated identity and role |
+| `POST /api/v1/auth/logout` | Revoke current bearer session |
+| `GET, POST /api/v1/auth/users` | List users / create user (admin only) |
+| `PATCH /api/v1/auth/users/{user_id}/role` | Change user role (admin only) |
+| `PATCH /api/v1/auth/users/{user_id}/status` | Disable or re-enable a user (admin only) |
 | `POST /api/v1/ai/generate` | Local demo, local Ollama model or optional OpenAI generation |
 | `POST /api/v1/digital-twins/state` | Save twin state |
 | `GET /api/v1/digital-twins/{twin_id}` | Read twin state |

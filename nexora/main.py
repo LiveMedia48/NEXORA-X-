@@ -16,6 +16,7 @@ from nexora import __version__
 from nexora.config import settings
 from nexora.technology_catalog import list_capabilities
 from nexora.storage.sqlite import store
+from nexora.security.identity import identity_store
 
 _REQUEST_BUCKETS: dict[str, deque[float]] = {}
 _REQUEST_BUCKETS_LOCK = Lock()
@@ -119,7 +120,7 @@ async def request_validation_error_handler(request: Request, exc: RequestValidat
 
 @app.middleware("http")
 async def protect_api(request: Request, call_next):
-    """Require a configured bearer token for API routes when one is set."""
+    """Authenticate API requests and enforce viewer/operator/admin roles."""
     if request.url.path.startswith("/api/"):
         started = time.perf_counter()
         client_ip = _client_ip(request)
@@ -129,17 +130,49 @@ async def protect_api(request: Request, call_next):
             request_metrics.observe(request.method, "__rate_limited__", 429,
                                     time.perf_counter() - started)
             return _security_headers(response)
-        expected = settings.api_access_token
-        if expected:
+
+        path = request.url.path
+        public_auth = path in {"/api/v1/auth/bootstrap", "/api/v1/auth/login"}
+        principal = None
+        if not public_auth:
             supplied = request.headers.get("authorization", "")
-            prefix = "Bearer "
-            token = supplied[len(prefix):] if supplied.startswith(prefix) else ""
-            if not token or not hmac.compare_digest(token.encode('utf-8'), expected.encode('utf-8')):
+            token = supplied[7:] if supplied.startswith("Bearer ") else ""
+            expected = settings.api_access_token
+            if expected and token and hmac.compare_digest(token.encode("utf-8"), expected.encode("utf-8")):
+                principal = {"user_id": "system", "email": "system", "role": "admin",
+                             "auth_type": "master"}
+            elif token:
+                principal = identity_store.authenticate(token)
+                if principal is None:
+                    request_metrics.observe(request.method, "__unauthorized__", 401,
+                                            time.perf_counter() - started)
+                    return _security_headers(JSONResponse(
+                        status_code=401, content={"detail": "Valid bearer token required"},
+                        headers={"WWW-Authenticate": "Bearer"}))
+            elif expected or settings.app_env.lower() == "production":
                 request_metrics.observe(request.method, "__unauthorized__", 401,
                                         time.perf_counter() - started)
                 return _security_headers(JSONResponse(
                     status_code=401, content={"detail": "Valid bearer token required"},
                     headers={"WWW-Authenticate": "Bearer"}))
+            else:
+                # Development mode is intended for localhost; keep the original
+                # unauthenticated developer workflow while production is protected.
+                principal = {"user_id": "developer", "email": "local", "role": "admin",
+                             "auth_type": "development"}
+
+            request.state.principal = principal
+            role = principal["role"]
+            if path.startswith("/api/v1/auth/users"):
+                required_role = "admin"
+            elif path == "/api/v1/auth/logout":
+                required_role = "viewer"
+            else:
+                required_role = "viewer" if request.method in {"GET", "HEAD", "OPTIONS"} else "operator"
+            rank = {"viewer": 0, "operator": 1, "admin": 2}
+            if rank.get(role, -1) < rank[required_role]:
+                return _security_headers(JSONResponse(
+                    status_code=403, content={"detail": f"{required_role} role required"}))
     response = await call_next(request)
     if request.url.path.startswith("/api/") and request.url.path != "/api/v1/metrics":
         route = request.scope.get("route")

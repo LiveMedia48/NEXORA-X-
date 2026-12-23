@@ -1,6 +1,6 @@
 # NEXORA-X implementation status
 
-Last updated: 2026-12-23 · Package version: 0.3.0
+Last updated: 2026-12-23 · Package version: 0.4.0
 
 This page describes the actual behavior present in the repository. "Implemented" means a local function or API exists and is covered by automated tests; it does not imply a live connection to external equipment or a certified engineering model.
 
@@ -11,7 +11,7 @@ This page describes the actual behavior present in the repository. "Implemented"
 - SQLite storage for research notes, digital-twin current state and timestamped snapshot history, agent tasks, dependency-aware workflow DAGs and audit events.
 - SQLite schema version and applied migration history are tracked in a dedicated `schema_migrations` table and exposed through a read-only status endpoint.
 - Verified SQLite backup and restore: integrity and foreign-key checks, the shared live schema-version constant, temporary-copy verification, exclusive-lock refusal and atomic replacement. WAL/SHM sidecars are quarantined before replacement. Restore remains an offline operation and must be run with the server stopped.
-- Environment-based configuration and optional API bearer-token authentication.
+- Environment-based configuration, one-time administrator bootstrap, PBKDF2 password hashing, expiring/revocable API sessions and bearer-token authentication.
 - Production mode refuses to start without a configured API token.
 - Browser security response headers including Content-Security-Policy; dashboard JavaScript is served as a same-origin external asset without inline event handlers.
 - Configurable per-client API rate limiting (default 120 requests per minute per process), with X-Forwarded-For honored only from explicitly configured trusted proxy IPs/CIDRs.
@@ -27,6 +27,7 @@ This page describes the actual behavior present in the repository. "Implemented"
 - Optional OpenAI Responses API provider using the operator's own API key.
 - Allow-listed agent tools; no arbitrary shell, code execution or dynamic module loading.
 - Per-tool permission checks and explicit approval for selected actions.
+- Multi-user roles (admin/operator/viewer), admin-only user provisioning/role changes/account disable, role-based API method access and last-active-admin safeguards. The initial administrator can be bootstrapped once; raw session tokens are not stored.
 - Dependency-aware agent workflow DAGs with up to 10 steps, bounded parallel branches, cycle detection, dependency-failure propagation, per-tool approval checks and persistent workflow history.
 - Durable SQLite-backed agent queue with atomic worker claims, expiring worker leases, bounded retry attempts, stale-worker completion fencing, queued cancellation and failed-task retry.
 - Agent tools include capability lookup, energy simulation, DNA sequence analysis, orbit calculation, XRD d-spacing, quantum statevector simulation, robot simulation, EEG band-power estimation, spatial transforms, IoT telemetry validation and LIF neuron simulation.
@@ -47,7 +48,7 @@ This page describes the actual behavior present in the repository. "Implemented"
 
 ## Production integrations still requiring external systems
 
-- Multi-user identity, roles, tenant isolation, password recovery and session lifecycle.
+- Workspace/tenant isolation, password recovery, email verification, SSO and MFA; the current identity store supports one shared installation with role separation and expiring/revocable sessions.
 - Scheduled jobs, distributed worker coordination and OS/container-level worker isolation. Agent workflows support bounded in-process DAG execution; the standalone queue worker is single-process and queue claims/leases are coordinated through SQLite.
 - Advanced AI model lifecycle, evaluation, governance and additional provider adapters.
 - Physical robotics drivers, certified safety interlocks and hardware validation.
@@ -60,9 +61,9 @@ This page describes the actual behavior present in the repository. "Implemented"
 ## Security and credential boundary
 
 - Development mode without `API_ACCESS_TOKEN` is for localhost only.
-- When `API_ACCESS_TOKEN` is set, all `/api/*` routes require `Authorization: Bearer <token>`.
+- When `API_ACCESS_TOKEN` is set, API requests accept either the configured master bearer token or a valid user session token. The one-time `/api/v1/auth/bootstrap` and `/api/v1/auth/login` routes are public; bootstrap closes permanently after the first administrator is created.
 - Production mode requires `API_ACCESS_TOKEN`; the token must be at least 32 characters.
-- The current token is a single shared operator credential, not multi-user identity management.
+- `API_ACCESS_TOKEN` is an optional master/service credential. User sessions are separate, stored as SHA-256 token hashes, expire after `SESSION_TTL_HOURS`, and can be revoked.
 - Local simulations need no external API key.
 - Ollama requires an operator-installed local server and model.
 - OpenAI requires the operator's own `OPENAI_API_KEY` on the server. Never put provider secrets in browser code or commit them to Git.
