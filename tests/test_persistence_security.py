@@ -93,3 +93,13 @@ def test_sqlite_memory_store_and_schema_version(tmp_path):
     with file_store._connect() as connection:
         assert connection.execute("PRAGMA user_version").fetchone()[0] == 1
         assert connection.execute("PRAGMA journal_mode").fetchone()[0].lower() == "wal"
+
+
+def test_sqlite_rejects_future_schema_version(tmp_path):
+    import sqlite3
+    import pytest
+    path = tmp_path / "future.db"
+    with sqlite3.connect(path) as connection:
+        connection.execute("PRAGMA user_version=99")
+    with pytest.raises(RuntimeError):
+        SQLiteStore(str(path))
