@@ -71,3 +71,23 @@ def test_password_reset_email_requires_encrypted_smtp(monkeypatch):
     monkeypatch.setattr(settings, "smtp_use_ssl", False)
     with pytest.raises(ValueError, match="SSL or STARTTLS"):
         email_service.send_password_reset_email("user@example.test", "opaque-token")
+
+
+def test_email_verification_delivery_uses_tls_and_fragment_token(monkeypatch):
+    from nexora.config import settings
+    fake = FakeSMTP()
+    monkeypatch.setattr(email_service.smtplib, "SMTP", lambda *a, **k: fake)
+    monkeypatch.setattr(settings, "smtp_host", "smtp.example.test")
+    monkeypatch.setattr(settings, "smtp_port", 587)
+    monkeypatch.setattr(settings, "smtp_from", "noreply@example.test")
+    monkeypatch.setattr(settings, "smtp_username", None)
+    monkeypatch.setattr(settings, "smtp_password", None)
+    monkeypatch.setattr(settings, "smtp_use_tls", True)
+    monkeypatch.setattr(settings, "smtp_use_ssl", False)
+    monkeypatch.setattr(settings, "app_public_url", "https://nexora.example.test")
+    monkeypatch.setattr(settings, "app_env", "production")
+
+    email_service.send_email_verification_email("new-user@example.test", "opaque-verification-token")
+    assert fake.tls is True
+    assert fake.sent["To"] == "new-user@example.test"
+    assert "#email_verification_token=opaque-verification-token" in fake.sent.get_content()
