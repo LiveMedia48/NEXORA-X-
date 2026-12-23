@@ -6,7 +6,7 @@ Created by **Mani Thrissur 48** · GitHub: [@LiveMedia48](https://github.com/Liv
 
 NEXORA-X is a modular platform for researching and integrating emerging technologies: AI, AGI research, autonomous agents, robotics, quantum computing, cybersecurity, biotechnology, spatial computing, digital twins, brain-computer interfaces, edge AI/IoT, advanced materials, future energy, space technology and advanced computing.
 
-> **Version: 0.8.0.** The repository contains a runnable FastAPI backend, browser dashboard, SQLite persistence, durable agent task history, a permission-gated local tool runtime, optional bearer-token API protection, Ollama/OpenAI/Anthropic/Gemini AI adapters, digital-twin history, dependency-aware agent workflow DAGs with bounded parallel execution, research calculators across multiple technology domains, secure Docker deployment and automated CI tests.
+> **Version: 0.9.0.** The repository contains a runnable FastAPI backend, browser dashboard, SQLite persistence, durable agent task history, a permission-gated local tool runtime, optional bearer-token API protection, Ollama/OpenAI/Anthropic/Gemini AI adapters, digital-twin history, dependency-aware agent workflow DAGs with bounded parallel execution, research calculators across multiple technology domains, secure Docker deployment and automated CI tests.
 
 ## Current features
 
@@ -18,6 +18,8 @@ NEXORA-X is a modular platform for researching and integrating emerging technolo
 - Agent tools for DNA analysis, EEG band-power, IoT telemetry, 3D transforms, circular orbit calculation, XRD d-spacing, LIF neurons and quantum statevector simulation and static source auditing; robot and energy simulations require approval.
 - Allow-listed local agent tools; energy simulation requires explicit approval.
 - Multi-user identity with one-time administrator bootstrap, PBKDF2 password hashing, expiring/revocable bearer sessions, admin user provisioning, account disable and viewer/operator/admin role enforcement.
+- Workspace isolation with a separate SQLite application database per tenant, workspace-scoped user administration and a worker that processes all tenants.
+- Full-workspace backup/restore covering central identities and all existing tenant databases.
 - Optional TOTP MFA with encrypted secrets, single-use recovery codes and enforced second-factor login; dashboard setup and OTP login controls.
 - Optional master bearer token for operator recovery and service automation; user sessions can authenticate API requests when configured.
 - Per-client API rate limit (default 120 requests per minute), configurable via `API_RATE_LIMIT_PER_MINUTE`.
@@ -52,7 +54,7 @@ Set-ExecutionPolicy -Scope Process Bypass
 .\scripts\run.ps1
 ```
 
-Run the test suite with `.\scripts\test.ps1`. The setup script creates the virtual environment, installs dependencies and copies `.env.example` to `.env` if needed. Create a verified SQLite backup with `scripts/backup.ps1`. Restore a verified backup while the server is stopped with `scripts/restore.ps1 -BackupPath "backups\\nexora_YYYYMMDD_HHMMSS.db"`. The restore command requires typing `RESTORE`, validates SQLite integrity and schema compatibility, then atomically replaces the destination database.
+Run the test suite with `.\scripts\test.ps1`. The setup script creates the virtual environment, installs dependencies and copies `.env.example` to `.env` if needed. Create a verified full-workspace backup with `scripts/backup.ps1`; it includes the identity database, every existing tenant database and a manifest. Restore a backup directory while the server is stopped with `scripts/restore.ps1 -BackupPath "backups\\nexora_YYYYMMDD_HHMMSS"`. The restore command requires typing `RESTORE`, validates every database and schema before restoring, then atomically replaces each destination database.
 
 Open the dashboard at `http://127.0.0.1:8000/dashboard`.
 
@@ -75,7 +77,7 @@ An administrator creates accounts with `POST /api/v1/auth/users` and assigns one
 - `operator`: read and write access to normal platform APIs.
 - `admin`: operator access plus user/role/account management.
 
-The last active administrator cannot be demoted or disabled. User passwords are stored using PBKDF2-HMAC-SHA256; session tokens are stored only as SHA-256 hashes. The optional `API_ACCESS_TOKEN` remains a master/service credential. In production, keep it private and use HTTPS. Workspace-level tenant isolation, password recovery, email verification and enterprise SSO are not part of this release. TOTP MFA is available when `MFA_ENCRYPTION_KEY` is configured.
+The last active administrator in each workspace cannot be demoted or disabled. User passwords are stored using PBKDF2-HMAC-SHA256; session tokens are stored only as SHA-256 hashes. The optional `API_ACCESS_TOKEN` remains a master/service credential. In production, keep it private and use HTTPS. Workspace data is stored in separate SQLite databases; each account can administer users only in its own workspace. Password recovery, email verification and enterprise SSO are not part of this release. TOTP MFA is available when `MFA_ENCRYPTION_KEY` is configured.
 
 ## Enable API authentication
 
@@ -108,6 +110,8 @@ API_ACCESS_TOKEN=YOUR_LONG_RANDOM_TOKEN
 
 The application refuses to start in production mode if the token is missing. Production first-admin bootstrap must include this master token; subsequent user login uses individual sessions. Keep the master token private and use HTTPS behind a correctly configured reverse proxy before exposing the service publicly. Development mode without a token is intended for localhost only.
 
+Administrators can provision a new isolated workspace and its first administrator with `POST /api/v1/workspaces` using `name`, `owner_email` and `owner_password`. The new owner signs in separately; their records and user administration are isolated from the creating workspace. `GET /api/v1/workspaces/current` reports the active workspace.
+
 ## API endpoints
 
 | Endpoint | Purpose |
@@ -134,6 +138,8 @@ The application refuses to start in production mode if the token is missing. Pro
 | `POST /api/v1/auth/login` | Create an expiring bearer session |
 | `GET /api/v1/auth/me` | Current authenticated identity and role |
 | `POST /api/v1/auth/logout` | Revoke current bearer session |
+| `GET /api/v1/workspaces/current` | Read the authenticated workspace |
+| `POST /api/v1/workspaces` | Create an isolated workspace and its first administrator |
 | `GET /api/v1/auth/mfa` | Read current account MFA status |
 | `POST /api/v1/auth/mfa/setup` | Begin TOTP enrollment and return secret/otpauth URI |
 | `POST /api/v1/auth/mfa/confirm` | Confirm enrollment and issue one-time recovery codes |
