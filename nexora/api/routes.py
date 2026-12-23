@@ -315,3 +315,17 @@ def get_agent_workflow(workflow_id: str) -> dict[str, object]:
     if workflow is None:
         raise HTTPException(status_code=404, detail="Agent workflow not found")
     return workflow
+
+
+class EEGSignalInput(BaseModel):
+    samples: list[float] = Field(min_length=32, max_length=1024)
+    sampling_rate_hz: float = Field(ge=90, le=1000)
+
+
+@router.post("/bci/eeg/bandpower", tags=["brain-computer-interface"])
+def estimate_eeg_bandpower_api(payload: EEGSignalInput) -> dict[str, object]:
+    from nexora.bci.signal import estimate_eeg_bandpower
+    try:
+        return estimate_eeg_bandpower(payload.samples, payload.sampling_rate_hz)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
