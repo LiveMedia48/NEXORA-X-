@@ -6,36 +6,33 @@ Created by **Mani Thrissur 48** · GitHub: [@LiveMedia48](https://github.com/Liv
 
 NEXORA-X is a modular platform for researching and integrating emerging technologies: AI, AGI research, autonomous agents, robotics, quantum computing, cybersecurity, biotechnology, spatial computing, digital twins, brain-computer interfaces, edge AI/IoT, advanced materials, future energy, space technology and advanced computing.
 
- > **Status: Working modular prototype (v0.1.0).** The repository now includes a runnable FastAPI backend, browser dashboard, SQLite storage, optional AI provider adapter, digital-twin state engine, defensive baseline checks, software-only robotics/quantum demos, automated tests and CI. This is not yet a production-ready, fully integrated 2026–2036 ecosystem; roadmap entries are not claims that external hardware or services are connected.
+> **Status: Working modular prototype (v0.2.0).** The repository contains a runnable FastAPI backend, browser dashboard, SQLite persistence, durable agent task history, a permission-gated local tool runtime, optional bearer-token API protection, an optional OpenAI adapter, digital-twin state storage, defensive baseline checks, software-only robotics/quantum demos, automated tests and CI. It is not yet a production-ready, fully integrated 2026–2036 ecosystem.
 
 ## Current features
 
-- Browser control dashboard at `http://127.0.0.1:8000/dashboard`.
-- SQLite persistence for research notes and digital-twin snapshots.
-- Local AI demo provider; optional OpenAI Responses API adapter using the operator's own `OPENAI_API_KEY`.
-- Digital-twin state API, defensive configuration baseline checks, robot command simulator and quantum gate-sequence validator.
-- Dockerfile and GitHub Actions CI workflow.
+- Dashboard: `http://127.0.0.1:8000/dashboard`
+- API docs: `http://127.0.0.1:8000/docs`
+- SQLite persistence for research notes, digital-twin snapshots and agent tasks.
+- Agent task listing and lookup across application restarts.
+- Allow-listed local agent tools; energy simulation requires explicit approval.
+- Optional bearer-token protection for every `/api/*` endpoint.
+- Production mode refuses to start without an API access token.
+- Local AI demo; optional OpenAI Responses API adapter using the operator's own `OPENAI_API_KEY`.
+- Deterministic energy simulation, defensive configuration baseline, robot simulator and quantum gate validator.
+- GitHub Actions CI and Dockerfile.
 
-- FastAPI service with root and health endpoints.
-- Technology capability catalog: `GET /api/v1/capabilities`.
-- Environment-based configuration.
-- No API key required to run the local foundation.
-- Automated API smoke tests and secret-safe Git configuration.
-
-See [implementation status](docs/IMPLEMENTATION_STATUS.md) for the exact boundary between implemented features and roadmap items.
-
-## Planned technology domains
+## Technology domains
 
 AI and AGI research · Agent orchestration · Robotics and Physical AI · Quantum computing · Defensive cybersecurity · Biotechnology and Bio-AI · Spatial computing/XR · Digital twins · Brain-computer interfaces · Edge AI and IoT · Nanotechnology and advanced materials · Future energy · Space technology · Neuromorphic and photonic computing.
 
-These areas will be implemented incrementally. Hardware-dependent and provider-dependent capabilities require their respective devices, drivers, SDKs, accounts, permissions or services.
+A domain appearing in the catalog does not mean its physical hardware, cloud provider, laboratory system or specialist software is already integrated. See [implementation status](docs/IMPLEMENTATION_STATUS.md) for the exact boundary.
 
 ## Requirements
 
 - Python 3.11+
-- Internet access to install packages and to use optional external integrations
+- Internet access to install packages and use optional external integrations
 
-## Run on Windows (PowerShell)
+## Run on Windows PowerShell
 
 ```powershell
 git clone https://github.com/LiveMedia48/NEXORA-X-.git
@@ -48,24 +45,61 @@ Copy-Item .env.example .env
 uvicorn nexora.main:app --reload
 ```
 
-Open:
-- API: http://127.0.0.1:8000
-- Dashboard: http://127.0.0.1:8000/dashboard
-- Interactive API documentation: http://127.0.0.1:8000/docs
-- Health: http://127.0.0.1:8000/health
-- Capability catalog: http://127.0.0.1:8000/api/v1/capabilities
+Open the dashboard at `http://127.0.0.1:8000/dashboard`.
 
-Run tests:
+## Enable API authentication
+
+Generate a strong random token:
 
 ```powershell
-pytest
+python -c "import secrets; print(secrets.token_urlsafe(48))"
 ```
+
+Copy the generated value into your local, untracked `.env` file:
+
+```dotenv
+API_ACCESS_TOKEN=PASTE_YOUR_RANDOM_TOKEN_HERE
+```
+
+Restart the server. All `/api/*` requests now require:
+
+```http
+Authorization: Bearer YOUR_TOKEN
+```
+
+For production, set both:
+
+```dotenv
+APP_ENV=production
+API_ACCESS_TOKEN=YOUR_LONG_RANDOM_TOKEN
+```
+
+The application refuses to start in production mode if the token is missing. Keep the token private and use HTTPS behind a correctly configured reverse proxy before exposing the service publicly. Development mode without a token is intended for localhost only.
+
+## API endpoints
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /health` | Health check |
+| `GET /api/v1/capabilities` | Technology catalog |
+| `GET, POST /api/v1/storage/research-notes` | Persistent research notes |
+| `POST /api/v1/agents/tasks` | Execute an allow-listed agent tool |
+| `GET /api/v1/agents/tasks` | Recent durable task history |
+| `GET /api/v1/agents/tasks/{task_id}` | Read a task result |
+| `GET /api/v1/agents/permissions` | Tool permission list |
+| `POST /api/v1/ai/generate` | Local demo or optional OpenAI generation |
+| `POST /api/v1/digital-twins/state` | Save twin state |
+| `GET /api/v1/digital-twins/{twin_id}` | Read twin state |
+| `POST /api/v1/simulations/energy-balance` | Energy balance simulation |
+| `POST /api/v1/hardware/robot-simulator` | Software-only robot demo |
+| `POST /api/v1/quantum/circuit-validation` | Quantum gate validation |
+| `POST /api/v1/security/baseline` | Defensive configuration checklist |
+| `GET /api/v1/security/audit-events` | In-memory security audit events |
+| `GET /api/v1/system/diagnostics` | Basic runtime diagnostics |
 
 ## API keys and external services
 
-The local foundation runs without API keys or paid subscriptions. When an optional module uses an external AI provider, cloud platform, database, robot, XR/BCI device or other service, each installer/developer must provide their **own** API keys, tokens, account credentials, database connection details, hardware drivers/SDKs and permissions as applicable.
-
-Each integration must document its exact environment-variable names and setup requirements. Use `.env.example` as a template and store real values only in your local, untracked `.env` file. Never commit secrets, expose private keys in frontend code, or print credentials in logs.
+The local foundation runs without API keys or paid subscriptions. When an optional module uses an external AI provider, cloud platform, database, robot, XR/BCI device or other service, each installer/developer must provide their own credentials, SDKs, drivers and permissions. Store real values only in your local, untracked `.env`; never commit secrets or expose provider keys in frontend code.
 
 ## Security principles
 
@@ -74,12 +108,11 @@ Each integration must document its exact environment-variable names and setup re
 - Validate inputs and audit security-relevant actions.
 - Clearly label experimental and simulated capabilities.
 - Require explicit operator approval and safety controls before autonomous actions can affect real-world devices.
+- Do not expose development mode without authentication to a public network.
 
 ## License
 
-Licensed under **GNU Affero General Public License v3.0 only (AGPL-3.0-only)**. See [LICENSE](LICENSE).
-
-Copyright © 2026 Mani Thrissur 48. All rights reserved except for rights expressly granted under the license. The software license does not automatically grant rights to use project names, logos or trademarks.
+Licensed under **GNU Affero General Public License v3.0 only (AGPL-3.0-only)**. See [LICENSE](LICENSE). Copyright © 2026 Mani Thrissur 48. The software license does not automatically grant rights to use project names, logos or trademarks.
 
 ## Contributions
 
