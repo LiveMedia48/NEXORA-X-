@@ -76,3 +76,20 @@ def test_agent_workflow_history_is_persistent():
     response = client.get("/api/v1/agents/workflows?limit=5")
     assert response.status_code == 200
     assert response.json()["count"] >= 1
+
+
+def test_agent_workflow_can_run_domain_research_tools():
+    response = client.post("/api/v1/agents/workflows", json={
+        "agent_name": "domain-research-agent",
+        "steps": [
+            {"tool_name": "dna_sequence_analysis", "input_data": {"sequence": "ACGTACGT"}},
+            {"tool_name": "xrd_d_spacing",
+             "input_data": {"wavelength_angstrom": 1.5406, "two_theta_deg": 60}},
+            {"tool_name": "circular_orbit", "input_data": {"altitude_km": 400}}
+        ]
+    })
+    assert response.status_code == 200
+    data = response.json()
+    assert data["status"] == "completed"
+    assert data["results"][0]["result"]["length"] == 8
+    assert data["results"][2]["result"]["orbital_period_minutes"] > 90
