@@ -109,6 +109,19 @@ class SQLiteStore:
             ],
         }
 
+    def health_check(self) -> dict[str, Any]:
+        with self._lock, self._db() as db:
+            integrity = str(db.execute("PRAGMA quick_check").fetchone()[0])
+            foreign_key_violations = len(db.execute("PRAGMA foreign_key_check").fetchall())
+            version = int(db.execute("PRAGMA user_version").fetchone()[0])
+        healthy = integrity == "ok" and foreign_key_violations == 0
+        return {
+            "status": "ready" if healthy else "unhealthy",
+            "integrity": integrity,
+            "foreign_key_violations": foreign_key_violations,
+            "schema_version": version,
+        }
+
     def create_note(self, title: str, body: str, tags: list[str], created_at: str) -> dict[str, Any]:
         with self._lock, self._db() as db:
             cursor = db.execute(
