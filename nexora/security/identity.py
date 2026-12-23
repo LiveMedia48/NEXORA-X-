@@ -126,6 +126,19 @@ class IdentityStore:
                 UNIQUE(issuer,user_id)
             )""")
             db.execute("CREATE INDEX IF NOT EXISTS idx_oidc_identity_user ON oidc_identities(user_id)")
+            db.execute("""CREATE TABLE IF NOT EXISTS scim_identities (
+                scim_id TEXT NOT NULL,
+                workspace_id TEXT NOT NULL,
+                external_id TEXT NOT NULL,
+                user_id TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+                display_name TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                PRIMARY KEY(workspace_id,scim_id),
+                UNIQUE(workspace_id,external_id),
+                UNIQUE(workspace_id,user_id)
+            )""")
+            db.execute("CREATE INDEX IF NOT EXISTS idx_scim_identity_user ON scim_identities(user_id)")
 
     def _connect(self) -> sqlite3.Connection:
         db = sqlite3.connect(self.path, uri=self._uri, check_same_thread=False, timeout=10)
@@ -250,6 +263,171 @@ class IdentityStore:
         except sqlite3.IntegrityError as exc:
             raise ValueError("A user with this email already exists") from exc
         return self._public_user(row)
+
+    def provision_scim_user(self, external_id: str, email: str,
+                            display_name: str = "", active: bool = True,
+                            workspace_id: str = "default") -> dict[str, Any]:
+        clean_external = external_id.strip() if isinstance(external_id, str) else ""
+        clean_name = display_name.strip() if isinstance(display_name, str) else ""
+        if not 1 <= len(clean_external) <= 255:
+            raise ValueError("SCIM externalId must contain 1 to 255 characters")
+        if len(clean_name) > 200:
+            raise ValueError("SCIM displayName must not exceed 200 characters")
+        normalized = self._email(email)
+        now = _now()
+        with self._db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if not db.execute("SELECT 1 FROM workspaces WHERE workspace_id=?",
+                              (workspace_id,)).fetchone():
+                raise ValueError("SCIM workspace not found")
+            mapping = db.execute(
+                "SELECT * FROM scim_identities WHERE workspace_id=? AND external_id=?",
+                (workspace_id, clean_external),
+            ).fetchone()
+            if mapping:
+                user = db.execute("SELECT * FROM users WHERE user_id=?",
+                                  (mapping["user_id"],)).fetchone()
+                if user is None or user["email"] != normalized:
+                    raise ValueError("SCIM externalId is already linked to a different account")
+                scim_id = mapping["scim_id"]
+            else:
+                user = db.execute(
+                    "SELECT * FROM users WHERE email=? AND workspace_id=?",
+                    (normalized, workspace_id),
+                ).fetchone()
+                if user is not None and not user["email_verified"]:
+                    raise PermissionError("SCIM can link only an email-verified existing account")
+                if user is None:
+                    password_hash, salt = _password_record(secrets.token_urlsafe(48))
+                    user_id = str(uuid4())
+                    db.execute("""INSERT INTO users
+                        (user_id,email,password_hash,password_salt,role,disabled,created_at,
+                         updated_at,workspace_id,email_verified)
+                        VALUES(?,?,?,?, 'viewer',?,?,?, ?,1)""",
+                        (user_id, normalized, password_hash, salt, int(not active),
+                         now, now, workspace_id))
+                    user = db.execute("SELECT * FROM users WHERE user_id=?",
+                                      (user_id,)).fetchone()
+                scim_id = str(uuid4())
+                db.execute("""INSERT INTO scim_identities
+                    (scim_id,workspace_id,external_id,user_id,display_name,created_at,updated_at)
+                    VALUES(?,?,?,?,?,?,?)""",
+                    (scim_id, workspace_id, clean_external, user["user_id"],
+                     clean_name, now, now))
+            if bool(user["disabled"]) != (not active):
+                if not active and user["role"] == "admin":
+                    admins = db.execute(
+                        "SELECT COUNT(*) FROM users WHERE workspace_id=? AND role='admin' AND disabled=0",
+                        (workspace_id,),
+                    ).fetchone()[0]
+                    if admins <= 1:
+                        raise ValueError("SCIM cannot deactivate the last active workspace administrator")
+                db.execute("UPDATE users SET disabled=?,updated_at=? WHERE user_id=?",
+                           (int(not active), now, user["user_id"]))
+                if not active:
+                    db.execute("UPDATE api_sessions SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL",
+                               (now, user["user_id"]))
+            db.execute("""UPDATE scim_identities SET display_name=?,updated_at=?
+                          WHERE workspace_id=? AND scim_id=?""",
+                       (clean_name, now, workspace_id, scim_id))
+            mapping = db.execute(
+                "SELECT * FROM scim_identities WHERE workspace_id=? AND scim_id=?",
+                (workspace_id, scim_id),
+            ).fetchone()
+            user = db.execute("SELECT * FROM users WHERE user_id=?",
+                              (mapping["user_id"],)).fetchone()
+        return self._public_scim_user(mapping, user)
+
+    @staticmethod
+    def _public_scim_user(mapping: sqlite3.Row,
+                          user: sqlite3.Row) -> dict[str, Any]:
+        return {
+            "id": mapping["scim_id"],
+            "external_id": mapping["external_id"],
+            "display_name": mapping["display_name"],
+            "active": not bool(user["disabled"]),
+            "user": IdentityStore._public_user(user),
+            "created_at": mapping["created_at"],
+            "updated_at": mapping["updated_at"],
+        }
+
+    def get_scim_user(self, scim_id: str,
+                      workspace_id: str = "default") -> dict[str, Any] | None:
+        with self._db() as db:
+            row = db.execute("""SELECT s.*,u.* FROM scim_identities s
+                JOIN users u ON u.user_id=s.user_id
+                WHERE s.workspace_id=? AND s.scim_id=?""",
+                (workspace_id, scim_id)).fetchone()
+        if row is None:
+            return None
+        return {
+            "id": row["scim_id"], "external_id": row["external_id"],
+            "display_name": row["display_name"], "active": not bool(row["disabled"]),
+            "user": self._public_user(row), "created_at": row["created_at"],
+            "updated_at": row["updated_at"],
+        }
+
+    def list_scim_users(self, limit: int = 100,
+                        workspace_id: str = "default") -> list[dict[str, Any]]:
+        bounded = max(1, min(int(limit), 200))
+        with self._db() as db:
+            rows = db.execute("""SELECT s.*,u.* FROM scim_identities s
+                JOIN users u ON u.user_id=s.user_id
+                WHERE s.workspace_id=? ORDER BY s.created_at LIMIT ?""",
+                (workspace_id, bounded)).fetchall()
+        return [{
+            "id": row["scim_id"], "external_id": row["external_id"],
+            "display_name": row["display_name"], "active": not bool(row["disabled"]),
+            "user": self._public_user(row), "created_at": row["created_at"],
+            "updated_at": row["updated_at"],
+        } for row in rows]
+
+    def update_scim_user(self, scim_id: str, workspace_id: str = "default",
+                         active: bool | None = None,
+                         display_name: str | None = None) -> dict[str, Any] | None:
+        if active is None and display_name is None:
+            raise ValueError("SCIM update must change active or displayName")
+        clean_name = None
+        if display_name is not None:
+            clean_name = display_name.strip()
+            if len(clean_name) > 200:
+                raise ValueError("SCIM displayName must not exceed 200 characters")
+        now = _now()
+        with self._db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("""SELECT s.*,u.* FROM scim_identities s
+                JOIN users u ON u.user_id=s.user_id
+                WHERE s.workspace_id=? AND s.scim_id=?""",
+                (workspace_id, scim_id)).fetchone()
+            if row is None:
+                return None
+            if active is not None and bool(row["disabled"]) == active:
+                if not active and row["role"] == "admin":
+                    admins = db.execute(
+                        "SELECT COUNT(*) FROM users WHERE workspace_id=? AND role='admin' AND disabled=0",
+                        (workspace_id,),
+                    ).fetchone()[0]
+                    if admins <= 1:
+                        raise ValueError("SCIM cannot deactivate the last active workspace administrator")
+                db.execute("UPDATE users SET disabled=?,updated_at=? WHERE user_id=?",
+                           (int(not active), now, row["user_id"]))
+                if not active:
+                    db.execute("UPDATE api_sessions SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL",
+                               (now, row["user_id"]))
+            if clean_name is not None:
+                db.execute("""UPDATE scim_identities SET display_name=?,updated_at=?
+                              WHERE workspace_id=? AND scim_id=?""",
+                           (clean_name, now, workspace_id, scim_id))
+            updated = db.execute("""SELECT s.*,u.* FROM scim_identities s
+                JOIN users u ON u.user_id=s.user_id
+                WHERE s.workspace_id=? AND s.scim_id=?""",
+                (workspace_id, scim_id)).fetchone()
+        return {
+            "id": updated["scim_id"], "external_id": updated["external_id"],
+            "display_name": updated["display_name"], "active": not bool(updated["disabled"]),
+            "user": self._public_user(updated), "created_at": updated["created_at"],
+            "updated_at": updated["updated_at"],
+        }
 
     def login_oidc(self, issuer: str, subject: str, email: str,
                    email_verified: bool, workspace_id: str = "default",
