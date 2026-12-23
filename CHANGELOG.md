@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.10.0 — 2026-12-23
+
+- Added bounded model-driven function calling for OpenAI Responses, Anthropic Messages and Gemini function declarations.
+- AI agents can execute only explicitly registered tools that do not require operator approval; energy and robot tools remain excluded.
+- Added allow-list selection, a five-call ceiling, argument/output size limits, sanitized provider errors and audit events for tool execution/failure.
+- Added safe AI tool catalog and authenticated agent-run API with provider round-trip regression tests.
+
 ## 0.9.0 — 2026-12-23
 
 - Added workspace records and tenant-scoped user administration with per-workspace last-admin safeguards.
