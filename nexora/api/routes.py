@@ -336,3 +336,16 @@ def get_twin_history(twin_id: str,
                      limit: int = Query(default=50, ge=1, le=200)) -> dict[str, object]:
     items = store.list_twin_history(twin_id, limit)
     return {"twin_id": twin_id, "count": len(items), "items": items}
+
+
+class SourceAuditInput(BaseModel):
+    source: str = Field(min_length=1, max_length=1_000_000)
+
+
+@router.post("/security/code-audit", tags=["security"])
+def static_code_audit(payload: SourceAuditInput) -> dict[str, object]:
+    from nexora.cybersecurity.code_audit import audit_source
+    try:
+        return audit_source(payload.source)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
