@@ -6,7 +6,7 @@ Created by **Mani Thrissur 48** · GitHub: [@LiveMedia48](https://github.com/Liv
 
 NEXORA-X is a modular platform for researching and integrating emerging technologies: AI, AGI research, autonomous agents, robotics, quantum computing, cybersecurity, biotechnology, spatial computing, digital twins, brain-computer interfaces, edge AI/IoT, advanced materials, future energy, space technology and advanced computing.
 
-> **Version: 0.23.0.** The repository contains a runnable FastAPI backend, browser dashboard, SQLite persistence, durable agent task history, a permission-gated local tool runtime, optional bearer-token API protection, Ollama/OpenAI/Anthropic/Gemini AI adapters, digital-twin history, dependency-aware agent workflow DAGs with bounded parallel execution, research calculators across multiple technology domains, secure Docker deployment and automated CI tests.
+> **Version: 0.24.0.** The repository contains a runnable FastAPI backend, browser dashboard, SQLite persistence, durable agent task history, a permission-gated local tool runtime, optional bearer-token API protection, Ollama/OpenAI/Anthropic/Gemini AI adapters, digital-twin history, dependency-aware agent workflow DAGs with bounded parallel execution, research calculators across multiple technology domains, secure Docker deployment and automated CI tests.
 
 ## Current features
 
@@ -234,6 +234,10 @@ Intervals are bounded to 30 seconds–30 days. Sensitive tools still require exp
 ## AI model lifecycle governance
 
 Registered models start in development. An administrator can move a model to candidate and then production only after its latest evaluation run has zero failed cases and meets AI_MODEL_PROMOTION_MIN_PASS_RATE (default 0.90). Only one model per provider can be in production; promoting a replacement moves the previous production model to candidate. Disabling a production model also demotes it to candidate. Every stage change records actor, timestamp and reason. Set AI_MODEL_PROMOTION_MIN_PASS_RATE in the environment to tune the threshold between 0.50 and 1.00.
+
+## Encrypted workspace backups
+
+Set BACKUP_ENCRYPTION_PASSPHRASE in the PowerShell session before running scripts/backup.ps1 and use the same passphrase when running scripts/restore.ps1. Backups are written as .nxbak archives encrypted with AES-256-GCM and PBKDF2-HMAC-SHA256 key derivation. Use a long unique passphrase and store it separately from the backup file. If the passphrase is lost, the encrypted backup cannot be restored. This encrypts backup archives only; live SQLite database files still require operating-system or volume-level encryption.
 
 ## SCIM 2.0 identity provisioning
 
