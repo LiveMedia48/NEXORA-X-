@@ -81,7 +81,9 @@ The Compose file intentionally binds to loopback. If publishing behind a reverse
 - Add request-size limits, rate limiting, monitoring and access logs at the proxy.
 - Store `API_ACCESS_TOKEN` in the deployment platform's secret manager.
 - Restrict dashboard and API access to intended operators.
+- Set TRUSTED_PROXY_IPS to a JSON list of exact proxy IPs/CIDRs (for example ["10.0.0.10","10.0.1.0/24"]). Only those peers may supply X-Forwarded-For. Leave it empty for direct connections; never trust forwarded headers from arbitrary peers.
+- Production mode disables /docs, /redoc and /openapi.json. The dashboard loads JavaScript from a separate same-origin asset under a restrictive Content-Security-Policy.
 - Back up and protect the SQLite volume.
 - Perform a threat model and independent security review before production use.
 
-The current token is a single shared operator credential, not multi-user identity management. Do not share it among untrusted users.
+The current token is a single shared operator credential, not multi-user identity management. Do not share it among untrusted users. SQLite restore attempts BEGIN EXCLUSIVE and aborts when a writer holds the database; restore must still be performed with the application stopped because an idle process may not hold a SQLite write lock.
