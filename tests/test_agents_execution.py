@@ -69,7 +69,10 @@ def test_agent_workflow_stops_at_unapproved_tool():
     assert response.status_code == 200
     workflow = response.json()
     assert workflow["status"] == "blocked"
-    assert len(workflow["results"]) == 2
+    assert len(workflow["results"]) == 3
+    assert [item["status"] for item in workflow["results"]] == [
+        "completed", "blocked", "skipped"
+    ]
 
 
 def test_agent_workflow_history_is_persistent():
