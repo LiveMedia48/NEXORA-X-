@@ -1,11 +1,13 @@
-"""SQLite persistence for research notes and digital-twin snapshots."""
+"""SQLite persistence for research notes, digital twins and agent tasks."""
 from __future__ import annotations
+
 import json
 import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
 from threading import RLock
 from typing import Any
+
 
 class SQLiteStore:
     def __init__(self, database_path: str = "data/nexora.db") -> None:
@@ -38,9 +40,15 @@ class SQLiteStore:
             db.execute("""CREATE TABLE IF NOT EXISTS twin_snapshots (
                 twin_id TEXT PRIMARY KEY, state_json TEXT NOT NULL, updated_at TEXT NOT NULL
             )""")
+            db.execute("""CREATE TABLE IF NOT EXISTS agent_tasks (
+                task_id TEXT PRIMARY KEY, agent_name TEXT NOT NULL, tool_name TEXT NOT NULL,
+                input_json TEXT NOT NULL, status TEXT NOT NULL, created_at TEXT NOT NULL,
+                result_json TEXT, error TEXT
+            )""")
+            db.execute("CREATE INDEX IF NOT EXISTS idx_agent_tasks_created ON agent_tasks(created_at)")
 
     def create_note(self, title: str, body: str, tags: list[str], created_at: str) -> dict[str, Any]:
-        with self._lock, self._connect() as db:
+        with self._lock, self._db() as db:
             cursor = db.execute(
                 "INSERT INTO research_notes(title,body,tags_json,created_at) VALUES(?,?,?,?)",
                 (title, body, json.dumps(tags), created_at))
@@ -54,24 +62,66 @@ class SQLiteStore:
             sql += " WHERE title LIKE ? OR body LIKE ?"
             params = (f"%{query}%", f"%{query}%")
         sql += " ORDER BY id DESC"
-        with self._lock, self._connect() as db:
+        with self._lock, self._db() as db:
             rows = db.execute(sql, params).fetchall()
         return [{"id": r["id"], "title": r["title"], "body": r["body"],
                  "tags": json.loads(r["tags_json"]), "created_at": r["created_at"]} for r in rows]
 
     def save_twin(self, twin_id: str, state: dict[str, Any], updated_at: str) -> None:
-        with self._lock, self._connect() as db:
+        with self._lock, self._db() as db:
             db.execute("""INSERT INTO twin_snapshots(twin_id,state_json,updated_at)
                 VALUES(?,?,?) ON CONFLICT(twin_id) DO UPDATE SET
                 state_json=excluded.state_json, updated_at=excluded.updated_at""",
                 (twin_id, json.dumps(state), updated_at))
 
     def get_twin(self, twin_id: str) -> dict[str, Any] | None:
-        with self._lock, self._connect() as db:
+        with self._lock, self._db() as db:
             row = db.execute("SELECT * FROM twin_snapshots WHERE twin_id=?", (twin_id,)).fetchone()
         if row is None:
             return None
         return {"twin_id": row["twin_id"], "state": json.loads(row["state_json"]),
                 "updated_at": row["updated_at"]}
+
+    @staticmethod
+    def _task_dict(row: sqlite3.Row) -> dict[str, Any]:
+        return {
+            "task_id": row["task_id"], "agent_name": row["agent_name"],
+            "tool_name": row["tool_name"], "input_data": json.loads(row["input_json"]),
+            "status": row["status"], "created_at": row["created_at"],
+            "result": json.loads(row["result_json"]) if row["result_json"] else None,
+            "error": row["error"],
+        }
+
+    def create_task(self, task: dict[str, Any]) -> dict[str, Any]:
+        with self._lock, self._db() as db:
+            db.execute("""INSERT INTO agent_tasks
+                (task_id,agent_name,tool_name,input_json,status,created_at,result_json,error)
+                VALUES(?,?,?,?,?,?,?,?)""", (
+                task["task_id"], task["agent_name"], task["tool_name"],
+                json.dumps(task["input_data"]), task["status"], task["created_at"],
+                json.dumps(task["result"]) if task.get("result") is not None else None,
+                task.get("error")))
+        return task
+
+    def update_task(self, task_id: str, status: str,
+                    result: dict[str, Any] | None = None, error: str | None = None) -> None:
+        with self._lock, self._db() as db:
+            db.execute("""UPDATE agent_tasks SET status=?,result_json=?,error=?
+                WHERE task_id=?""", (status, json.dumps(result) if result is not None else None,
+                error, task_id))
+
+    def get_task(self, task_id: str) -> dict[str, Any] | None:
+        with self._lock, self._db() as db:
+            row = db.execute("SELECT * FROM agent_tasks WHERE task_id=?", (task_id,)).fetchone()
+        return self._task_dict(row) if row else None
+
+    def list_tasks(self, limit: int = 50) -> list[dict[str, Any]]:
+        bounded = max(1, min(int(limit), 200))
+        with self._lock, self._db() as db:
+            rows = db.execute(
+                "SELECT * FROM agent_tasks ORDER BY created_at DESC LIMIT ?", (bounded,)
+            ).fetchall()
+        return [self._task_dict(row) for row in rows]
+
 
 store = SQLiteStore()
