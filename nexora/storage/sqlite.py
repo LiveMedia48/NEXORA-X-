@@ -47,7 +47,7 @@ class SQLiteStore:
 
     def _initialize(self) -> None:
         with self._lock, self._db() as db:
-            current_version = db.execute("PRAGMA user_version").fetchone()[0]
+            current_version = int(db.execute("PRAGMA user_version").fetchone()[0])
             if current_version > self.SCHEMA_VERSION:
                 raise RuntimeError(
                     f"Database schema {current_version} is newer than supported schema "
@@ -89,11 +89,33 @@ class SQLiteStore:
                 steps_json TEXT NOT NULL, result_json TEXT, error TEXT
             )""")
             db.execute("CREATE INDEX IF NOT EXISTS idx_agent_workflows_created ON agent_workflows(created_at)")
-            db.execute(f"PRAGMA user_version={self.SCHEMA_VERSION}")
-            db.execute(
-                "INSERT OR IGNORE INTO schema_migrations(version,name,applied_at) VALUES(?,?,?)",
-                (self.SCHEMA_VERSION, "initial_schema", datetime.now(timezone.utc).isoformat()),
-            )
+
+            if current_version < 1:
+                db.execute(
+                    "INSERT OR IGNORE INTO schema_migrations(version,name,applied_at) VALUES(?,?,?)",
+                    (1, "initial_schema", datetime.now(timezone.utc).isoformat()),
+                )
+                db.execute("PRAGMA user_version=1")
+                current_version = 1
+
+            if current_version < 2:
+                existing = {row["name"] for row in db.execute("PRAGMA table_info(agent_tasks)")}
+                additions = {
+                    "attempts": "INTEGER NOT NULL DEFAULT 0",
+                    "max_attempts": "INTEGER NOT NULL DEFAULT 3",
+                    "worker_id": "TEXT",
+                    "lease_expires_at": "TEXT",
+                    "updated_at": "TEXT NOT NULL DEFAULT ''",
+                }
+                for column, definition in additions.items():
+                    if column not in existing:
+                        db.execute(f"ALTER TABLE agent_tasks ADD COLUMN {column} {definition}")
+                db.execute("UPDATE agent_tasks SET updated_at=created_at WHERE updated_at=''")
+                db.execute(
+                    "INSERT OR IGNORE INTO schema_migrations(version,name,applied_at) VALUES(?,?,?)",
+                    (2, "durable_agent_queue_leases", datetime.now(timezone.utc).isoformat()),
+                )
+                db.execute("PRAGMA user_version=2")
 
     def schema_info(self) -> dict[str, Any]:
         with self._lock, self._db() as db:
@@ -177,7 +199,8 @@ class SQLiteStore:
             "tool_name": row["tool_name"], "input_data": json.loads(row["input_json"]),
             "status": row["status"], "created_at": row["created_at"],
             "result": json.loads(row["result_json"]) if row["result_json"] else None,
-            "error": row["error"],
+            "error": row["error"], "worker_id": row["worker_id"],
+            "attempts": row["attempts"], "max_attempts": row["max_attempts"],
         }
 
     def create_task(self, task: dict[str, Any]) -> dict[str, Any]:
@@ -273,58 +296,105 @@ class SQLiteStore:
 
 
 
-    def enqueue_task(self, task: dict[str, Any]) -> dict[str, Any]:
+    def enqueue_task(self, task: dict[str, Any], max_attempts: int = 3) -> dict[str, Any]:
+        if not 1 <= max_attempts <= 10:
+            raise ValueError("max_attempts must be between 1 and 10")
         queued = dict(task)
         queued["status"] = "queued"
         with self._lock, self._db() as db:
             db.execute("""INSERT INTO agent_tasks
-                (task_id,agent_name,tool_name,input_json,status,created_at,result_json,error)
-                VALUES(?,?,?,?,?,?,NULL,NULL)""",
+                (task_id,agent_name,tool_name,input_json,status,created_at,result_json,error,
+                 attempts,max_attempts,updated_at)
+                VALUES(?,?,?,?,?,?,NULL,NULL,0,?,?)""",
                 (queued["task_id"], queued["agent_name"], queued["tool_name"],
-                 json.dumps(queued["input_data"]), "queued", queued["created_at"]))
+                 json.dumps(queued["input_data"]), "queued", queued["created_at"],
+                 max_attempts, queued["created_at"]))
         return queued
 
-    def claim_next_task(self) -> dict[str, Any] | None:
+    def claim_next_task(self, worker_id: str, lease_seconds: int = 60) -> dict[str, Any] | None:
+        if not worker_id or not 1 <= lease_seconds <= 3600:
+            raise ValueError("worker_id and a lease between 1 and 3600 seconds are required")
+        now = datetime.now(timezone.utc)
+        now_text = now.isoformat()
+        lease_until = (now.timestamp() + lease_seconds)
+        lease_text = datetime.fromtimestamp(lease_until, timezone.utc).isoformat()
         with self._lock, self._db() as db:
-            row = db.execute("SELECT task_id FROM agent_tasks WHERE status='queued' "
-                             "ORDER BY created_at ASC LIMIT 1").fetchone()
+            db.execute("BEGIN IMMEDIATE")
+            expired = db.execute(
+                "SELECT task_id,attempts,max_attempts FROM agent_tasks "
+                "WHERE status='running' AND lease_expires_at IS NOT NULL AND lease_expires_at<=?",
+                (now_text,),
+            ).fetchall()
+            for item in expired:
+                terminal = item["attempts"] >= item["max_attempts"]
+                db.execute(
+                    "UPDATE agent_tasks SET status=?,worker_id=NULL,lease_expires_at=NULL,"
+                    "error=?,updated_at=? WHERE task_id=? AND status='running'",
+                    ("failed" if terminal else "queued",
+                     "Worker lease expired after maximum attempts" if terminal else None,
+                     now_text, item["task_id"]),
+                )
+            row = db.execute(
+                "SELECT task_id FROM agent_tasks WHERE status='queued' "
+                "ORDER BY created_at ASC,task_id ASC LIMIT 1"
+            ).fetchone()
             if row is None:
                 return None
-            changed = db.execute("UPDATE agent_tasks SET status='running' "
-                                 "WHERE task_id=? AND status='queued'", (row["task_id"],))
+            changed = db.execute(
+                "UPDATE agent_tasks SET status='running',worker_id=?,lease_expires_at=?,"
+                "attempts=attempts+1,updated_at=?,error=NULL "
+                "WHERE task_id=? AND status='queued'",
+                (worker_id, lease_text, now_text, row["task_id"]),
+            )
             if changed.rowcount != 1:
                 return None
             claimed = db.execute("SELECT * FROM agent_tasks WHERE task_id=?",
                                  (row["task_id"],)).fetchone()
         return self._task_dict(claimed) if claimed else None
 
-    def finish_queued_task(self, task_id: str, status: str,
+    def finish_queued_task(self, task_id: str, worker_id: str, status: str,
                            result: dict[str, Any] | None = None,
-                           error: str | None = None) -> None:
+                           error: str | None = None) -> bool:
         if status not in {"completed", "failed"}:
             raise ValueError("Invalid terminal task status")
         with self._lock, self._db() as db:
-            db.execute("UPDATE agent_tasks SET status=?,result_json=?,error=? "
-                       "WHERE task_id=? AND status='running'",
-                       (status, json.dumps(result) if result is not None else None,
-                        error, task_id))
+            changed = db.execute(
+                "UPDATE agent_tasks SET status=?,result_json=?,error=?,worker_id=NULL,"
+                "lease_expires_at=NULL,updated_at=? "
+                "WHERE task_id=? AND status='running' AND worker_id=?",
+                (status, json.dumps(result) if result is not None else None,
+                 error, datetime.now(timezone.utc).isoformat(), task_id, worker_id),
+            )
+            return changed.rowcount == 1
 
     def cancel_queued_task(self, task_id: str) -> bool:
         with self._lock, self._db() as db:
-            changed = db.execute("UPDATE agent_tasks SET status='cancelled',error='Cancelled by user' "
-                                 "WHERE task_id=? AND status='queued'", (task_id,))
+            changed = db.execute(
+                "UPDATE agent_tasks SET status='cancelled',error='Cancelled by user',"
+                "updated_at=? WHERE task_id=? AND status='queued'",
+                (datetime.now(timezone.utc).isoformat(), task_id),
+            )
             return changed.rowcount == 1
 
     def retry_task(self, task_id: str) -> bool:
         with self._lock, self._db() as db:
-            changed = db.execute("UPDATE agent_tasks SET status='queued',result_json=NULL,error=NULL "
-                                 "WHERE task_id=? AND status='failed'", (task_id,))
+            changed = db.execute(
+                "UPDATE agent_tasks SET status='queued',result_json=NULL,error=NULL,"
+                "attempts=0,worker_id=NULL,lease_expires_at=NULL,updated_at=? "
+                "WHERE task_id=? AND status='failed'",
+                (datetime.now(timezone.utc).isoformat(), task_id),
+            )
             return changed.rowcount == 1
 
     def recover_interrupted_tasks(self) -> int:
+        now = datetime.now(timezone.utc).isoformat()
         with self._lock, self._db() as db:
-            changed = db.execute("UPDATE agent_tasks SET status='queued',error=NULL "
-                                 "WHERE status='running'")
+            changed = db.execute(
+                "UPDATE agent_tasks SET status='queued',worker_id=NULL,lease_expires_at=NULL,"
+                "updated_at=? WHERE status='running' AND lease_expires_at IS NOT NULL "
+                "AND lease_expires_at<=? AND attempts<max_attempts",
+                (now, now),
+            )
             return changed.rowcount
 
 store = SQLiteStore(settings.database_path)
