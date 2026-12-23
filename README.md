@@ -14,7 +14,7 @@ NEXORA-X is a modular platform for researching and integrating emerging technolo
 - API docs: `http://127.0.0.1:8000/docs`
 - SQLite persistence for research notes, digital-twin state/history, agent tasks, workflows and audit events, with verified backup and atomic restore utilities.
 - Agent task listing and lookup across application restarts.
-- Sequential multi-step agent workflows (up to 10 steps), persisted workflow history and per-tool approval enforcement.
+- Dependency-aware agent workflow DAGs (up to 10 steps), bounded parallel execution, persisted workflow history, cycle/dependency validation and per-tool approval enforcement.
 - Agent tools for DNA analysis, EEG band-power, IoT telemetry, 3D transforms, circular orbit calculation, XRD d-spacing, LIF neurons and quantum statevector simulation and static source auditing; robot and energy simulations require approval.
 - Allow-listed local agent tools; energy simulation requires explicit approval.
 - Optional bearer-token protection for every `/api/*` endpoint.
