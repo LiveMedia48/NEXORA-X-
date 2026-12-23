@@ -12,7 +12,7 @@ NEXORA-X is a modular platform for researching and integrating emerging technolo
 
 - Dashboard: `http://127.0.0.1:8000/dashboard`
 - API docs: `http://127.0.0.1:8000/docs`
-- SQLite persistence for research notes, digital-twin snapshots and agent tasks.
+- SQLite persistence for research notes, digital-twin snapshots, agent tasks and audit events.
 - Agent task listing and lookup across application restarts.
 - Allow-listed local agent tools; energy simulation requires explicit approval.
 - Optional bearer-token protection for every `/api/*` endpoint.
