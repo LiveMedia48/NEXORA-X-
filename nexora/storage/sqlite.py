@@ -964,6 +964,9 @@ class SQLiteStore:
     def list_ai_runtime_events(self, since: str, limit: int = 10000) -> list[dict[str, Any]]:
         bounded = max(1, min(int(limit), 50000))
         with self._lock, self._db() as db:
+            retention_cutoff = (datetime.now(timezone.utc) - timedelta(days=90)).isoformat()
+            db.execute("DELETE FROM ai_runtime_events WHERE occurred_at<?",
+                       (retention_cutoff,))
             rows = db.execute("""SELECT provider,model_name,status,latency_ms,error_type,occurred_at
                 FROM ai_runtime_events WHERE occurred_at>=?
                 ORDER BY occurred_at DESC LIMIT ?""", (since, bounded)).fetchall()
