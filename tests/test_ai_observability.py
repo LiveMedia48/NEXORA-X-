@@ -25,6 +25,11 @@ def test_runtime_metrics_record_success_without_prompts_or_outputs(tmp_path, mon
     assert attempts[0]["status"] == "success"
     metrics = observability.runtime_metrics(24)
     assert metrics["event_count"] == 1
+    from fastapi.testclient import TestClient
+    from nexora.main import app
+    api_metrics = TestClient(app).get("/api/v1/ai/metrics/runtime?window_hours=24")
+    assert api_metrics.status_code == 200
+    assert api_metrics.json()["event_count"] == 1
     item = metrics["items"][0]
     assert item["successes"] == 1
     assert item["failures"] == 0
@@ -84,6 +89,11 @@ def test_model_health_detects_same_suite_quality_drift(tmp_path, monkeypatch):
 
     health = observability.model_health(model["model_id"])
     assert health["status"] == "drift_detected"
+    from fastapi.testclient import TestClient
+    from nexora.main import app
+    api_health = TestClient(app).get(f"/api/v1/ai/models/{model['model_id']}/health")
+    assert api_health.status_code == 200
+    assert api_health.json()["status"] == "drift_detected"
     assert health["alert"] is True
     assert health["runs_compared"] == 2
     assert health["drift_delta"] == -0.1
