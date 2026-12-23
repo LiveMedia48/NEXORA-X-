@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
 from fastapi import APIRouter, HTTPException, Query, Request
-from fastapi.responses import Response
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from nexora.agents.permissions import PermissionDenied
@@ -23,6 +23,9 @@ from nexora.hardware.simulators import simulate_quantum_circuit, simulate_robot_
 from nexora.storage.sqlite import store
 from nexora.config import settings
 from nexora.security.identity import identity_store
+from nexora.security.mfa import MFAService
+
+mfa_service = MFAService(identity_store)
 
 router = APIRouter(prefix="/api/v1")
 
@@ -409,6 +412,16 @@ class AuthBootstrapInput(APIInput):
 class AuthLoginInput(APIInput):
     email: str = Field(min_length=3, max_length=254)
     password: str = Field(min_length=1, max_length=256)
+    otp_code: str | None = Field(default=None, min_length=6, max_length=32, pattern="^[A-Za-z0-9-]+$")
+
+
+class MFAConfirmInput(APIInput):
+    code: str = Field(min_length=6, max_length=6, pattern="^\\d{6}$")
+
+
+class MFADisableInput(APIInput):
+    password: str = Field(min_length=1, max_length=256)
+    code: str = Field(min_length=6, max_length=32, pattern="^[A-Za-z0-9-]+$")
 
 
 class UserCreateInput(APIInput):
@@ -445,11 +458,13 @@ def bootstrap_admin(payload: AuthBootstrapInput, request: Request) -> dict[str, 
 @router.post("/auth/login", tags=["identity"])
 def login_user(payload: AuthLoginInput) -> dict[str, object]:
     try:
-        result = identity_store.login(payload.email, payload.password)
+        result = identity_store.login(payload.email, payload.password, payload.otp_code)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     if result is None:
-        raise HTTPException(status_code=401, detail="Invalid email or password")
+        raise HTTPException(status_code=401, detail="Invalid email, password or MFA code")
+    if result.get("mfa_required"):
+        return JSONResponse(status_code=202, content={"mfa_required": True, "message": "Enter the authenticator code or a one-time recovery code."})
     return result
 
 
@@ -695,3 +710,50 @@ def evaluate_ai_provider(payload: AIEvaluationInput) -> dict[str, object]:
         return evaluate_provider(payload.provider, cases)
     except (ValueError, OSError) as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@router.get("/auth/mfa", tags=["identity"])
+def get_mfa_status(request: Request) -> dict[str, bool]:
+    principal = getattr(request.state, "principal", {})
+    user_id = principal.get("user_id")
+    if not user_id or user_id in {"system", "developer"}:
+        raise HTTPException(status_code=403, detail="MFA requires an individual user account")
+    return mfa_service.status(user_id)
+
+
+@router.post("/auth/mfa/setup", tags=["identity"])
+def begin_mfa_setup(request: Request) -> dict[str, str]:
+    principal = getattr(request.state, "principal", {})
+    user_id = principal.get("user_id")
+    if not user_id or user_id in {"system", "developer"}:
+        raise HTTPException(status_code=403, detail="MFA requires an individual user account")
+    try:
+        return mfa_service.begin_setup(user_id, principal.get("email", "user"))
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@router.post("/auth/mfa/confirm", tags=["identity"])
+def confirm_mfa_setup(payload: MFAConfirmInput, request: Request) -> dict[str, object]:
+    principal = getattr(request.state, "principal", {})
+    user_id = principal.get("user_id")
+    if not user_id or user_id in {"system", "developer"}:
+        raise HTTPException(status_code=403, detail="MFA requires an individual user account")
+    try:
+        result = mfa_service.confirm_setup(user_id, payload.code)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    audit_log.record(principal.get("email", user_id), "identity_mfa_enabled", user_id)
+    return result
+
+
+@router.post("/auth/mfa/disable", tags=["identity"])
+def disable_mfa(payload: MFADisableInput, request: Request) -> dict[str, bool]:
+    principal = getattr(request.state, "principal", {})
+    user_id = principal.get("user_id")
+    if not user_id or user_id in {"system", "developer"}:
+        raise HTTPException(status_code=403, detail="MFA requires an individual user account")
+    if not mfa_service.disable(user_id, payload.password, payload.code):
+        raise HTTPException(status_code=401, detail="Password or MFA code is invalid")
+    audit_log.record(principal.get("email", user_id), "identity_mfa_disabled", user_id)
+    return {"enabled": False}
