@@ -75,6 +75,15 @@ class IdentityStore:
             )""")
             db.execute("CREATE INDEX IF NOT EXISTS idx_api_sessions_user ON api_sessions(user_id)")
             db.execute("CREATE INDEX IF NOT EXISTS idx_api_sessions_expiry ON api_sessions(expires_at)")
+            db.execute("""CREATE TABLE IF NOT EXISTS user_mfa (
+                user_id TEXT PRIMARY KEY REFERENCES users(user_id) ON DELETE CASCADE,
+                encrypted_secret TEXT NOT NULL,
+                enabled INTEGER NOT NULL DEFAULT 0 CHECK(enabled IN (0,1)),
+                recovery_hashes_json TEXT NOT NULL DEFAULT '[]',
+                pending_expires_at TEXT,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )""")
 
     def _connect(self) -> sqlite3.Connection:
         db = sqlite3.connect(self.path, uri=self._uri, check_same_thread=False, timeout=10)
@@ -157,7 +166,7 @@ class IdentityStore:
             raise ValueError("A user with this email already exists") from exc
         return self._public_user(row)
 
-    def login(self, email: str, password: str) -> dict[str, Any] | None:
+    def login(self, email: str, password: str, otp_code: str | None = None) -> dict[str, Any] | None:
         normalized = self._email(email)
         with self._db() as db:
             row = db.execute("SELECT * FROM users WHERE email=?", (normalized,)).fetchone()
@@ -165,6 +174,14 @@ class IdentityStore:
                 password, row["password_hash"], row["password_salt"]
             ):
                 return None
+            mfa = db.execute("SELECT enabled FROM user_mfa WHERE user_id=?",
+                             (row["user_id"],)).fetchone()
+            if mfa and mfa["enabled"]:
+                if not otp_code:
+                    return {"mfa_required": True}
+                from nexora.security.mfa import MFAService
+                if not MFAService.verify_code(db, row["user_id"], otp_code):
+                    return None
             session = self._new_session(db, row["user_id"])
             user = self._public_user(row)
         return {"user": user, **session}

@@ -28,4 +28,6 @@ Please allow time for investigation and a coordinated fix before public disclosu
 - User passwords are PBKDF2-HMAC-SHA256 hashed with per-user random salts. Bearer session tokens are random and only their SHA-256 hashes are stored.
 - Set `SESSION_TTL_HOURS` to the shortest practical lifetime. Users should log out when finished; administrators should disable compromised accounts to revoke all their active sessions.
 - Use HTTPS for all non-local deployments. Do not expose development mode without authentication to a public network.
-- Roles are installation-wide (admin/operator/viewer). This release does not provide workspace-level tenant isolation, password recovery, email verification, SSO or MFA; deploy behind an identity-aware gateway if those controls are required.
+- Roles are installation-wide (admin/operator/viewer); workspace-level tenant isolation, password recovery, email verification and enterprise SSO are not implemented. TOTP MFA is supported when `MFA_ENCRYPTION_KEY` is configured.
+- MFA secrets are encrypted with Fernet and recovery codes are stored as hashes. Preserve and back up `MFA_ENCRYPTION_KEY`; rotating or losing it without a controlled re-enrollment plan makes existing TOTP secrets unreadable. Recovery codes are displayed only once and each code is single-use.
+- Enabling MFA does not make the master `API_ACCESS_TOKEN` require a second factor. Treat that service credential as a separate high-privilege secret and store it in a secret manager.
