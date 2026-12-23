@@ -86,7 +86,7 @@ An administrator creates accounts with `POST /api/v1/auth/users` and assigns one
 - `operator`: read and write access to normal platform APIs.
 - `admin`: operator access plus user/role/account management.
 
-The last active administrator in each workspace cannot be demoted or disabled. User passwords are stored using PBKDF2-HMAC-SHA256; session tokens are stored only as SHA-256 hashes. The optional `API_ACCESS_TOKEN` remains a master/service credential. In production, keep it private and use HTTPS. Workspace data is stored in separate SQLite databases; each account can administer users only in its own workspace. Password recovery, email verification and enterprise SSO are not part of this release. TOTP MFA is available when `MFA_ENCRYPTION_KEY` is configured.
+The last active administrator in each workspace cannot be demoted or disabled. User passwords are stored using PBKDF2-HMAC-SHA256; session tokens are stored only as SHA-256 hashes. The optional `API_ACCESS_TOKEN` remains a master/service credential. In production, keep it private and use HTTPS. Workspace data is stored in separate SQLite databases; each account can administer users only in its own workspace. Optional password recovery (SMTP), email verification, OpenID Connect SSO and SCIM 2.0 provisioning are implemented when their respective credentials and settings are configured. SAML SSO is not implemented. TOTP MFA is available when `MFA_ENCRYPTION_KEY` is configured.
 
 ## Enable API authentication
 
