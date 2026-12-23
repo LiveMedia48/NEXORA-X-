@@ -96,7 +96,7 @@ The application refuses to start in production mode if the token is missing. Kee
 | `POST /api/v1/agents/tasks` | Execute an allow-listed agent tool |
 | `GET /api/v1/agents/tasks` | Recent durable task history |
 | `GET /api/v1/agents/tasks/{task_id}` | Read a task result |
-| `POST /api/v1/agents/workflows` | Run a bounded sequential multi-tool workflow |
+| `POST /api/v1/agents/workflows` | Run a bounded dependency-aware workflow DAG |
 | `GET /api/v1/agents/workflows` | Workflow history |
 | `GET /api/v1/agents/workflows/{workflow_id}` | Read workflow results |
 | `GET /api/v1/agents/permissions` | Tool permission list |
