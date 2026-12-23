@@ -12,7 +12,7 @@ class Capability(TypedDict):
 
 
 CAPABILITIES: list[Capability] = [
-    {"id": "ai", "name": "Artificial Intelligence", "status": "implemented-foundation", "requirement": "local-or-optional-provider", "description": "Local echo provider and optional OpenAI Responses API adapter."},
+    {"id": "ai", "name": "Artificial Intelligence", "status": "implemented-foundation", "requirement": "local-or-optional-provider", "description": "Local echo, loopback-only Ollama and optional OpenAI Responses API providers."},
     {"id": "agents", "name": "Autonomous Agents", "status": "implemented-foundation", "requirement": "model-provider-and-permissions", "description": "Synchronous allow-listed agent tools with approval checks, SQLite task history and persistent audit events."},
     {"id": "robotics", "name": "Robotics and Physical AI", "status": "bounded-robot-simulator", "requirement": "hardware-driver-for-physical-control", "description": "Bounded 2D motion simulation with distance, speed and heading limits; no physical device driver."},
     {"id": "quantum", "name": "Quantum Computing", "status": "local-statevector-simulator", "requirement": "optional-provider-account-for-hardware", "description": "Ideal noiseless statevector simulator for up to 12 qubits with H, X, Y, Z and CNOT gates."},
