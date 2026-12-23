@@ -32,10 +32,14 @@ local clock = redis.call('TIME')
 local now = (tonumber(clock[1]) * 1000) + math.floor(tonumber(clock[2]) / 1000)
 local window = tonumber(ARGV[1])
 redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', now - window)
-redis.call('ZADD', KEYS[1], now, ARGV[2])
 local count = redis.call('ZCARD', KEYS[1])
+if count >= tonumber(ARGV[3]) then
+    redis.call('PEXPIRE', KEYS[1], window)
+    return 1
+end
+redis.call('ZADD', KEYS[1], now, ARGV[2])
 redis.call('PEXPIRE', KEYS[1], window)
-return count
+return 0
 """
 
 
@@ -50,11 +54,11 @@ def _redis_rate_limited(client_ip: str) -> bool:
                     socket_timeout=1, health_check_interval=30,
                     decode_responses=True,
                 )
-    count = _REDIS_CLIENT.eval(
+    limited = _REDIS_CLIENT.eval(
         _RATE_LIMIT_LUA, 1, f"nexora:rate-limit:{client_ip}",
-        60_000, uuid.uuid4().hex,
+        60_000, uuid.uuid4().hex, settings.api_rate_limit_per_minute,
     )
-    return int(count) > settings.api_rate_limit_per_minute
+    return bool(int(limited))
 
 
 def _rate_limited(client_ip: str, now: float | None = None) -> bool:
