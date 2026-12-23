@@ -237,3 +237,23 @@ def test_standalone_worker_once_exits_when_queue_is_empty(monkeypatch):
     from nexora.agents import worker
     monkeypatch.setattr(worker.agent_runtime, "run_next", lambda lease_seconds: None)
     assert worker.run_worker(once=True) == 0
+
+
+def test_worker_does_not_report_success_after_lease_is_lost(monkeypatch):
+    from datetime import datetime, timezone
+    from nexora.agents.runtime import agent_runtime
+    from nexora.storage import sqlite as storage_module
+    from nexora.agents.tools import tool_registry
+    record = {
+        "task_id": "lost-lease-task", "agent_name": "lease-test",
+        "tool_name": "read_capabilities", "input_data": {},
+        "status": "running", "created_at": datetime.now(timezone.utc).isoformat(),
+        "result": None, "error": None, "worker_id": "worker-owner",
+        "attempts": 1, "max_attempts": 3,
+    }
+    monkeypatch.setattr(storage_module.store, "claim_next_task", lambda worker_id, lease_seconds: record)
+    monkeypatch.setattr(storage_module.store, "finish_queued_task", lambda *args, **kwargs: False)
+    task = agent_runtime.run_next()
+    assert task is not None
+    assert task.status == "lease_lost"
+    assert "not committed" in task.error
