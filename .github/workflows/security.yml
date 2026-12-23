@@ -26,8 +26,10 @@ jobs:
           pip install -e ".[dev]" bandit pip-audit
       - name: Scan application code with Bandit
         run: bandit -q -r nexora -lll -iii
-      - name: Audit installed Python dependencies
-        run: pip-audit --strict --skip-editable
+      - name: Audit installed third-party Python dependencies
+        run: |
+          python -m pip freeze --exclude-editable > audit-requirements.txt
+          pip-audit --strict --requirement audit-requirements.txt
 
   codeql:
     runs-on: ubuntu-latest
