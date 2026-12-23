@@ -1,0 +1,28 @@
+services:
+  nexora:
+    build: .
+    image: nexora-x:0.2.0
+    container_name: nexora-x
+    restart: unless-stopped
+    environment:
+      APP_ENV: production
+      API_ACCESS_TOKEN: ${API_ACCESS_TOKEN:?Set API_ACCESS_TOKEN in your environment or .env file}
+      DATABASE_PATH: /data/nexora.db
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - nexora_data:/data
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m,noexec,nosuid
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  nexora_data:
