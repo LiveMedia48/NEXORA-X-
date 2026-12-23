@@ -87,3 +87,14 @@ def test_robot_simulator_enforces_motion_limits():
     demo = simulate_robot_command("move_demo", {"distance_m": 1, "heading_deg": 90})
     assert demo["simulated_pose"]["x_m"] == 0
     assert demo["simulated_pose"]["y_m"] == 1
+
+
+def test_digital_twin_history_keeps_prior_states(tmp_path):
+    path = str(tmp_path / "twins.db")
+    twin_store = SQLiteStore(path)
+    twin_store.save_twin("motor-1", {"rpm": 100}, "2026-12-23T10:00:00Z")
+    twin_store.save_twin("motor-1", {"rpm": 200}, "2026-12-23T10:01:00Z")
+    history = twin_store.list_twin_history("motor-1")
+    assert len(history) == 2
+    assert history[0]["state"]["rpm"] == 200
+    assert history[1]["state"]["rpm"] == 100
