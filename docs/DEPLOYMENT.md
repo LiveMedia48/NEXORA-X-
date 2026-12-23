@@ -46,6 +46,21 @@ docker compose down
 
 To stop without deleting the persistent database volume, do not add `-v`. Back up the named volume before upgrades or migration work.
 
+## SQLite backup and integrity check
+
+From the repository root on Windows, run:
+
+```powershell
+.\scripts\backup.ps1
+```
+
+This creates a timestamped copy under `backups\`, refuses to overwrite an existing backup and verifies the SQLite integrity check before reporting success. Keep backups on separate protected storage and test restore procedures before relying on them. For a custom database path:
+
+```powershell
+.\scripts\backup.ps1 -DatabasePath "D:\\NEXORA\\nexora.db" -BackupDirectory "E:\\NEXORA-Backups"
+```
+
+
 ## Reverse proxy and public hosting
 
 The Compose file intentionally binds to loopback. If publishing behind a reverse proxy:
