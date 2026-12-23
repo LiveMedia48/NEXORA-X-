@@ -12,7 +12,7 @@ NEXORA-X is a modular platform for researching and integrating emerging technolo
 
 - Dashboard: `http://127.0.0.1:8000/dashboard`
 - API docs: `http://127.0.0.1:8000/docs`
-- SQLite persistence for research notes, digital-twin state/history, agent tasks, workflows and audit events.
+- SQLite persistence for research notes, digital-twin state/history, agent tasks, workflows and audit events, with verified backup utilities.
 - Agent task listing and lookup across application restarts.
 - Sequential multi-step agent workflows (up to 10 steps), persisted workflow history and per-tool approval enforcement.
 - Agent tools for DNA analysis, EEG band-power, IoT telemetry, 3D transforms, circular orbit calculation, XRD d-spacing, LIF neurons and quantum statevector simulation; robot and energy simulations require approval.
@@ -24,7 +24,7 @@ NEXORA-X is a modular platform for researching and integrating emerging technolo
 - Deterministic energy simulation, defensive configuration baseline, bounded robot simulator and a pure-Python quantum statevector simulator (up to 12 qubits).
 - Research calculators for DNA sequence statistics, IoT telemetry validation, 3D spatial transforms, ideal circular orbits, offline EEG band-power analysis, leaky integrate-and-fire neurons and XRD d-spacing.
 - Windows PowerShell setup/run/test scripts, non-root Docker image and Docker Compose deployment.
-- GitHub Actions CI tests on Python 3.11, 3.12 and 3.13 (47 tests passed in the latest verified test run).
+- GitHub Actions CI tests on Python 3.11, 3.12 and 3.13, plus Windows and Docker build validation.
 
 ## Technology domains
 
