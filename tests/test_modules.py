@@ -10,7 +10,7 @@ def test_research_notes_create_and_search():
     created = client.post("/api/v1/research/notes", json={
         "title": "Test note", "body": "Quantum computing research", "tags": ["quantum"]
     })
-    assert created.status_code == 200
+    assert created.status_code == 201
     assert created.json()["title"] == "Test note"
     found = client.get("/api/v1/research/notes?q=Quantum")
     assert found.status_code == 200
