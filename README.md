@@ -89,11 +89,13 @@ Copy the generated value into your local, untracked `.env` file:
 API_ACCESS_TOKEN=PASTE_YOUR_RANDOM_TOKEN_HERE
 ```
 
-Restart the server. All `/api/*` requests now require:
+Restart the server. API requests accept either this master/service credential or a valid user session token:
 
 ```http
 Authorization: Bearer YOUR_TOKEN
 ```
+
+For normal interactive use, sign in through the multi-user account flow above and use the returned session token. The master token remains available for administration and service automation.
 
 For production, set both:
 
@@ -102,7 +104,7 @@ APP_ENV=production
 API_ACCESS_TOKEN=YOUR_LONG_RANDOM_TOKEN
 ```
 
-The application refuses to start in production mode if the token is missing. Keep the token private and use HTTPS behind a correctly configured reverse proxy before exposing the service publicly. Development mode without a token is intended for localhost only.
+The application refuses to start in production mode if the token is missing. Production first-admin bootstrap must include this master token; subsequent user login uses individual sessions. Keep the master token private and use HTTPS behind a correctly configured reverse proxy before exposing the service publicly. Development mode without a token is intended for localhost only.
 
 ## API endpoints
 
