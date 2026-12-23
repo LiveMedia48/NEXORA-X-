@@ -36,6 +36,7 @@ class Settings(BaseSettings):
     oidc_default_workspace_id: str = "default"
     scim_token: SecretStr | None = None
     scim_workspace_id: str = "default"
+    scim_role_mapping: dict[str, str] = Field(default_factory=dict)
     anthropic_model: str = "claude-haiku-4-5"
     google_ai_model: str = "gemini-2.5-flash"
     ollama_base_url: str = "http://127.0.0.1:11434"
