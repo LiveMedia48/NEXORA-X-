@@ -115,9 +115,10 @@ def restore_database(backup_path: str, destination_path: str,
                     os.replace(parked, original)
             quarantined.clear()
             raise
-        for _, parked in quarantined:
-            parked.unlink(missing_ok=True)
+        parked_files = [parked for _, parked in quarantined]
         quarantined.clear()
+        for parked in parked_files:
+            parked.unlink(missing_ok=True)
     finally:
         if lock_connection is not None:
             try:
