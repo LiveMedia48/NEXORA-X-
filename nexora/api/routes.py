@@ -1151,6 +1151,26 @@ def scim_get_user(scim_id: str) -> dict[str, object]:
     return _scim_user_resource(item)
 
 
+@router.put("/scim/v2/Users/{scim_id}", tags=["SCIM"])
+def scim_replace_user(scim_id: str, payload: SCIMUserInput) -> dict[str, object]:
+    existing = identity_store.get_scim_user(scim_id, settings.scim_workspace_id)
+    if existing is None:
+        raise HTTPException(status_code=404, detail="SCIM user not found")
+    if (payload.external_id != existing["external_id"]
+            or payload.user_name.strip().lower() != existing["user"]["email"].lower()):
+        raise HTTPException(status_code=400, detail="SCIM replacement cannot change externalId or userName")
+    try:
+        item = identity_store.update_scim_user(
+            scim_id, settings.scim_workspace_id,
+            active=payload.active, display_name=payload.display_name,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    if item is None:
+        raise HTTPException(status_code=404, detail="SCIM user not found")
+    return _scim_user_resource(item)
+
+
 @router.patch("/scim/v2/Users/{scim_id}", tags=["SCIM"])
 def scim_patch_user(scim_id: str, payload: SCIMPatchInput) -> dict[str, object]:
     active = None
