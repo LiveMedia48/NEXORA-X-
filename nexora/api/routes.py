@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from nexora.agents.permissions import PermissionDenied
 from nexora.agents.runtime import agent_runtime
@@ -20,20 +20,25 @@ from nexora.storage.sqlite import store
 router = APIRouter(prefix="/api/v1")
 
 
-class ResearchNoteInput(BaseModel):
+class APIInput(BaseModel):
+    """Shared strict numeric validation for all public API payloads."""
+    model_config = ConfigDict(allow_inf_nan=False)
+
+
+class ResearchNoteInput(APIInput):
     title: str = Field(min_length=1, max_length=200)
     body: str = Field(min_length=1, max_length=20000)
     tags: list[str] = Field(default_factory=list, max_length=30)
 
 
-class AgentTaskInput(BaseModel):
+class AgentTaskInput(APIInput):
     agent_name: str = Field(default="local-agent", min_length=1, max_length=100)
     tool_name: str = Field(min_length=1, max_length=100)
     input_data: dict[str, object] = Field(default_factory=dict)
     approved: bool = False
 
 
-class EnergySimulationInput(BaseModel):
+class EnergySimulationInput(APIInput):
     generation_kw: float = Field(ge=0)
     demand_kw: float = Field(ge=0)
     storage_kwh: float = Field(default=0, ge=0)
@@ -96,17 +101,17 @@ def get_audit_events(limit: int = Query(default=100, ge=1, le=500)) -> dict[str,
     return {"items": audit_log.list_events(limit)}
 
 
-class AIRequest(BaseModel):
+class AIRequest(APIInput):
     prompt: str = Field(min_length=1, max_length=12000)
     provider: str = Field(default="local", pattern="^(local|ollama|openai)$")
 
 
-class TwinInput(BaseModel):
+class TwinInput(APIInput):
     twin_id: str = Field(min_length=1, max_length=120)
     state: dict[str, object] = Field(default_factory=dict)
 
 
-class SecurityBaselineInput(BaseModel):
+class SecurityBaselineInput(APIInput):
     debug: bool
     https: bool
     secret_is_default: bool
@@ -114,12 +119,12 @@ class SecurityBaselineInput(BaseModel):
     backups: bool
 
 
-class RobotSimulationInput(BaseModel):
+class RobotSimulationInput(APIInput):
     command: str = Field(pattern="^(status|move_demo|stop)$")
     parameters: dict[str, object] = Field(default_factory=dict)
 
 
-class QuantumSimulationInput(BaseModel):
+class QuantumSimulationInput(APIInput):
     qubits: int = Field(ge=1, le=12)
     gates: list[str | dict[str, object]] = Field(default_factory=list, max_length=256)
 
@@ -197,26 +202,26 @@ def get_agent_task(task_id: str) -> dict[str, object]:
     return task.__dict__
 
 
-class DNASequenceInput(BaseModel):
+class DNASequenceInput(APIInput):
     sequence: str = Field(min_length=1, max_length=100000)
 
 
-class TelemetryInput(BaseModel):
+class TelemetryInput(APIInput):
     device_id: str = Field(min_length=1, max_length=120)
     timestamp: str = Field(min_length=1, max_length=64)
     metrics: dict[str, float] = Field(min_length=1, max_length=64)
 
 
-class SpatialTransformInput(BaseModel):
+class SpatialTransformInput(APIInput):
     translation: list[float] = Field(min_length=3, max_length=3)
     rotation_deg: list[float] = Field(min_length=3, max_length=3)
 
 
-class OrbitInput(BaseModel):
+class OrbitInput(APIInput):
     altitude_km: float = Field(ge=100, le=100000)
 
 
-class LIFInput(BaseModel):
+class LIFInput(APIInput):
     currents: list[float] = Field(min_length=1, max_length=10000)
     dt_ms: float = Field(default=1.0, gt=0, le=100)
     tau_ms: float = Field(default=20.0, gt=0, le=10000)
@@ -225,7 +230,7 @@ class LIFInput(BaseModel):
     reset_mv: float = 0.0
 
 
-class XRDInput(BaseModel):
+class XRDInput(APIInput):
     wavelength_angstrom: float = Field(gt=0, le=100)
     two_theta_deg: float = Field(gt=0, lt=180)
     order: int = Field(default=1, ge=1, le=10)
@@ -285,13 +290,13 @@ def calculate_d_spacing(payload: XRDInput) -> dict[str, object]:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
-class AgentWorkflowStep(BaseModel):
+class AgentWorkflowStep(APIInput):
     tool_name: str = Field(min_length=1, max_length=100)
     input_data: dict[str, object] = Field(default_factory=dict)
     approved: bool = False
 
 
-class AgentWorkflowInput(BaseModel):
+class AgentWorkflowInput(APIInput):
     agent_name: str = Field(default="workflow-agent", min_length=1, max_length=100)
     steps: list[AgentWorkflowStep] = Field(min_length=1, max_length=10)
 
@@ -321,7 +326,7 @@ def get_agent_workflow(workflow_id: str) -> dict[str, object]:
     return workflow
 
 
-class EEGSignalInput(BaseModel):
+class EEGSignalInput(APIInput):
     samples: list[float] = Field(min_length=32, max_length=1024)
     sampling_rate_hz: float = Field(ge=90, le=1000)
 
@@ -342,7 +347,7 @@ def get_twin_history(twin_id: str,
     return {"twin_id": twin_id, "count": len(items), "items": items}
 
 
-class SourceAuditInput(BaseModel):
+class SourceAuditInput(APIInput):
     source: str = Field(min_length=1, max_length=1_000_000)
 
 
@@ -355,7 +360,7 @@ def static_code_audit(payload: SourceAuditInput) -> dict[str, object]:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
-class PhotonicMZIInput(BaseModel):
+class PhotonicMZIInput(APIInput):
     phase_a_rad: float
     phase_b_rad: float
     input_power_mw: float = Field(default=1.0, ge=0, le=1000)
@@ -389,7 +394,7 @@ def database_schema_info() -> dict[str, object]:
     return store.schema_info()
 
 
-class AgentQueueInput(BaseModel):
+class AgentQueueInput(APIInput):
     agent_name: str = Field(default="local-agent", min_length=1, max_length=100)
     tool_name: str = Field(min_length=1, max_length=100)
     input_data: dict[str, object] = Field(default_factory=dict)
