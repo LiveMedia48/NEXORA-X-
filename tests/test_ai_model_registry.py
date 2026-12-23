@@ -1,0 +1,97 @@
+from types import SimpleNamespace
+
+import pytest
+
+from nexora.ai import governance, model_registry
+
+
+def test_model_registry_persists_versions_and_enable_state(tmp_path, monkeypatch):
+    from nexora.storage.sqlite import SQLiteStore
+    import nexora.ai.model_registry as registry_module
+
+    database = SQLiteStore(str(tmp_path / "models.db"))
+    monkeypatch.setattr(registry_module, "store", database)
+    first = model_registry.register_model(
+        "openai", "gpt-4.1-mini", "2026-04", {"purpose": "smoke"}, "admin@example.test"
+    )
+    assert first["version"] == "2026-04"
+    assert first["metadata"]["purpose"] == "smoke"
+    assert model_registry.set_model_enabled(first["model_id"], False)["enabled"] is False
+    assert model_registry.list_models()[0]["model_id"] == first["model_id"]
+    with pytest.raises(Exception):
+        model_registry.register_model(
+            "openai", "gpt-4.1-mini", "2026-04", {}, "admin@example.test"
+        )
+
+
+def test_model_registration_validates_provider_and_model_name():
+    with pytest.raises(ValueError, match="supports"):
+        model_registry.register_model("local", "echo", "1", {}, "admin")
+    with pytest.raises(ValueError, match="characters"):
+        model_registry.register_model("gemini", "../bad-model", "1", {}, "admin")
+
+
+def test_model_evaluation_persists_metrics_without_prompts(tmp_path, monkeypatch):
+    from nexora.ai.providers import AIResult
+    from nexora.storage.sqlite import SQLiteStore
+
+    database = SQLiteStore(str(tmp_path / "eval.db"))
+    monkeypatch.setattr(model_registry, "store", database)
+    monkeypatch.setattr(governance, "get_provider", lambda name: SimpleNamespace(
+        model="default-model",
+        generate=lambda prompt: AIResult(name, "NEXORA ready", "registered-model-v2"),
+    ))
+    model = model_registry.register_model(
+        "openai", "gpt-test", "v2", {}, "operator@example.test"
+    )
+    result = model_registry.evaluate_registered_model(
+        model["model_id"], "release-smoke-v2", [
+            governance.EvaluationCase("case-1", "secret prompt", expected_contains="ready")
+        ], "operator@example.test"
+    )
+    assert result["passed"] == 1
+    assert result["model_name"] == "gpt-test"
+    assert result["version"] == "v2"
+    assert result["latency_p95_ms"] >= 0
+    assert "secret prompt" not in repr(result)
+    history = model_registry.list_evaluation_runs(model["model_id"])
+    assert len(history) == 1
+    assert history[0]["results"][0]["case_id"] == "case-1"
+    assert "secret prompt" not in repr(history)
+
+
+def test_disabled_model_cannot_be_evaluated(tmp_path, monkeypatch):
+    from nexora.storage.sqlite import SQLiteStore
+    database = SQLiteStore(str(tmp_path / "disabled.db"))
+    monkeypatch.setattr(model_registry, "store", database)
+    model = model_registry.register_model("openai", "gpt-test", "v1", {}, "admin")
+    model_registry.set_model_enabled(model["model_id"], False)
+    with pytest.raises(ValueError, match="disabled"):
+        model_registry.evaluate_registered_model(
+            model["model_id"], "suite", [governance.EvaluationCase("c1", "prompt")], "admin"
+        )
+
+
+def test_model_registry_api_lifecycle(monkeypatch):
+    from fastapi.testclient import TestClient
+    from nexora.main import app
+    from nexora.ai import model_registry as registry_module
+
+    client = TestClient(app)
+    created = client.post("/api/v1/ai/models", json={
+        "provider": "openai", "model_name": "gpt-api-test", "version": "v1",
+        "metadata": {"purpose": "api-test"}
+    })
+    assert created.status_code == 201
+    model_id = created.json()["model_id"]
+    listed = client.get("/api/v1/ai/models")
+    assert listed.status_code == 200
+    assert any(item["model_id"] == model_id for item in listed.json()["registered_models"])
+
+    disabled = client.patch(f"/api/v1/ai/models/{model_id}", json={"enabled": False})
+    assert disabled.status_code == 200
+    assert disabled.json()["enabled"] is False
+
+    missing = client.get(f"/api/v1/ai/models/{model_id}/evaluations")
+    assert missing.status_code == 200
+    assert missing.json()["count"] == 0
