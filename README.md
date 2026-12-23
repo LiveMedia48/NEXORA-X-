@@ -152,7 +152,7 @@ Administrators can provision a new isolated workspace and its first administrato
 | `POST /api/v1/auth/email-verification/request` | Send a verification link when the account needs verification |
 | `POST /api/v1/auth/email-verification/confirm` | Confirm a single-use verification token |
 | `GET /api/v1/auth/oidc/login` | Start the configured OpenID Connect authorization flow |
-| `/api/v1/scim/v2/Users` | SCIM 2.0 user provisioning and lifecycle API (requires `SCIM_TOKEN`) |
+| `/api/v1/scim/v2/*` | SCIM 2.0 discovery and Users provisioning/lifecycle API (requires `SCIM_TOKEN`) |
 | `GET /api/v1/auth/oidc/callback` | Validate the OIDC response and create a NEXORA-X session |
 | `GET /api/v1/workspaces/current` | Read the authenticated workspace |
 | `POST /api/v1/workspaces` | Create an isolated workspace and its first administrator |
