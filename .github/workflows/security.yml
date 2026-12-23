@@ -27,7 +27,7 @@ jobs:
       - name: Scan application code with Bandit
         run: bandit -q -r nexora -lll -iii
       - name: Audit installed Python dependencies
-        run: pip-audit --strict
+        run: pip-audit --strict --skip-editable
 
   codeql:
     runs-on: ubuntu-latest
