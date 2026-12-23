@@ -48,7 +48,6 @@ class SQLiteStore:
             if not self._uri:
                 db.execute("PRAGMA journal_mode=WAL")
                 db.execute("PRAGMA synchronous=NORMAL")
-            db.execute("PRAGMA user_version=1")
             db.execute("""CREATE TABLE IF NOT EXISTS research_notes (
                 id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL,
                 body TEXT NOT NULL, tags_json TEXT NOT NULL, created_at TEXT NOT NULL
@@ -79,6 +78,7 @@ class SQLiteStore:
                 steps_json TEXT NOT NULL, result_json TEXT, error TEXT
             )""")
             db.execute("CREATE INDEX IF NOT EXISTS idx_agent_workflows_created ON agent_workflows(created_at)")
+            db.execute(f"PRAGMA user_version={self.SCHEMA_VERSION}")
 
     def create_note(self, title: str, body: str, tags: list[str], created_at: str) -> dict[str, Any]:
         with self._lock, self._db() as db:
