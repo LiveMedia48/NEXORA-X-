@@ -243,7 +243,7 @@ def test_scim_group_role_mapping_is_explicit_and_recomputed_transactionally(tmp_
     assert identities.get_scim_user(operator["id"])["user"]["role"] == "admin"
 
     identities.delete_scim_group(
-        admin_group["id"], role_mapping={"operators": "operator", "platform admins": "admin"}
+        admin_group["id"], role_mapping={"group-operators": "operator", "group-admins": "admin"}
     )
     assert identities.get_scim_user(operator["id"])["user"]["role"] == "operator"
 
@@ -266,7 +266,7 @@ def test_scim_role_mapping_cannot_remove_last_active_admin(tmp_path):
     assert group["members"]
     with pytest.raises(ValueError, match="last active workspace administrator"):
         identities.delete_scim_group(
-            group["id"], role_mapping={"nexora admins": "admin"}
+            group["id"], role_mapping={"only-admin-group": "admin"}
         )
     assert identities.get_scim_group(group["id"]) is not None
     assert identities.get_scim_user(linked["id"])["user"]["role"] == "admin"
@@ -281,7 +281,7 @@ def test_scim_role_mapping_configuration_is_json_and_role_allowlisted(monkeypatc
     monkeypatch.setattr(settings, "scim_role_mapping",
                         '{"group-operators":"operator","group-admins":"admin"}')
     assert settings.scim_role_mapping_data() == {
-        "NEXORA Operators": "operator", "NEXORA Admins": "admin"
+        "group-operators": "operator", "group-admins": "admin"
     }
     validate_startup_security()
 
