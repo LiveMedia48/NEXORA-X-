@@ -271,4 +271,59 @@ class SQLiteStore:
         return [self.get_workflow(row["workflow_id"]) for row in rows]
 
 
+
+    def enqueue_task(self, task: dict[str, Any]) -> dict[str, Any]:
+        queued = dict(task)
+        queued["status"] = "queued"
+        with self._lock, self._db() as db:
+            db.execute("""INSERT INTO agent_tasks
+                (task_id,agent_name,tool_name,input_json,status,created_at,result_json,error)
+                VALUES(?,?,?,?,?,?,NULL,NULL)""",
+                (queued["task_id"], queued["agent_name"], queued["tool_name"],
+                 json.dumps(queued["input_data"]), "queued", queued["created_at"]))
+        return queued
+
+    def claim_next_task(self) -> dict[str, Any] | None:
+        with self._lock, self._db() as db:
+            row = db.execute("SELECT task_id FROM agent_tasks WHERE status='queued' "
+                             "ORDER BY created_at ASC LIMIT 1").fetchone()
+            if row is None:
+                return None
+            changed = db.execute("UPDATE agent_tasks SET status='running' "
+                                 "WHERE task_id=? AND status='queued'", (row["task_id"],))
+            if changed.rowcount != 1:
+                return None
+            claimed = db.execute("SELECT * FROM agent_tasks WHERE task_id=?",
+                                 (row["task_id"],)).fetchone()
+        return self._task_dict(claimed) if claimed else None
+
+    def finish_queued_task(self, task_id: str, status: str,
+                           result: dict[str, Any] | None = None,
+                           error: str | None = None) -> None:
+        if status not in {"completed", "failed"}:
+            raise ValueError("Invalid terminal task status")
+        with self._lock, self._db() as db:
+            db.execute("UPDATE agent_tasks SET status=?,result_json=?,error=? "
+                       "WHERE task_id=? AND status='running'",
+                       (status, json.dumps(result) if result is not None else None,
+                        error, task_id))
+
+    def cancel_queued_task(self, task_id: str) -> bool:
+        with self._lock, self._db() as db:
+            changed = db.execute("UPDATE agent_tasks SET status='cancelled',error='Cancelled by user' "
+                                 "WHERE task_id=? AND status='queued'", (task_id,))
+            return changed.rowcount == 1
+
+    def retry_task(self, task_id: str) -> bool:
+        with self._lock, self._db() as db:
+            changed = db.execute("UPDATE agent_tasks SET status='queued',result_json=NULL,error=NULL "
+                                 "WHERE task_id=? AND status='failed'", (task_id,))
+            return changed.rowcount == 1
+
+    def recover_interrupted_tasks(self) -> int:
+        with self._lock, self._db() as db:
+            changed = db.execute("UPDATE agent_tasks SET status='queued',error=NULL "
+                                 "WHERE status='running'")
+            return changed.rowcount
+
 store = SQLiteStore(settings.database_path)

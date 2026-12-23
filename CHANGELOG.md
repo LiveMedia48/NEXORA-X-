@@ -23,3 +23,6 @@
 - Added bearer-token API protection, configurable rate limiting and browser security headers.
 - Added Windows setup/run/test/backup scripts and hardened Docker Compose deployment.
 - Added CI validation for Python 3.11–3.13, Windows PowerShell and Docker image builds.
+
+## Unreleased
+- Added a SQLite-backed durable agent queue with transactional claims, cancellation and failed-task retry.

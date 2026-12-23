@@ -48,6 +48,45 @@ class AgentRuntime:
                                                        "error_type": type(exc).__name__})
         return task
 
+
+    def enqueue(self, agent_name: str, tool_name: str,
+                input_data: dict[str, object], approved: bool = False) -> AgentTask:
+        self.permissions.check(tool_name, approved=approved)
+        task = AgentTask(str(uuid4()), agent_name, tool_name, input_data,
+                         "queued", datetime.now(timezone.utc).isoformat())
+        store.enqueue_task(task.__dict__)
+        audit_log.record(agent_name, "agent_task_queued", tool_name,
+                         details={"task_id": task.task_id})
+        return task
+
+    def run_next(self) -> AgentTask | None:
+        record = store.claim_next_task()
+        if record is None:
+            return None
+        task = AgentTask(**record)
+        audit_log.record(task.agent_name, "agent_task_started", task.tool_name,
+                         details={"task_id": task.task_id})
+        try:
+            task.result = tool_registry.execute(task.tool_name, task.input_data)
+            task.status = "completed"
+            store.finish_queued_task(task.task_id, task.status, task.result)
+            audit_log.record(task.agent_name, "agent_task_completed", task.tool_name,
+                             details={"task_id": task.task_id})
+        except Exception as exc:
+            task.status = "failed"
+            task.error = str(exc) if isinstance(exc, (ValueError, TypeError, KeyError)) else "Tool execution failed."
+            store.finish_queued_task(task.task_id, task.status, error=task.error)
+            audit_log.record(task.agent_name, "agent_task_failed", task.tool_name,
+                             outcome="error", details={"task_id": task.task_id,
+                                                       "error_type": type(exc).__name__})
+        return task
+
+    def cancel(self, task_id: str) -> bool:
+        return store.cancel_queued_task(task_id)
+
+    def retry(self, task_id: str) -> bool:
+        return store.retry_task(task_id)
+
     def get(self, task_id: str) -> AgentTask | None:
         record = store.get_task(task_id)
         return AgentTask(**record) if record else None

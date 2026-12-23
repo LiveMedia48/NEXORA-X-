@@ -116,3 +116,29 @@ def test_agent_runs_photonic_mzi_tool():
     })
     assert response.status_code == 202
     assert response.json()["result"]["total_output_power_mw"] == 1
+
+
+def test_durable_agent_queue_enqueue_run_and_cancel():
+    queued = client.post("/api/v1/agents/queue", json={
+        "agent_name": "queue-test", "tool_name": "read_capabilities", "input_data": {}
+    })
+    assert queued.status_code == 202
+    task_id = queued.json()["task_id"]
+    assert queued.json()["status"] == "queued"
+    assert client.post(f"/api/v1/agents/tasks/{task_id}/cancel").status_code == 200
+    assert client.get(f"/api/v1/agents/tasks/{task_id}").json()["status"] == "cancelled"
+
+    queued2 = client.post("/api/v1/agents/queue", json={
+        "agent_name": "queue-test", "tool_name": "read_capabilities", "input_data": {}
+    }).json()
+    run = client.post("/api/v1/agents/queue/run-next")
+    assert run.status_code == 200 and run.json()["processed"] is True
+    assert client.get(f"/api/v1/agents/tasks/{queued2['task_id']}").json()["status"] == "completed"
+
+
+def test_durable_agent_queue_rejects_unapproved_sensitive_tool():
+    response = client.post("/api/v1/agents/queue", json={
+        "agent_name": "queue-test", "tool_name": "energy_balance",
+        "input_data": {"generation_kw": 5, "demand_kw": 2}, "approved": False
+    })
+    assert response.status_code == 403

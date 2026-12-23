@@ -387,3 +387,40 @@ def prometheus_metrics() -> Response:
 def database_schema_info() -> dict[str, object]:
     """Return the SQLite schema version and applied migration history."""
     return store.schema_info()
+
+
+class AgentQueueInput(BaseModel):
+    agent_name: str = Field(default="local-agent", min_length=1, max_length=100)
+    tool_name: str = Field(min_length=1, max_length=100)
+    input_data: dict[str, object] = Field(default_factory=dict)
+    approved: bool = False
+
+
+@router.post("/agents/queue", tags=["agents"], status_code=202)
+def enqueue_agent_task(payload: AgentQueueInput) -> dict[str, object]:
+    try:
+        task = agent_runtime.enqueue(payload.agent_name, payload.tool_name,
+                                     payload.input_data, payload.approved)
+    except PermissionDenied as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    return task.__dict__
+
+
+@router.post("/agents/queue/run-next", tags=["agents"])
+def run_next_queued_task() -> dict[str, object]:
+    task = agent_runtime.run_next()
+    return {"processed": task is not None, "task": task.__dict__ if task else None}
+
+
+@router.post("/agents/tasks/{task_id}/cancel", tags=["agents"])
+def cancel_queued_agent_task(task_id: str) -> dict[str, object]:
+    if not agent_runtime.cancel(task_id):
+        raise HTTPException(status_code=409, detail="Task is not queued or does not exist")
+    return {"task_id": task_id, "status": "cancelled"}
+
+
+@router.post("/agents/tasks/{task_id}/retry", tags=["agents"])
+def retry_failed_agent_task(task_id: str) -> dict[str, object]:
+    if not agent_runtime.retry(task_id):
+        raise HTTPException(status_code=409, detail="Only failed tasks can be retried")
+    return {"task_id": task_id, "status": "queued"}
