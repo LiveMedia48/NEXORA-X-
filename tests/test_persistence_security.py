@@ -93,7 +93,7 @@ def test_sqlite_memory_store_and_schema_version(tmp_path):
 
     file_store = SQLiteStore(str(tmp_path / "schema.db"))
     with file_store._connect() as connection:
-        assert connection.execute("PRAGMA undefined").fetchone()[0] == 10
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 10
         assert connection.execute("PRAGMA journal_mode").fetchone()[0].lower() == "wal"
 
 
