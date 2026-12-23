@@ -323,3 +323,29 @@ def test_agent_workflow_skips_descendants_of_blocked_steps():
     workflow = response.json()
     assert workflow["status"] == "blocked"
     assert [item["status"] for item in workflow["results"]] == ["blocked", "skipped"]
+
+
+def test_agent_workflow_executes_independent_steps_concurrently():
+    import threading
+    from nexora.agents.permissions import ToolPermission, default_permissions
+    from nexora.agents.tools import tool_registry
+
+    rendezvous = threading.Barrier(2, timeout=3)
+    names = ("parallel_probe_a", "parallel_probe_b")
+    for name in names:
+        tool_registry.register(name, lambda _data, barrier=rendezvous: (
+            barrier.wait(), {"parallel": True}
+        )[1])
+        default_permissions.register(ToolPermission(name, True, False, "parallel test"))
+
+    response = client.post("/api/v1/agents/workflows", json={
+        "agent_name": "parallel-dag-test",
+        "steps": [
+            {"step_id": names[0], "tool_name": names[0], "depends_on": []},
+            {"step_id": names[1], "tool_name": names[1], "depends_on": []}
+        ]
+    })
+    assert response.status_code == 200
+    workflow = response.json()
+    assert workflow["status"] == "completed"
+    assert [item["status"] for item in workflow["results"]] == ["completed", "completed"]
