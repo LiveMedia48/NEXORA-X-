@@ -62,10 +62,12 @@ This page describes the actual behavior present in the repository. "Implemented"
 - Digital-twin state snapshots and history; no live industrial sensor connection.
 
 ### Configurable external technology bridge layer
-- Added a server-side outbound bridge registry for robotics, quantum, BCI, XR, IoT, laboratory instruments, space telemetry, SIEM/cybersecurity, biotechnology, advanced materials, energy systems, digital twins and advanced computing (13 domain gateways).
+- Added a server-side outbound bridge registry for robotics, quantum, BCI, XR, IoT, laboratory instruments, space telemetry, SIEM/cybersecurity, biotechnology, advanced materials, energy systems, digital twins and advanced computing (14 domain gateways).
 - Bridge destinations and bearer credentials are operator-configured through environment variables; API callers cannot choose arbitrary URLs or paths.
 - Remote gateways require HTTPS; plain HTTP is accepted only for loopback development. Redirects are disabled, requests have bounded timeouts, and secrets are never returned by status APIs.
 - Each provider exposes an allow-list of operations. Device-affecting operations (robotics/IoT submission, XR sessions, BCI streaming and spacecraft commands) require an explicit approval flag and the normal operator-authenticated API path.
+- Dashboard now includes gateway discovery, per-domain operation input, JSON payload submission and an explicit approval checkbox; the API still enforces operator authentication and operation allow-lists.
+- Remote gateways must provide a bearer token; non-2xx responses, redirects, non-JSON payloads and connection failures are rejected. Invalid optional gateway configuration is reported without taking down the status endpoint.
 - Bridge protocol: JSON POST to `/v1/<operation>` on an operator-managed gateway. A vendor-specific gateway/driver must translate this contract to the real hardware SDK and enforce physical interlocks.
 
 ## Production integrations still requiring external systems
