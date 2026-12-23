@@ -164,4 +164,4 @@ Contributions are welcome under AGPL-3.0-only. Do not submit API keys, passwords
 
 ### Durable agent queue
 
-`POST /api/v1/agents/queue` persists tasks as queued. `POST /api/v1/agents/queue/run-next` transactionally claims and executes one task. Queued tasks persist across restarts. `POST /api/v1/agents/tasks/{task_id}/cancel` cancels queued work; `POST /api/v1/agents/tasks/{task_id}/retry` requeues failed work. Existing task submission remains synchronous for compatibility.
+`POST /api/v1/agents/queue` persists tasks as queued. `POST /api/v1/agents/queue/run-next` atomically claims and executes one task using a 60-second worker lease. Expired leases are recovered with a bounded attempt count; stale workers cannot commit results after a task has been reclaimed. Queued tasks persist across restarts. `POST /api/v1/agents/tasks/{task_id}/cancel` cancels queued work; `POST /api/v1/agents/tasks/{task_id}/retry` requeues failed work. Existing task submission remains synchronous for compatibility.
