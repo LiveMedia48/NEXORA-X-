@@ -415,6 +415,15 @@ class AuthLoginInput(APIInput):
     otp_code: str | None = Field(default=None, min_length=6, max_length=32, pattern="^[A-Za-z0-9-]+$")
 
 
+class PasswordResetRequestInput(APIInput):
+    email: str = Field(min_length=3, max_length=254)
+
+
+class PasswordResetConfirmInput(APIInput):
+    token: str = Field(min_length=20, max_length=256)
+    new_password: str = Field(min_length=12, max_length=256)
+
+
 class MFAConfirmInput(APIInput):
     code: str = Field(min_length=6, max_length=6, pattern="^\\d{6}$")
 
@@ -824,3 +833,33 @@ def run_ai_tool_agent(payload: AIToolAgentInput, request: Request) -> dict[str, 
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     return result
+
+
+@router.post("/auth/password-reset/request", tags=["identity"])
+def request_password_reset(payload: PasswordResetRequestInput) -> dict[str, str]:
+    from nexora.security.email import send_password_reset_email, smtp_configured
+    if not smtp_configured():
+        raise HTTPException(status_code=503, detail="Password recovery email delivery is not configured")
+    try:
+        reset = identity_store.create_password_reset_token(payload.email)
+    except ValueError:
+        # Invalid addresses receive the same generic response as unknown accounts.
+        reset = None
+    if reset:
+        try:
+            send_password_reset_email(reset["email"], reset["token"])
+        except Exception as exc:
+            identity_store.revoke_password_reset_token(reset["token"])
+            raise HTTPException(status_code=503, detail="Password recovery email could not be sent") from exc
+    return {"message": "If the account exists, a password reset email has been sent."}
+
+
+@router.post("/auth/password-reset/confirm", tags=["identity"])
+def confirm_password_reset(payload: PasswordResetConfirmInput) -> dict[str, str]:
+    try:
+        changed = identity_store.reset_password(payload.token, payload.new_password)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if not changed:
+        raise HTTPException(status_code=400, detail="Password reset token is invalid or expired")
+    return {"message": "Password updated. Sign in again; all existing sessions were revoked."}
