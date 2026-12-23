@@ -34,3 +34,17 @@ jobs:
         run: docker compose config --quiet
       - name: Build production container
         run: docker build --tag nexora-x:ci .
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Run Windows setup script
+        shell: powershell
+        run: .\scripts\setup.ps1
+      - name: Run Windows test script
+        shell: powershell
+        run: .\scripts\test.ps1
