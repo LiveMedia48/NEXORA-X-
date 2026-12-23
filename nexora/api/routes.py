@@ -1069,6 +1069,73 @@ def list_ai_benchmark_suites() -> dict[str, object]:
             "note": "Built-in smoke suites are reproducible internal checks, not external standardized benchmarks."}
 
 
+@router.get("/scim/v2/ServiceProviderConfig", tags=["SCIM"])
+def scim_service_provider_config() -> dict[str, object]:
+    return {
+        "schemas": ["urn:ietf:params:scim:schemas:core:2.0:ServiceProviderConfig"],
+        "patch": {"supported": True},
+        "bulk": {"supported": False, "maxOperations": 0, "maxPayloadSize": 0},
+        "filter": {"supported": True, "maxResults": 200},
+        "changePassword": {"supported": False},
+        "sort": {"supported": False},
+        "etag": {"supported": False},
+        "authenticationSchemes": [{
+            "type": "oauthbearertoken", "name": "SCIM Bearer Token",
+            "description": "Dedicated workspace-scoped SCIM service bearer token.",
+            "primary": True,
+        }],
+    }
+
+
+@router.get("/scim/v2/ResourceTypes", tags=["SCIM"])
+def scim_resource_types() -> dict[str, object]:
+    return {
+        "schemas": ["urn:ietf:params:scim:api:messages:2.0:ListResponse"],
+        "totalResults": 1, "startIndex": 1, "itemsPerPage": 1,
+        "Resources": [{
+            "schemas": ["urn:ietf:params:scim:schemas:core:2.0:ResourceType"],
+            "id": "User", "name": "User", "endpoint": "/api/v1/scim/v2/Users",
+            "schema": "urn:ietf:params:scim:schemas:core:2.0:User",
+            "schemaExtensions": [],
+        }],
+    }
+
+
+@router.get("/scim/v2/Schemas", tags=["SCIM"])
+def scim_schemas() -> dict[str, object]:
+    attributes = [
+        {"name": "userName", "type": "string", "multiValued": False,
+         "required": True, "caseExact": False, "mutability": "readWrite",
+         "returned": "always", "uniqueness": "server"},
+        {"name": "displayName", "type": "string", "multiValued": False,
+         "required": False, "caseExact": False, "mutability": "readWrite",
+         "returned": "default"},
+        {"name": "externalId", "type": "string", "multiValued": False,
+         "required": False, "caseExact": True, "mutability": "readWrite",
+         "returned": "default", "uniqueness": "server"},
+        {"name": "active", "type": "boolean", "multiValued": False,
+         "required": False, "mutability": "readWrite", "returned": "default"},
+        {"name": "emails", "type": "complex", "multiValued": True,
+         "required": False, "mutability": "readOnly", "returned": "default",
+         "subAttributes": [
+             {"name": "value", "type": "string", "multiValued": False},
+             {"name": "type", "type": "string", "multiValued": False},
+             {"name": "primary", "type": "boolean", "multiValued": False},
+         ]},
+    ]
+    return {
+        "schemas": ["urn:ietf:params:scim:api:messages:2.0:ListResponse"],
+        "totalResults": 1, "startIndex": 1, "itemsPerPage": 1,
+        "Resources": [{
+            "schemas": ["urn:ietf:params:scim:schemas:core:2.0:Schema"],
+            "id": "urn:ietf:params:scim:schemas:core:2.0:User",
+            "name": "User", "description": "NEXORA-X workspace user resource",
+            "attributes": attributes,
+            "meta": {"resourceType": "Schema"},
+        }],
+    }
+
+
 class SCIMUserInput(APIInput):
     model_config = ConfigDict(populate_by_name=True, extra="ignore", allow_inf_nan=False)
     external_id: str = Field(alias="externalId", min_length=1, max_length=255)
