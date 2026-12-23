@@ -30,6 +30,7 @@ This page describes the actual behavior present in the repository. "Implemented"
 - Multi-user roles (admin/operator/viewer), admin-only user provisioning/role changes/account disable, role-based API method access and last-active-admin safeguards. The initial administrator can be bootstrapped once; raw session tokens are not stored.
 - Dependency-aware agent workflow DAGs with up to 10 steps, bounded parallel branches, cycle detection, dependency-failure propagation, per-tool approval checks and persistent workflow history.
 - Durable SQLite-backed agent queue with atomic worker claims, expiring worker leases, bounded retry attempts, stale-worker completion fencing, queued cancellation and failed-task retry.
+- Persistent interval-based scheduled agent jobs with bounded intervals, pause/resume/delete, transactional due-job enqueueing, unique schedule occurrence records and run history. The standalone worker enqueues due schedules before claiming tasks.
 - Agent tools include capability lookup, energy simulation, DNA sequence analysis, orbit calculation, XRD d-spacing, quantum statevector simulation, robot simulation, EEG band-power estimation, spatial transforms, IoT telemetry validation and LIF neuron simulation.
 
 ### Research and simulation domains
@@ -49,7 +50,7 @@ This page describes the actual behavior present in the repository. "Implemented"
 ## Production integrations still requiring external systems
 
 - Workspace/tenant isolation, password recovery, email verification, SSO and MFA; the current identity store supports one shared installation with role separation and expiring/revocable sessions.
-- Scheduled jobs, distributed worker coordination and OS/container-level worker isolation. Agent workflows support bounded in-process DAG execution; the standalone queue worker is single-process and queue claims/leases are coordinated through SQLite.
+- Distributed worker coordination and OS/container-level worker isolation. The standalone queue worker is single-process; queue claims, schedule due-enqueueing and leases are coordinated transactionally through SQLite.
 - Advanced AI model lifecycle, evaluation, governance and additional provider adapters.
 - Physical robotics drivers, certified safety interlocks and hardware validation.
 - Quantum hardware accounts/providers and hardware-noise models.
