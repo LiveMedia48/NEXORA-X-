@@ -97,6 +97,17 @@ The application refuses to start in production mode if the token is missing. Kee
 | `GET /api/v1/security/audit-events` | In-memory security audit events |
 | `GET /api/v1/system/diagnostics` | Basic runtime diagnostics |
 
+## Docker deployment
+
+A production-oriented Docker Compose configuration is included. It binds only to `127.0.0.1`, runs as a non-root user, uses a persistent database volume and requires a strong API token.
+
+```powershell
+$env:API_ACCESS_TOKEN = (python -c "import secrets; print(secrets.token_urlsafe(48))")
+docker compose up -d --build
+```
+
+Open `http://127.0.0.1:8000/dashboard`; enter the generated token in the dashboard. Keep the token in your terminal/session and do not commit it. See [deployment guide](docs/DEPLOYMENT.md).
+
 ## API keys and external services
 
 The local foundation runs without API keys or paid subscriptions. To use a real local model, install Ollama, pull a model (for example `ollama pull qwen2.5:3b`), and select `ollama` in the dashboard. The Ollama adapter accepts loopback URLs only. When an optional module uses an external AI provider, cloud platform, database, robot, XR/BCI device or other service, each installer/developer must provide their own credentials, SDKs, drivers and permissions. Store real values only in your local, untracked `.env`; never commit secrets or expose provider keys in frontend code.
