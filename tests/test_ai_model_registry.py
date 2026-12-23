@@ -122,3 +122,11 @@ def test_registered_model_evaluation_api_persists_run(monkeypatch):
     history = client.get(f"/api/v1/ai/models/{model_id}/evaluations")
     assert history.status_code == 200
     assert history.json()["count"] == 1
+
+
+def test_model_registry_rejects_secret_metadata():
+    with pytest.raises(ValueError, match="credentials"):
+        model_registry.register_model(
+            "openai", "gpt-private", "v1",
+            {"provider": {"api_key": "must-not-be-stored"}}, "admin"
+        )
