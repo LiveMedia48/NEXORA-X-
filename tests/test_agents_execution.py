@@ -184,7 +184,7 @@ def test_queue_claim_lease_recovery_and_retry_limit(tmp_path):
     assert database.get_task(task["task_id"])["status"] == "failed"
 
 
-def test_schema_v1_database_migrates_to_v2(tmp_path):
+def test_schema_v1_database_migrates_to_v3(tmp_path):
     import sqlite3
     from nexora.storage.sqlite import SQLiteStore
     from nexora.storage.schema_version import SCHEMA_VERSION
