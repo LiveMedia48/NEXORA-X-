@@ -6,7 +6,7 @@ Created by **Mani Thrissur 48** · GitHub: [@LiveMedia48](https://github.com/Liv
 
 NEXORA-X is a modular platform for researching and integrating emerging technologies: AI, AGI research, autonomous agents, robotics, quantum computing, cybersecurity, biotechnology, spatial computing, digital twins, brain-computer interfaces, edge AI/IoT, advanced materials, future energy, space technology and advanced computing.
 
-> **Version: 0.9.0.** The repository contains a runnable FastAPI backend, browser dashboard, SQLite persistence, durable agent task history, a permission-gated local tool runtime, optional bearer-token API protection, Ollama/OpenAI/Anthropic/Gemini AI adapters, digital-twin history, dependency-aware agent workflow DAGs with bounded parallel execution, research calculators across multiple technology domains, secure Docker deployment and automated CI tests.
+> **Version: 0.10.0.** The repository contains a runnable FastAPI backend, browser dashboard, SQLite persistence, durable agent task history, a permission-gated local tool runtime, optional bearer-token API protection, Ollama/OpenAI/Anthropic/Gemini AI adapters, digital-twin history, dependency-aware agent workflow DAGs with bounded parallel execution, research calculators across multiple technology domains, secure Docker deployment and automated CI tests.
 
 ## Current features
 
@@ -28,10 +28,13 @@ NEXORA-X is a modular platform for researching and integrating emerging technolo
 - Production mode refuses to start without an API access token.
 - Local echo demo plus Ollama, OpenAI Responses API, Anthropic Messages API and Google Gemini generateContent adapters; cloud provider keys remain server-side.
 - AI provider registry, configurable fallback order, sanitized fallback outcomes and a bounded evaluation API with latency and response-quality checks.
+- Model-driven function calling for OpenAI, Anthropic and Gemini, restricted to registered non-approval tools with a five-call ceiling, argument/output bounds and audit events.
 - Deterministic energy simulation, defensive configuration baseline, bounded robot simulator and a pure-Python quantum statevector simulator (up to 12 qubits).
 - Research calculators for DNA sequence statistics, IoT telemetry validation, 3D spatial transforms, ideal circular orbits, offline EEG band-power analysis, leaky integrate-and-fire neurons, photonic Mach-Zehnder simulation and XRD d-spacing.
 - Windows PowerShell setup/run/test scripts, non-root Docker image and Docker Compose deployment.
 - Automated regression tests cover API authentication, production documentation exposure, trusted-proxy rate limiting, dashboard CSP, SQLite schema compatibility and restore locking; CI runs Python 3.11, 3.12, 3.13, Windows and Docker.
+
+The AI agent endpoint can execute only registered tools that do not require explicit operator approval. It cannot run arbitrary shell commands or code; sensitive energy and robot simulation tools remain outside the model-callable allow-list. Provider requests may transmit prompts and tool arguments to the selected vendor and may incur charges.
 
 ## Technology domains
 
@@ -151,6 +154,8 @@ Administrators can provision a new isolated workspace and its first administrato
 | `GET /api/v1/ai/providers` | Provider/model configuration inventory (no secrets; reachability not assumed) |
 | `POST /api/v1/ai/generate/auto` | Policy-ordered generation using configured providers only |
 | `POST /api/v1/ai/evaluate` | Bounded operator-supplied evaluation cases; may incur provider charges |
+| `GET /api/v1/ai/tools` | Safe model-callable tool catalog (approval-required tools excluded) |
+| `POST /api/v1/ai/agent-run` | Run a bounded AI tool-calling session with OpenAI, Anthropic or Gemini |
 | `POST /api/v1/digital-twins/state` | Save twin state |
 | `GET /api/v1/digital-twins/{twin_id}` | Read twin state |
 | `GET /api/v1/digital-twins/{twin_id}/history` | Read twin snapshot history |
