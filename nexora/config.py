@@ -27,6 +27,12 @@ class Settings(BaseSettings):
     smtp_use_ssl: bool = False
     app_public_url: str = "http://127.0.0.1:8000"
     require_email_verification: bool = False
+    session_secret: SecretStr | None = None
+    oidc_issuer: str | None = None
+    oidc_client_id: str | None = None
+    oidc_client_secret: SecretStr | None = None
+    oidc_redirect_uri: str | None = None
+    oidc_default_workspace_id: str = "default"
     anthropic_model: str = "claude-haiku-4-5"
     google_ai_model: str = "gemini-2.5-flash"
     ollama_base_url: str = "http://127.0.0.1:11434"
