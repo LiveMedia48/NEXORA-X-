@@ -87,11 +87,14 @@ class EvaluationCase:
     expected_exact: str | None = None
 
 
-def evaluate_provider(provider: str, cases: Iterable[EvaluationCase]) -> dict[str, Any]:
+def evaluate_provider(provider: str, cases: Iterable[EvaluationCase],
+                      model_override: str | None = None) -> dict[str, Any]:
     """Run bounded operator-supplied checks and return reproducible per-case measurements."""
     if provider not in PROVIDERS:
         raise ValueError("Unsupported AI provider")
     provider_instance = get_provider(provider)
+    if model_override is not None and hasattr(provider_instance, "model"):
+        provider_instance.model = model_override
     results: list[dict[str, Any]] = []
     for case in cases:
         started = perf_counter()
