@@ -184,7 +184,7 @@ def test_queue_claim_lease_recovery_and_retry_limit(tmp_path):
     assert database.get_task(task["task_id"])["status"] == "failed"
 
 
-def test_schema_v1_database_migrates_to_v9(tmp_path):
+def test_schema_v1_database_migrates_to_v10(tmp_path):
     import sqlite3
     from nexora.storage.sqlite import SQLiteStore
     from nexora.storage.schema_version import SCHEMA_VERSION
@@ -194,8 +194,8 @@ def test_schema_v1_database_migrates_to_v9(tmp_path):
         connection.execute("CREATE TABLE agent_tasks(task_id TEXT PRIMARY KEY,agent_name TEXT NOT NULL,tool_name TEXT NOT NULL,input_json TEXT NOT NULL,status TEXT NOT NULL,created_at TEXT NOT NULL,result_json TEXT,error TEXT)")
         connection.execute("PRAGMA user_version=1")
     migrated = SQLiteStore(str(path))
-    assert migrated.schema_info()["current_version"] == SCHEMA_VERSION == 9
-    assert migrated.schema_info()["migrations"][-1]["name"] == "oidc_sso_identity_linking"
+    assert migrated.schema_info()["current_version"] == SCHEMA_VERSION == 10
+    assert migrated.schema_info()["migrations"][-1]["name"] == "scim_user_provisioning"
 
 
 def test_queue_retry_endpoint_requeues_failed_task():
