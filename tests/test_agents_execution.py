@@ -208,6 +208,7 @@ def test_queue_retry_endpoint_requeues_failed_task():
     })
     assert queued.status_code == 202
     task_id = queued.json()["task_id"]
+    assert queued.json()["max_attempts"] == 1
     run = client.post("/api/v1/agents/queue/run-next")
     assert run.status_code == 200
     assert client.get(f"/api/v1/agents/tasks/{task_id}").json()["status"] == "failed"
