@@ -64,7 +64,7 @@ def test_ai_settings_load_from_env_file(tmp_path):
     from nexora.config import Settings
     env_file = tmp_path / ".env"
     env_file.write_text(
-        "OPENAI_API_KEY=example-secret-token\\nOLLAMA_MODEL=local-test-model\\n",
+        "OPENAI_API_KEY=example-secret-token\nOLLAMA_MODEL=local-test-model\n",
         encoding="utf-8",
     )
     configured = Settings(_env_file=str(env_file))
