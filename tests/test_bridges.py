@@ -75,3 +75,16 @@ def test_bridge_status_api_is_available():
     body = response.json()
     assert body["count"] == 14
     assert {item["provider"] for item in body["items"]} >= {"robotics", "quantum", "bci", "xr", "iot", "lab", "space", "siem", "cybersecurity", "biotech", "materials", "energy", "digital-twins", "advanced-computing"}
+
+
+def test_remote_bridge_requires_bearer_token(monkeypatch):
+    monkeypatch.setenv("NEXORA_BRIDGE_QUANTUM_URL", "https://quantum-gateway.example")
+    monkeypatch.delenv("NEXORA_BRIDGE_QUANTUM_TOKEN", raising=False)
+    with pytest.raises(ValueError, match="bearer token"):
+        bridges.bridge_status()
+
+
+def test_cybersecurity_scan_requires_explicit_approval(monkeypatch):
+    monkeypatch.setenv("NEXORA_BRIDGE_CYBERSECURITY_URL", "http://127.0.0.1:9000")
+    with pytest.raises(PermissionError):
+        bridges.call_bridge("cybersecurity", "scan", {"target": "localhost"})
