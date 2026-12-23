@@ -123,6 +123,14 @@ def validate_startup_security() -> None:
             raise RuntimeError("SCIM_TOKEN must contain at least 32 characters")
         if identity_store.get_workspace(settings.scim_workspace_id) is None:
             raise RuntimeError("SCIM_WORKSPACE_ID must reference an existing workspace")
+    role_mapping = settings.scim_role_mapping_data()
+    if role_mapping and not settings.scim_token:
+        raise RuntimeError("SCIM_ROLE_MAPPING requires SCIM_TOKEN")
+    normalized_groups = [name.strip().casefold() for name in role_mapping]
+    if any(not name for name in normalized_groups) or len(set(normalized_groups)) != len(normalized_groups):
+        raise RuntimeError("SCIM_ROLE_MAPPING group names must be non-empty and unique ignoring case")
+    if any(role not in {"viewer", "operator", "admin"} for role in role_mapping.values()):
+        raise RuntimeError("SCIM_ROLE_MAPPING roles must be viewer, operator or admin")
     if settings.session_secret and len(settings.session_secret.get_secret_value()) < 32:
         raise RuntimeError("SESSION_SECRET must contain at least 32 characters")
     oidc_values = (settings.oidc_issuer, settings.oidc_client_id,

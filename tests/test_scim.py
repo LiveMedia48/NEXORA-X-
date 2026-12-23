@@ -4,7 +4,7 @@ from pydantic import SecretStr
 
 from nexora.config import settings
 from nexora.main import app
-from nexora.security.identity import IdentityStore
+from nexora.security.identity import IdentityStore, identity_store
 
 
 def test_scim_provisions_viewer_and_enforces_external_identity_uniqueness(tmp_path):
@@ -179,6 +179,7 @@ def test_scim_group_api_create_patch_list_and_delete(monkeypatch):
     monkeypatch.setattr(settings, "api_access_token", None)
     monkeypatch.setattr(settings, "scim_token", SecretStr("scim-group-api-token-" + "x" * 32))
     monkeypatch.setattr(settings, "scim_workspace_id", "default")
+    monkeypatch.setattr(settings, "scim_role_mapping", '{"group-api-team-1":"operator"}')
     client = TestClient(app)
     headers = {"Authorization": "Bearer " + settings.scim_token.get_secret_value()}
     users_path = "/api/v1/scim/v2/Users"
@@ -198,6 +199,7 @@ def test_scim_group_api_create_patch_list_and_delete(monkeypatch):
     assert created.headers["location"].endswith(created.json()["id"])
     group = created.json()
     assert group["members"][0]["value"] == user["id"]
+    assert identity_store.get_scim_user(user["id"])["user"]["role"] == "operator"
 
     listed = client.get(groups_path, headers=headers)
     assert listed.status_code == 200
@@ -217,4 +219,77 @@ def test_scim_group_api_create_patch_list_and_delete(monkeypatch):
     assert patched.status_code == 200
     assert patched.json()["displayName"] == "Operations Team"
     assert patched.json()["members"] == []
+    assert identity_store.get_scim_user(user["id"])["user"]["role"] == "viewer"
     assert client.delete(groups_path + "/" + group["id"], headers=headers).status_code == 204
+
+
+
+def test_scim_group_role_mapping_is_explicit_and_recomputed_transactionally(tmp_path):
+    identities = IdentityStore(str(tmp_path / "scim-role-mapping.db"))
+    identities.bootstrap("workspace.owner@example.test", "a-strong-owner-password")
+    operator = identities.provision_scim_user(
+        "role-map-operator", "operator@example.test", "Operator"
+    )
+    group = identities.create_scim_group(
+        "group-operators", "Operators", [operator["id"]],
+        role_mapping={"group-operators": "operator"},
+    )
+    assert identities.get_scim_user(operator["id"])["user"]["role"] == "operator"
+
+    admin_group = identities.create_scim_group(
+        "group-admins", "Platform Admins", [operator["id"]],
+        role_mapping={"group-operators": "operator", "group-admins": "admin"},
+    )
+    assert identities.get_scim_user(operator["id"])["user"]["role"] == "admin"
+
+    identities.delete_scim_group(
+        admin_group["id"], role_mapping={"group-operators": "operator", "group-admins": "admin"}
+    )
+    assert identities.get_scim_user(operator["id"])["user"]["role"] == "operator"
+
+    identities.delete_scim_group(
+        group["id"], role_mapping={"group-operators": "operator", "group-admins": "admin"}
+    )
+    assert identities.get_scim_user(operator["id"])["user"]["role"] == "viewer"
+
+
+def test_scim_role_mapping_cannot_remove_last_active_admin(tmp_path):
+    identities = IdentityStore(str(tmp_path / "scim-role-admin.db"))
+    admin = identities.bootstrap("only-admin@example.test", "a-strong-owner-password")
+    linked = identities.provision_scim_user(
+        "only-admin-idp", "only-admin@example.test", "Only Admin"
+    )
+    group = identities.create_scim_group(
+        "only-admin-group", "NEXORA Admins", [linked["id"]],
+        role_mapping={"only-admin-group": "admin"},
+    )
+    assert group["members"]
+    with pytest.raises(ValueError, match="last active workspace administrator"):
+        identities.delete_scim_group(
+            group["id"], role_mapping={"only-admin-group": "admin"}
+        )
+    assert identities.get_scim_group(group["id"]) is not None
+    assert identities.get_scim_user(linked["id"])["user"]["role"] == "admin"
+    assert admin["user"]["role"] == "admin"
+
+
+
+def test_scim_role_mapping_configuration_is_json_and_role_allowlisted(monkeypatch):
+    from nexora.main import validate_startup_security
+    monkeypatch.setattr(settings, "scim_token", SecretStr("role-map-token-" + "x" * 40))
+    monkeypatch.setattr(settings, "scim_workspace_id", "default")
+    monkeypatch.setattr(settings, "scim_role_mapping",
+                        '{"group-operators":"operator","group-admins":"admin"}')
+    assert settings.scim_role_mapping_data() == {
+        "group-operators": "operator", "group-admins": "admin"
+    }
+    validate_startup_security()
+
+    monkeypatch.setattr(settings, "scim_role_mapping", '{"group-admins":"root"}')
+    with pytest.raises(RuntimeError, match="viewer, operator or admin"):
+        validate_startup_security()
+
+    monkeypatch.setattr(settings, "scim_token", None)
+    monkeypatch.setattr(settings, "scim_role_mapping", '{"group-admins":"admin"}')
+    with pytest.raises(RuntimeError, match="requires SCIM_TOKEN"):
+        validate_startup_security()

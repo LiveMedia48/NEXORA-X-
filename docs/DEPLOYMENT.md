@@ -76,7 +76,7 @@ NEXORA-X exposes Prometheus text-format request counters and latency histograms 
 
 ## SCIM identity provisioning
 
-Set `SCIM_TOKEN` to a separate random secret of at least 32 characters and `SCIM_WORKSPACE_ID` to an existing workspace. The API validates that workspace during startup. Register `https://your-host.example/api/v1/scim/v2` as the SCIM base URL at the identity provider and use the dedicated token as its bearer credential. Expose SCIM only through HTTPS; do not reuse `API_ACCESS_TOKEN` or a user session token. Provisioned users are assigned the `viewer` role. SCIM Groups and memberships are synchronized as metadata, but group membership does not automatically change application roles; configure roles through an administrator until an explicit IdP group-to-role mapping policy is implemented.
+Set `SCIM_TOKEN` to a separate random secret of at least 32 characters and `SCIM_WORKSPACE_ID` to an existing workspace. The API validates that workspace during startup. Register `https://your-host.example/api/v1/scim/v2` as the SCIM base URL at the identity provider and use the dedicated token as its bearer credential. Expose SCIM only through HTTPS; do not reuse `API_ACCESS_TOKEN` or a user session token. Provisioned users are assigned the `viewer` role. SCIM Groups and memberships are synchronized. To enable role mapping, set `SCIM_ROLE_MAPPING` to a JSON object mapping stable SCIM group externalIds to `viewer`, `operator` or `admin`, for example `{"group-operators":"operator","group-admins":"admin"}`. This server-side allow-list is opt-in; admin elevation is never accepted from arbitrary IdP claims, and the last active workspace administrator cannot be demoted.
 
 ## Reverse proxy and public hosting
 
