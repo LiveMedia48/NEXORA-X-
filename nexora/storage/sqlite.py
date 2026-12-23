@@ -11,10 +11,11 @@ from typing import Any
 from uuid import uuid4
 
 from nexora.config import settings
+from nexora.storage.schema_version import SCHEMA_VERSION
 
 
 class SQLiteStore:
-    SCHEMA_VERSION = 1
+    SCHEMA_VERSION = SCHEMA_VERSION
 
     def __init__(self, database_path: str = "data/nexora.db") -> None:
         self._uri = database_path == ":memory:"
