@@ -142,3 +142,53 @@ def test_durable_agent_queue_rejects_unapproved_sensitive_tool():
         "input_data": {"generation_kw": 5, "demand_kw": 2}, "approved": False
     })
     assert response.status_code == 403
+
+
+def test_queue_claim_lease_recovery_and_retry_limit(tmp_path):
+    from datetime import datetime, timedelta, timezone
+    from uuid import uuid4
+    from nexora.storage.sqlite import SQLiteStore
+    database = SQLiteStore(str(tmp_path / "queue-leases.db"))
+    task = {
+        "task_id": str(uuid4()), "agent_name": "lease-test",
+        "tool_name": "read_capabilities", "input_data": {},
+        "status": "queued", "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    database.enqueue_task(task, max_attempts=2)
+    claimed = database.claim_next_task("worker-a", lease_seconds=1)
+    assert claimed is not None
+    assert claimed["worker_id"] == "worker-a"
+    assert claimed["attempts"] == 1
+    assert not database.finish_queued_task(task["task_id"], "worker-b", "completed", {})
+    with database._db() as connection:
+        expired = (datetime.now(timezone.utc) - timedelta(seconds=5)).isoformat()
+        connection.execute(
+            "UPDATE agent_tasks SET lease_expires_at=? WHERE task_id=?",
+            (expired, task["task_id"]),
+        )
+    reclaimed = database.claim_next_task("worker-b", lease_seconds=30)
+    assert reclaimed is not None
+    assert reclaimed["worker_id"] == "worker-b"
+    assert reclaimed["attempts"] == 2
+    with database._db() as connection:
+        expired = (datetime.now(timezone.utc) - timedelta(seconds=5)).isoformat()
+        connection.execute(
+            "UPDATE agent_tasks SET lease_expires_at=? WHERE task_id=?",
+            (expired, task["task_id"]),
+        )
+    assert database.claim_next_task("worker-c") is None
+    assert database.get_task(task["task_id"])["status"] == "failed"
+
+
+def test_schema_v1_database_migrates_to_v2(tmp_path):
+    import sqlite3
+    from nexora.storage.sqlite import SQLiteStore
+    from nexora.storage.schema_version import SCHEMA_VERSION
+    path = tmp_path / "legacy-v1.db"
+    with sqlite3.connect(path) as connection:
+        connection.execute("CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY,name TEXT NOT NULL,applied_at TEXT NOT NULL)")
+        connection.execute("CREATE TABLE agent_tasks(task_id TEXT PRIMARY KEY,agent_name TEXT NOT NULL,tool_name TEXT NOT NULL,input_json TEXT NOT NULL,status TEXT NOT NULL,created_at TEXT NOT NULL,result_json TEXT,error TEXT)")
+        connection.execute("PRAGMA user_version=1")
+    migrated = SQLiteStore(str(path))
+    assert migrated.schema_info()["current_version"] == SCHEMA_VERSION == 2
+    assert migrated.schema_info()["migrations"][-1]["name"] == "durable_agent_queue_leases"
