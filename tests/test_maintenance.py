@@ -55,6 +55,7 @@ def test_sqlite_restore_refuses_missing_backup(tmp_path):
 
 
 def test_sqlite_restore_rejects_newer_schema(tmp_path):
+    import sqlite3
     import pytest
     from nexora.storage.maintenance import restore_database
 
