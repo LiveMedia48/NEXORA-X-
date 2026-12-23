@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     openai_api_key: SecretStr | None = None
     anthropic_api_key: SecretStr | None = None
     google_ai_api_key: SecretStr | None = None
+    ai_provider_order: list[str] = Field(default_factory=lambda: ["openai", "anthropic", "gemini", "ollama"])
     anthropic_model: str = "claude-haiku-4-5"
     google_ai_model: str = "gemini-2.5-flash"
     ollama_base_url: str = "http://127.0.0.1:11434"

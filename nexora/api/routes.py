@@ -653,3 +653,45 @@ def retry_failed_agent_task(task_id: str) -> dict[str, object]:
     if not agent_runtime.retry(task_id):
         raise HTTPException(status_code=409, detail="Only failed tasks can be retried")
     return {"task_id": task_id, "status": "queued"}
+
+
+# AI governance endpoints. Evaluation prompts are never persisted by this API.
+class AIEvaluationCaseInput(APIInput):
+    case_id: str = Field(min_length=1, max_length=80)
+    prompt: str = Field(min_length=1, max_length=4000)
+    expected_contains: str | None = Field(default=None, max_length=2000)
+    expected_exact: str | None = Field(default=None, max_length=4000)
+
+
+class AIEvaluationInput(APIInput):
+    provider: str = Field(pattern="^(local|ollama|openai|anthropic|gemini)$")
+    cases: list[AIEvaluationCaseInput] = Field(min_length=1, max_length=20)
+
+
+@router.get("/ai/providers", tags=["ai"])
+def list_ai_providers() -> dict[str, object]:
+    from nexora.ai.governance import provider_registry
+    items = provider_registry()
+    return {"count": len(items), "items": items}
+
+
+@router.post("/ai/generate/auto", tags=["ai"])
+def ai_generate_auto(payload: AIRequest) -> dict[str, object]:
+    from nexora.ai.governance import generate_with_policy
+    try:
+        result, attempts = generate_with_policy(payload.prompt)
+    except (RuntimeError, ValueError) as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return {"provider": result.provider, "model": result.model,
+            "text": result.text, "attempts": attempts,
+            "disclaimer": result.disclaimer}
+
+
+@router.post("/ai/evaluate", tags=["ai"])
+def evaluate_ai_provider(payload: AIEvaluationInput) -> dict[str, object]:
+    from nexora.ai.governance import EvaluationCase, evaluate_provider
+    cases = [EvaluationCase(**item.model_dump()) for item in payload.cases]
+    try:
+        return evaluate_provider(payload.provider, cases)
+    except (ValueError, OSError) as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc

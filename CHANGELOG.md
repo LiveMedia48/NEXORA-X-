@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.0 — 2026-12-23
+
+- Added a provider registry that reports model/configuration state without exposing credentials or claiming provider reachability.
+- Added policy-ordered AI provider fallback; unconfigured providers are skipped and demo output is never silently substituted.
+- Added bounded, operator-triggered provider evaluation with exact/contains/non-empty checks, latency measurements and privacy-preserving results.
+- Added API endpoints for provider inventory, policy-routed generation and evaluation, with mocked regression tests.
+
 ## 0.6.0 — 2026-12-23
 
 - Added Anthropic Messages API and Google Gemini generateContent adapters alongside OpenAI and Ollama.
