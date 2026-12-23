@@ -13,6 +13,7 @@ from nexora.observability import request_metrics
 from nexora import __version__
 from nexora.config import settings
 from nexora.technology_catalog import list_capabilities
+from nexora.storage.sqlite import store
 
 _REQUEST_BUCKETS: dict[str, deque[float]] = {}
 _REQUEST_BUCKETS_LOCK = Lock()
@@ -111,6 +112,14 @@ def root() -> dict[str, str]:
 @app.get("/health", tags=["system"])
 def health() -> dict[str, str]:
     return {"status": "healthy"}
+
+
+@app.get("/ready", tags=["system"])
+def readiness() -> JSONResponse:
+    """Report readiness only when the persistent database passes integrity checks."""
+    result = store.health_check()
+    status_code = 200 if result["status"] == "ready" else 503
+    return JSONResponse(status_code=status_code, content=result)
 
 
 @app.get("/api/v1/capabilities", tags=["research"])
