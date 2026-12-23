@@ -1,8 +1,12 @@
-"""Provider-neutral AI interface. Local mode works without credentials or network."""
+"""Provider-neutral AI interface with local demo and optional real providers."""
 from __future__ import annotations
+
 from dataclasses import dataclass
+import json
 import os
 from typing import Protocol
+from urllib.parse import urlparse
+
 
 @dataclass(frozen=True)
 class AIResult:
@@ -11,15 +15,46 @@ class AIResult:
     model: str
     disclaimer: str = "Generated output may be incorrect; verify before use."
 
+
 class AIProvider(Protocol):
     def generate(self, prompt: str) -> AIResult: ...
 
+
 class LocalEchoProvider:
+    """Deterministic connectivity demo; this is not a language model."""
     def generate(self, prompt: str) -> AIResult:
         return AIResult("local-echo", f"Local test response: {prompt}", "echo-v1")
 
+
+class OllamaProvider:
+    """Optional local Ollama server; restricted to loopback to prevent SSRF."""
+    def __init__(self, base_url: str | None = None, model: str | None = None) -> None:
+        self.base_url = (base_url or os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434")).rstrip("/")
+        self.model = model or os.getenv("OLLAMA_MODEL", "qwen2.5:3b")
+        parsed = urlparse(self.base_url)
+        if (parsed.scheme != "http" or parsed.hostname not in {"127.0.0.1", "localhost", "::1"}
+                or parsed.username or parsed.password or parsed.query or parsed.fragment
+                or parsed.path not in {"", "/"}):
+            raise ValueError("OLLAMA_BASE_URL must be a plain HTTP loopback URL")
+        if not self.model or len(self.model) > 120:
+            raise ValueError("OLLAMA_MODEL must be a valid model name")
+
+    def generate(self, prompt: str) -> AIResult:
+        from urllib.request import Request, urlopen
+        payload = json.dumps({
+            "model": self.model, "prompt": prompt, "stream": False
+        }).encode("utf-8")
+        request = Request(
+            self.base_url + "/api/generate", data=payload,
+            headers={"Content-Type": "application/json"}, method="POST"
+        )
+        with urlopen(request, timeout=120) as response:
+            data = json.loads(response.read().decode("utf-8"))
+        return AIResult("ollama", data.get("response", ""), self.model)
+
+
 class OpenAIProvider:
-    """Optional OpenAI adapter; uses the caller's key and Python stdlib HTTP."""
+    """Optional OpenAI Responses API adapter; uses the operator's own key."""
     def __init__(self, api_key: str | None = None, model: str = "gpt-4.1-mini") -> None:
         self.api_key = api_key or os.getenv("OPENAI_API_KEY")
         self.model = model
@@ -27,12 +62,13 @@ class OpenAIProvider:
             raise ValueError("OPENAI_API_KEY is required for the OpenAI provider")
 
     def generate(self, prompt: str) -> AIResult:
-        import json
         from urllib.request import Request, urlopen
         payload = json.dumps({"model": self.model, "input": prompt}).encode()
-        request = Request("https://api.openai.com/v1/responses", data=payload,
-                          headers={"Authorization": f"Bearer {self.api_key}",
-                                   "Content-Type": "application/json"}, method="POST")
+        request = Request(
+            "https://api.openai.com/v1/responses", data=payload,
+            headers={"Authorization": f"Bearer {self.api_key}",
+                     "Content-Type": "application/json"}, method="POST"
+        )
         with urlopen(request, timeout=45) as response:
             data = json.loads(response.read().decode("utf-8"))
         parts = []
@@ -42,9 +78,12 @@ class OpenAIProvider:
                     parts.append(content.get("text", ""))
         return AIResult("openai", "\n".join(parts), self.model)
 
+
 def get_provider(name: str = "local") -> AIProvider:
     if name == "local":
         return LocalEchoProvider()
+    if name == "ollama":
+        return OllamaProvider()
     if name == "openai":
         return OpenAIProvider()
     raise ValueError(f"Unsupported AI provider: {name}")
