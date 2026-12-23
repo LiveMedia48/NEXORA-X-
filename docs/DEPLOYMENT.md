@@ -69,7 +69,7 @@ For a custom database path, pass `-DatabasePath` too. For a custom backup path:
 
 ## Observability and metrics
 
-NEXORA-X exposes Prometheus text-format request counters and latency histograms at `GET /api/v1/metrics`. The endpoint is covered by the same bearer-token authentication and rate limit as other API routes. Configure your Prometheus scraper with an `Authorization: Bearer <API_ACCESS_TOKEN>` header and protect that secret as a deployment credential. Metrics are held in process memory and reset on restart; when running multiple workers or replicas, scrape each process or use an external aggregation layer. Avoid publishing this endpoint to unauthenticated networks.
+Use `GET /health` for liveness and `GET /ready` for database-backed readiness. The readiness endpoint runs SQLite quick-check and foreign-key validation and returns HTTP 503 if the database is unhealthy. Configure container orchestration or reverse proxies to use `/ready` for traffic readiness and `/health` for process liveness.\n\nNEXORA-X exposes Prometheus text-format request counters and latency histograms at `GET /api/v1/metrics`. The endpoint is covered by the same bearer-token authentication and rate limit as other API routes. Configure your Prometheus scraper with an `Authorization: Bearer <API_ACCESS_TOKEN>` header and protect that secret as a deployment credential. Metrics are held in process memory and reset on restart; when running multiple workers or replicas, scrape each process or use an external aggregation layer. Avoid publishing this endpoint to unauthenticated networks.
 
 ## Reverse proxy and public hosting
 
