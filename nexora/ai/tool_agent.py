@@ -94,7 +94,7 @@ _TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
         "parameters": {"type": "object", "properties": {
             "phase_a_rad": {"type": "number"},
             "phase_b_rad": {"type": "number"},
-            "input_power_mw": {"type": "number", "minimum": 0, "maximum": 100000}},
+            "input_power_mw": {"type": "number", "minimum": 0, "maximum": 1000}},
             "required": ["phase_a_rad", "phase_b_rad"], "additionalProperties": False},
     },
 }
