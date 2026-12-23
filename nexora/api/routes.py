@@ -931,9 +931,8 @@ def evaluate_registered_ai_model(model_id: str, payload: AIModelEvaluationInput,
 @router.get("/ai/models/{model_id}/evaluations", tags=["ai-model-registry"])
 def list_registered_model_evaluations(model_id: str,
                                       limit: int = Query(default=50, ge=1, le=200)) -> dict[str, object]:
-    from nexora.ai.model_registry import list_evaluation_runs
-    from nexora.ai.model_registry import list_models
-    if not any(item["model_id"] == model_id for item in list_models(500)):
+    from nexora.ai.model_registry import get_model, list_evaluation_runs
+    if get_model(model_id) is None:
         raise HTTPException(status_code=404, detail="Registered model not found")
     items = list_evaluation_runs(model_id, limit)
     return {"count": len(items), "items": items}
