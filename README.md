@@ -280,6 +280,7 @@ Contributions are welcome under AGPL-3.0-only. Do not submit API keys, passwords
 - [Architecture](docs/ARCHITECTURE.md)
 - [Deployment](docs/DEPLOYMENT.md)
 - [Implementation status](docs/IMPLEMENTATION_STATUS.md)
+- [Operations runbook](docs/OPERATIONS_RUNBOOK.md)
 - [Security policy](SECURITY.md)
 - [Contributing](CONTRIBUTING.md)
 - [Changelog](CHANGELOG.md)
