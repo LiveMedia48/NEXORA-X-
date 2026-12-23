@@ -57,7 +57,7 @@ From the repository root on Windows, run:
 This creates a timestamped copy under `backups\`, refuses to overwrite an existing backup and verifies the SQLite integrity check before reporting success. Keep backups on separate protected storage and test restore procedures before relying on them. For a custom database path:
 
 ```powershell
-.\scripts\backup.ps1 -DatabasePath "D:\\NEXORA\\nexora.db" -BackupDirectory "E:\\NEXORA-Backups"
+.\scripts\backup.ps1 -DatabasePath "D:\NEXORA\nexora.db" -BackupDirectory "E:\NEXORA-Backups"
 ```
 
 
