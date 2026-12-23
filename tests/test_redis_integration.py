@@ -27,7 +27,10 @@ def test_real_redis_sliding_window_is_shared_between_clients(monkeypatch):
     monkeypatch.setattr(main, "_REDIS_CLIENT", second_client)
     assert main._rate_limited(client_ip) is False
     assert main._rate_limited(client_ip) is True
+    # Rejected requests must not be inserted into the window. Otherwise a
+    # continuous stream of blocked requests can keep a client blocked forever.
+    assert main._rate_limited(client_ip) is True
 
-    assert first_client.zcard(key) == 3
+    assert first_client.zcard(key) == 2
     assert first_client.pttl(key) > 0
     first_client.delete(key)
