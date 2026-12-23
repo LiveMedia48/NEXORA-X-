@@ -130,3 +130,10 @@ def test_digital_twin_rejects_non_finite_and_oversized_state():
         digital_twin.create_or_update("invalid", {"value": float("nan")})
     with pytest.raises(ValueError):
         digital_twin.create_or_update("oversized", {"payload": "x" * 70000})
+
+
+def test_digital_twin_api_rejects_oversized_state():
+    response = client.post("/api/v1/digital-twins/state", json={
+        "twin_id": "too-large", "state": {"payload": "x" * 70000}
+    })
+    assert response.status_code == 422
