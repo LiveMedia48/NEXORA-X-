@@ -68,3 +68,9 @@ def test_domain_research_api_endpoints():
     assert client.post("/api/v1/materials/xrd/d-spacing", json={
         "wavelength_angstrom": 1.5406, "two_theta_deg": 60
     }).status_code == 200
+
+
+def test_iot_telemetry_rejects_naive_timestamp():
+    import pytest
+    with pytest.raises(ValueError):
+        validate_telemetry("sensor-1", "2026-12-23T10:00:00", {"temperature": 20})
