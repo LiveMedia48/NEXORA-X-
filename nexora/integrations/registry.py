@@ -47,3 +47,10 @@ integration_registry.register(Integration(
     credential_env_vars=("ANTHROPIC_API_KEY",),
     documentation_url="https://docs.anthropic.com/",
 ))
+
+integration_registry.register(Integration(
+    provider_id="ollama", display_name="Ollama Local Models", category="ai",
+    enabled=False, requires_credentials=False,
+    credential_env_vars=("OLLAMA_BASE_URL", "OLLAMA_MODEL"),
+    documentation_url="https://ollama.com/",
+))
