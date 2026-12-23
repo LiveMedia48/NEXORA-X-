@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.19.0 — 2026-12-23
+
+- Added SCIM 2.0 Groups resources with workspace-scoped create/list/get/PUT/PATCH/delete operations.
+- Added bounded membership add/remove/replace operations; group members must be provisioned SCIM users in the same workspace.
+- Added schema v11 group and membership tables with composite tenant-scoped foreign keys and cascading cleanup.
+- Added regression tests for group lifecycle, membership updates and cross-workspace member rejection.
+
 ## 0.18.0 — 2026-12-23
 
 - Added workspace-scoped SCIM 2.0 Users provisioning with discovery endpoints, create, list, filtered pagination, get, PUT/PATCH and deactivation operations.
