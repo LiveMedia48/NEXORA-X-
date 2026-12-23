@@ -16,8 +16,8 @@ class Settings(BaseSettings):
     openai_api_key: SecretStr | None = None
     anthropic_api_key: SecretStr | None = None
     google_ai_api_key: SecretStr | None = None
-    anthropic_model: str = "claude-3-5-haiku-latest"
-    google_ai_model: str = "gemini-2.0-flash"
+    anthropic_model: str = "claude-haiku-4-5"
+    google_ai_model: str = "gemini-2.5-flash"
     ollama_base_url: str = "http://127.0.0.1:11434"
     ollama_model: str = "qwen2.5:3b"
 
