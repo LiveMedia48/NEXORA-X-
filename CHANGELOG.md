@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added persistent SQLite schema migration history and a read-only schema status endpoint.
+- Added automated tests for migration history persistence and API visibility.
 - Added authenticated Prometheus-compatible HTTP request counters and latency histograms, with bounded route-template labels.
 - Added tests for metric exposition, histogram buckets and path-identifier privacy.
 
