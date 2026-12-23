@@ -17,6 +17,19 @@ _MODEL_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,119}$")
 _VERSION = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$")
 
 
+def _has_sensitive_metadata(value: Any) -> bool:
+    if isinstance(value, dict):
+        for key, item in value.items():
+            lowered = str(key).casefold()
+            if any(term in lowered for term in ("secret", "token", "password", "credential", "api_key")):
+                return True
+            if _has_sensitive_metadata(item):
+                return True
+    elif isinstance(value, list):
+        return any(_has_sensitive_metadata(item) for item in value)
+    return False
+
+
 def register_model(provider: str, model_name: str, version: str,
                    metadata: dict[str, Any] | None, created_by: str) -> dict[str, Any]:
     if provider not in _PROVIDERS:
@@ -30,6 +43,8 @@ def register_model(provider: str, model_name: str, version: str,
     metadata = metadata or {}
     if not isinstance(metadata, dict) or len(metadata) > 20:
         raise ValueError("metadata must be an object with at most 20 keys")
+    if _has_sensitive_metadata(metadata):
+        raise ValueError("metadata must not contain credentials, tokens or secret values")
     encoded = json.dumps(metadata, allow_nan=False)
     if len(encoded.encode("utf-8")) > 4096:
         raise ValueError("metadata exceeds 4 KiB")
