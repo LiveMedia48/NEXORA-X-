@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.21.0 — 2026-12-23
+
+- Added CodeQL security-extended analysis, Bandit high-severity/high-confidence checks, strict pip-audit dependency scanning and pull-request dependency review.
+- Updated cryptography to the patched 50.x line and pytest to 9.0.3+ after dependency audit identified advisories in the prior constraints.
+
 ## 0.20.0 — 2026-12-23
 
 - Added opt-in SCIM group-to-role mapping configured as an explicit JSON allow-list of stable SCIM group externalIds to viewer/operator/admin roles.
