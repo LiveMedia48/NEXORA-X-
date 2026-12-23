@@ -22,7 +22,7 @@ class RequestMetrics:
 
     def observe(self, method: str, route: str, status: int, duration_seconds: float) -> None:
         method = method.upper()
-        route = route if route.startswith("/") or route.startswith("__") else "__unmatched__"
+        route = route if route.startswith("/api/") or route.startswith("__") else "__unmatched__"
         duration = max(0.0, float(duration_seconds))
         with self._lock:
             count_key = (method, route, int(status))
