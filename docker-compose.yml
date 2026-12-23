@@ -1,7 +1,7 @@
 services:
   nexora:
     build: .
-    image: nexora-x:0.22.0
+    image: nexora-x:0.23.0
     container_name: nexora-x
     restart: unless-stopped
     environment:
@@ -14,6 +14,7 @@ services:
       SCIM_ROLE_MAPPING: ${SCIM_ROLE_MAPPING:-}
       API_RATE_LIMIT_PER_MINUTE: ${API_RATE_LIMIT_PER_MINUTE:-120}
       AI_MODEL_PROMOTION_MIN_PASS_RATE: ${AI_MODEL_PROMOTION_MIN_PASS_RATE:-0.9}
+      AI_MODEL_DRIFT_DROP_THRESHOLD: ${AI_MODEL_DRIFT_DROP_THRESHOLD:-0.1}
       MFA_ENCRYPTION_KEY: ${MFA_ENCRYPTION_KEY:-}
       REQUIRE_EMAIL_VERIFICATION: ${REQUIRE_EMAIL_VERIFICATION:-false}
       SESSION_SECRET: ${SESSION_SECRET:-}
@@ -71,7 +72,7 @@ services:
       - no-new-privileges:true
 
   nexora-worker:
-    image: nexora-x:0.22.0
+    image: nexora-x:0.23.0
     profiles: ["workers"]
     restart: unless-stopped
     command: ["python", "-m", "nexora.agents.worker", "--concurrency", "2"]
