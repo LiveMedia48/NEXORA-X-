@@ -329,3 +329,10 @@ def estimate_eeg_bandpower_api(payload: EEGSignalInput) -> dict[str, object]:
         return estimate_eeg_bandpower(payload.samples, payload.sampling_rate_hz)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.get("/digital-twins/{twin_id}/history", tags=["digital-twins"])
+def get_twin_history(twin_id: str,
+                     limit: int = Query(default=50, ge=1, le=200)) -> dict[str, object]:
+    items = store.list_twin_history(twin_id, limit)
+    return {"twin_id": twin_id, "count": len(items), "items": items}
