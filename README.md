@@ -37,13 +37,12 @@ A domain appearing in the catalog does not mean its physical hardware, cloud pro
 ```powershell
 git clone https://github.com/LiveMedia48/NEXORA-X-.git
 cd NEXORA-X-
-py -3.11 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
-pip install -e ".[dev]"
-Copy-Item .env.example .env
-uvicorn nexora.main:app --reload
+Set-ExecutionPolicy -Scope Process Bypass
+.\scripts\setup.ps1
+.\scripts\run.ps1
 ```
+
+Run the test suite with ` .\scripts\test.ps1 `. The setup script creates the virtual environment, installs dependencies and copies `.env.example` to `.env` if needed.
 
 Open the dashboard at `http://127.0.0.1:8000/dashboard`.
 
