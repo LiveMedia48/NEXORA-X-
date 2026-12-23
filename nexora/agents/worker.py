@@ -1,0 +1,69 @@
+"""Standalone polling worker for the durable SQLite agent queue."""
+from __future__ import annotations
+
+import argparse
+import signal
+import threading
+from collections.abc import Callable
+
+from nexora.agents.runtime import agent_runtime
+
+
+def run_worker(
+    poll_interval: float = 1.0,
+    lease_seconds: int = 300,
+    once: bool = False,
+    stop_event: threading.Event | None = None,
+    on_task: Callable[[str, str], None] | None = None,
+) -> int:
+    if not 0.1 <= poll_interval <= 60:
+        raise ValueError("poll_interval must be between 0.1 and 60 seconds")
+    if not 1 <= lease_seconds <= 3600:
+        raise ValueError("lease_seconds must be between 1 and 3600 seconds")
+    stop = stop_event or threading.Event()
+    processed = 0
+    while not stop.is_set():
+        task = agent_runtime.run_next(lease_seconds=lease_seconds)
+        if task is not None:
+            processed += 1
+            if on_task is not None:
+                on_task(task.task_id, task.status)
+        elif once:
+            break
+        else:
+            stop.wait(poll_interval)
+        if once:
+            break
+    return processed
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="NEXORA-X durable agent queue worker")
+    parser.add_argument("--poll-interval", type=float, default=1.0)
+    parser.add_argument("--lease-seconds", type=int, default=300)
+    parser.add_argument("--once", action="store_true", help="Process at most one task and exit")
+    args = parser.parse_args()
+    stop = threading.Event()
+
+    def request_stop(_signum: int, _frame: object) -> None:
+        stop.set()
+
+    signal.signal(signal.SIGINT, request_stop)
+    if hasattr(signal, "SIGTERM"):
+        signal.signal(signal.SIGTERM, request_stop)
+
+    def report(task_id: str, status: str) -> None:
+        print(f"task_id={task_id} status={status}", flush=True)
+
+    processed = run_worker(
+        poll_interval=args.poll_interval,
+        lease_seconds=args.lease_seconds,
+        once=args.once,
+        stop_event=stop,
+        on_task=report,
+    )
+    print(f"worker_stopped processed={processed}", flush=True)
+
+
+if __name__ == "__main__":
+    main()
