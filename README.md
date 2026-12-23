@@ -26,7 +26,7 @@ NEXORA-X is a modular platform for researching and integrating emerging technolo
 - Deterministic energy simulation, defensive configuration baseline, bounded robot simulator and a pure-Python quantum statevector simulator (up to 12 qubits).
 - Research calculators for DNA sequence statistics, IoT telemetry validation, 3D spatial transforms, ideal circular orbits, offline EEG band-power analysis, leaky integrate-and-fire neurons, photonic Mach-Zehnder simulation and XRD d-spacing.
 - Windows PowerShell setup/run/test scripts, non-root Docker image and Docker Compose deployment.
-- 77 automated tests passed on Python 3.11, 3.12 and 3.13; Windows PowerShell setup/test and Docker image builds are also verified in CI.
+- Automated regression tests cover API authentication, production documentation exposure, trusted-proxy rate limiting, dashboard CSP, SQLite schema compatibility and restore locking; CI runs Python 3.11, 3.12, 3.13, Windows and Docker.
 
 ## Technology domains
 
