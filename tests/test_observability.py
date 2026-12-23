@@ -32,3 +32,22 @@ def test_request_metrics_uses_route_template_not_path_identifier():
     rendered = metrics.render()
     assert "secret-task-id" not in rendered
     assert 'route="/api/v1/tasks/{task_id}"' in rendered
+
+
+
+def test_metrics_storage_is_bounded_per_label_not_per_request():
+    metrics = RequestMetrics()
+    for _ in range(5000):
+        metrics.observe("GET", "/api/v1/health", 200, 0.01)
+    assert len(metrics._histograms) == 1
+    histogram = metrics._histograms[("GET", "/api/v1/health")]
+    assert histogram["count"] == 5000
+    assert len(histogram["buckets"]) == 10
+
+
+def test_unmatched_metrics_route_label_is_normalized():
+    metrics = RequestMetrics()
+    metrics.observe("GET", "/user-controlled-path/secret", 404, 0.01)
+    rendered = metrics.render()
+    assert "secret" not in rendered
+    assert 'route="__unmatched__"' in rendered
