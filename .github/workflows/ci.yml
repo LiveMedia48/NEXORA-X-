@@ -48,3 +48,6 @@ jobs:
       - name: Run Windows test script
         shell: powershell
         run: .\scripts\test.ps1
+      - name: Verify Windows SQLite backup script
+        shell: powershell
+        run: .\scripts\backup.ps1
