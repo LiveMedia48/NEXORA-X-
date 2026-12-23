@@ -207,6 +207,7 @@ class IdentityStore:
         if role not in _ROLES:
             raise ValueError("role must be admin, operator or viewer")
         with self._db() as db:
+            db.execute("BEGIN IMMEDIATE")
             row = db.execute("SELECT * FROM users WHERE user_id=?", (user_id,)).fetchone()
             if row is None:
                 return None
@@ -221,6 +222,7 @@ class IdentityStore:
 
     def set_disabled(self, user_id: str, disabled: bool) -> bool:
         with self._db() as db:
+            db.execute("BEGIN IMMEDIATE")
             row = db.execute("SELECT * FROM users WHERE user_id=?", (user_id,)).fetchone()
             if row is None:
                 return False
