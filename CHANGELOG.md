@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Added authenticated Prometheus-compatible HTTP request counters and latency histograms, with bounded route-template labels.
+- Added tests for metric exposition, histogram buckets and path-identifier privacy.
+
+## Unreleased
+
 - Added verified SQLite restore with integrity and foreign-key checks, schema compatibility validation, temporary-copy verification and atomic replacement.
 - Added a confirmation-gated Windows PowerShell restore script and automated restore tests.
 
