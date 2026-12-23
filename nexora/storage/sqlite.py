@@ -45,6 +45,12 @@ class SQLiteStore:
 
     def _initialize(self) -> None:
         with self._lock, self._db() as db:
+            current_version = db.execute("PRAGMA user_version").fetchone()[0]
+            if current_version > self.SCHEMA_VERSION:
+                raise RuntimeError(
+                    f"Database schema {current_version} is newer than supported schema "
+                    f"{self.SCHEMA_VERSION}"
+                )
             if not self._uri:
                 db.execute("PRAGMA journal_mode=WAL")
                 db.execute("PRAGMA synchronous=NORMAL")
