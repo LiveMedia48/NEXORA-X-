@@ -1091,6 +1091,23 @@ async def oidc_callback(request: Request):
         ) from exc
 
 
+@router.get("/ai/metrics/runtime", tags=["ai-observability"])
+def get_ai_runtime_metrics(
+    window_hours: int = Query(default=24, ge=1, le=720),
+) -> dict[str, object]:
+    from nexora.ai.observability import runtime_metrics
+    return runtime_metrics(window_hours)
+
+
+@router.get("/ai/models/{model_id}/health", tags=["ai-observability"])
+def get_ai_model_health(model_id: str) -> dict[str, object]:
+    from nexora.ai.observability import model_health
+    health = model_health(model_id)
+    if health is None:
+        raise HTTPException(status_code=404, detail="Registered model not found")
+    return health
+
+
 @router.get("/ai/benchmarks", tags=["ai-model-registry"])
 def list_ai_benchmark_suites() -> dict[str, object]:
     from nexora.ai.benchmarks import list_benchmark_suites
