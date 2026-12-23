@@ -140,7 +140,10 @@ def ai_generate(payload: AIRequest) -> dict[str, object]:
 
 @router.post("/digital-twins/state", tags=["digital-twins"])
 def update_twin(payload: TwinInput) -> dict[str, object]:
-    return digital_twin.create_or_update(payload.twin_id, payload.state)
+    try:
+        return digital_twin.create_or_update(payload.twin_id, payload.state)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @router.get("/digital-twins/{twin_id}", tags=["digital-twins"])
