@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.0 — 2026-12-23
+
+- Added configurable concurrent worker consumers (1–32 per process) using independent atomic SQLite queue claims and worker leases.
+- Added optional Docker Compose worker profile with two consumers by default; worker containers share the API's local persistent data volume.
+- Added concurrency regression tests and documented that SQLite multi-worker operation is same-host/local-volume only, not multi-host/NFS coordination.
+
 ## 0.11.0 — 2026-12-23
 
 - Added email-based password recovery using 256-bit random tokens stored only as SHA-256 hashes.

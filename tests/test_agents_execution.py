@@ -349,3 +349,36 @@ def test_agent_workflow_executes_independent_steps_concurrently():
     workflow = response.json()
     assert workflow["status"] == "completed"
     assert [item["status"] for item in workflow["results"]] == ["completed", "completed"]
+
+
+def test_parallel_workers_claim_tasks_concurrently(monkeypatch):
+    import threading
+    from types import SimpleNamespace
+    from nexora.agents import worker
+
+    barrier = threading.Barrier(2, timeout=3)
+    processed = []
+    lock = threading.Lock()
+
+    def fake_run_next(lease_seconds):
+        barrier.wait()
+        task = SimpleNamespace(task_id=f"task-{threading.get_ident()}", status="completed")
+        return task
+
+    monkeypatch.setattr(worker.agent_runtime, "run_next", fake_run_next)
+    count = worker.run_workers(
+        concurrency=2, once=True,
+        on_task=lambda task_id, status: (
+            lock.acquire(), processed.append((task_id, status)), lock.release()
+        ),
+    )
+    assert count == 2
+    assert len(processed) == 2
+    assert len({item[0] for item in processed}) == 2
+
+
+def test_parallel_worker_concurrency_is_bounded():
+    import pytest
+    from nexora.agents.worker import run_workers
+    with pytest.raises(ValueError, match="concurrency"):
+        run_workers(concurrency=33, once=True)

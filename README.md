@@ -6,7 +6,7 @@ Created by **Mani Thrissur 48** · GitHub: [@LiveMedia48](https://github.com/Liv
 
 NEXORA-X is a modular platform for researching and integrating emerging technologies: AI, AGI research, autonomous agents, robotics, quantum computing, cybersecurity, biotechnology, spatial computing, digital twins, brain-computer interfaces, edge AI/IoT, advanced materials, future energy, space technology and advanced computing.
 
-> **Version: 0.11.0.** The repository contains a runnable FastAPI backend, browser dashboard, SQLite persistence, durable agent task history, a permission-gated local tool runtime, optional bearer-token API protection, Ollama/OpenAI/Anthropic/Gemini AI adapters, digital-twin history, dependency-aware agent workflow DAGs with bounded parallel execution, research calculators across multiple technology domains, secure Docker deployment and automated CI tests.
+> **Version: 0.12.0.** The repository contains a runnable FastAPI backend, browser dashboard, SQLite persistence, durable agent task history, a permission-gated local tool runtime, optional bearer-token API protection, Ollama/OpenAI/Anthropic/Gemini AI adapters, digital-twin history, dependency-aware agent workflow DAGs with bounded parallel execution, research calculators across multiple technology domains, secure Docker deployment and automated CI tests.
 
 ## Current features
 
@@ -20,6 +20,7 @@ NEXORA-X is a modular platform for researching and integrating emerging technolo
 - Multi-user identity with one-time administrator bootstrap, PBKDF2 password hashing, expiring/revocable bearer sessions, admin user provisioning, account disable and viewer/operator/admin role enforcement.
 - Workspace isolation with a separate SQLite application database per tenant, workspace-scoped user administration and a worker that processes all tenants.
 - Full-workspace backup/restore covering central identities and all existing tenant databases.
+- Parallel durable queue workers (1–32 consumers per process) and an optional Docker Compose worker profile.
 - Optional TOTP MFA with encrypted secrets, single-use recovery codes and enforced second-factor login; dashboard setup and OTP login controls.
 - Optional email password recovery with hashed one-time reset tokens, 15-minute expiry, per-account cooldown and session revocation after reset.
 - Optional master bearer token for operator recovery and service automation; user sessions can authenticate API requests when configured.
@@ -243,3 +244,8 @@ Contributions are welcome under AGPL-3.0-only. Do not submit API keys, passwords
 ### Durable agent queue
 
 `POST /api/v1/agents/queue` persists tasks as queued. `POST /api/v1/agents/queue/run-next` atomically claims and executes one task. A standalone polling worker is also available: run `nexora-worker` to continuously process the durable queue, or `nexora-worker --once` to process at most one task. Worker leases expire and are recovered with a bounded attempt count; stale workers cannot commit results after a task has been reclaimed. Queued tasks persist across restarts. `POST /api/v1/agents/tasks/{task_id}/cancel` cancels queued work; `POST /api/v1/agents/tasks/{task_id}/retry` requeues failed work. Existing task submission remains synchronous for compatibility.
+
+## Running parallel workers
+
+Run `python -m nexora.agents.worker --concurrency 4` to start four queue consumers in one process. Docker Compose includes an optional worker service with two consumers: `docker compose --profile workers up -d`; scale it on the same host with `docker compose --profile workers up -d --scale nexora-worker=3`. All worker containers must use the same local persistent volume. SQLite multi-worker coordination is intended for a single host/local disk; do not place the SQLite database on NFS or use it for multi-host coordination. Multi-host scaling needs a server database and distributed queue backend.
+

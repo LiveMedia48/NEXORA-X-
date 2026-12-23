@@ -1,6 +1,6 @@
 # NEXORA-X implementation status
 
-Last updated: 2026-12-23 · Package version: 0.11.0
+Last updated: 2026-12-23 · Package version: 0.12.0
 
 This page describes the actual behavior present in the repository. "Implemented" means a local function or API exists and is covered by automated tests; it does not imply a live connection to external equipment or a certified engineering model.
 
@@ -39,7 +39,8 @@ This page describes the actual behavior present in the repository. "Implemented"
 - Multi-user roles (admin/operator/viewer), admin-only user provisioning/role changes/account disable, role-based API method access and last-active-admin safeguards. The initial administrator can be bootstrapped once; raw session tokens are not stored.
 - Dependency-aware agent workflow DAGs with up to 10 steps, bounded parallel branches, cycle detection, dependency-failure propagation, per-tool approval checks and persistent workflow history.
 - Durable SQLite-backed agent queue with atomic worker claims, expiring worker leases, bounded retry attempts, stale-worker completion fencing, queued cancellation and failed-task retry.
-- Persistent interval-based scheduled agent jobs with bounded intervals, pause/resume/delete, transactional due-job enqueueing, unique schedule occurrence records and run history. The standalone worker enqueues due schedules before claiming tasks.
+- Persistent interval-based scheduled agent jobs with bounded intervals, pause/resume/delete, transactional due-job enqueueing, unique schedule occurrence records and run history. Each worker enqueues due schedules before claiming tasks.
+- Bounded concurrent worker consumers (1–32 per process) and an optional Docker Compose worker profile; atomic SQLite leases allow multiple same-host worker processes to share a local persistent database volume.
 - Agent tools include capability lookup, energy simulation, DNA sequence analysis, orbit calculation, XRD d-spacing, quantum statevector simulation, robot simulation, EEG band-power estimation, spatial transforms, IoT telemetry validation and LIF neuron simulation.
 
 ### Research and simulation domains
@@ -59,7 +60,7 @@ This page describes the actual behavior present in the repository. "Implemented"
 ## Production integrations still requiring external systems
 
 - Email verification and enterprise SSO. Password recovery and TOTP MFA are implemented; SMTP credentials are required for email-based recovery, and SSO still requires an identity-provider integration.
-- Distributed worker coordination and OS/container-level worker isolation. The standalone queue worker is single-process; queue claims, schedule due-enqueueing and leases are coordinated transactionally through SQLite.
+- Multi-host worker coordination and hardened OS/container-level worker isolation. Multiple worker threads/containers can coordinate on a same-host local SQLite volume; network filesystems and multi-host SQLite are not supported. Multi-host deployment requires a server database/queue backend such as PostgreSQL plus a deployment-specific worker topology.
 - AI model lifecycle/version governance, standardized benchmark datasets, quality baselines and production model monitoring. The current evaluation endpoint remains a bounded smoke-test harness, not a standardized benchmark.
 - Physical robotics drivers, certified safety interlocks and hardware validation.
 - Quantum hardware accounts/providers and hardware-noise models.
