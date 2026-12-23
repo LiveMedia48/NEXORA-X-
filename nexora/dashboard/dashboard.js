@@ -28,3 +28,9 @@ async function deleteSchedule(){try{const id=encodeURIComponent(document.getElem
 async function loadScheduleRuns(){try{const id=encodeURIComponent(document.getElementById('scheduleId').value.trim());if(!id)throw Error('Enter a scheduled job ID');show('scheduleResult',await call('/agents/schedules/'+id+'/runs'))}catch(e){err(e)}}
 document.querySelectorAll('[data-action]').forEach(button=>button.addEventListener('click',()=>{const action=button.dataset.action;if(typeof window[action]==='function')window[action]()}));
 loadStatus();loadDomains();
+
+async function requestPasswordReset(){try{show('authStatus',await fetch(api+'/auth/password-reset/request',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:document.getElementById('loginEmail').value})}).then(async r=>{const d=await r.json();if(!r.ok)throw Error(d.detail||r.statusText);return d}))}catch(e){err(e)}}
+async function completePasswordReset(){try{show('authStatus',await fetch(api+'/auth/password-reset/confirm',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:document.getElementById('passwordResetToken').value,new_password:document.getElementById('newPassword').value})}).then(async r=>{const d=await r.json();if(!r.ok)throw Error(d.detail||r.statusText);return d}));document.getElementById('passwordResetToken').value='';document.getElementById('newPassword').value='';document.getElementById('loginPassword').value=''}catch(e){err(e)}}
+
+const resetTokenFromUrl = new URLSearchParams(window.location.search).get('password_reset_token');
+if (resetTokenFromUrl) document.getElementById('passwordResetToken').value = resetTokenFromUrl;
