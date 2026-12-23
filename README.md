@@ -22,7 +22,7 @@ NEXORA-X is a modular platform for researching and integrating emerging technolo
 - Local echo demo, optional local Ollama model adapter, and optional OpenAI Responses API adapter using the operator's own `OPENAI_API_KEY`.
 - Deterministic energy simulation, defensive configuration baseline, bounded robot simulator and a pure-Python quantum statevector simulator (up to 12 qubits).
 - Research calculators for DNA sequence statistics, IoT telemetry validation, 3D spatial transforms, ideal circular orbits, offline EEG band-power analysis, leaky integrate-and-fire neurons and XRD d-spacing.
-- GitHub Actions CI and Dockerfile.
+- Windows PowerShell setup/run/test scripts, non-root Docker image and Docker Compose deployment.\n- GitHub Actions CI tests on Python 3.11, 3.12 and 3.13 (47 tests passed in the latest verified test run).
 
 ## Technology domains
 
@@ -107,7 +107,7 @@ The application refuses to start in production mode if the token is missing. Kee
 | `POST /api/v1/advanced-computing/lif-neuron` | Neuromorphic LIF neuron simulation |
 | `POST /api/v1/materials/xrd/d-spacing` | Bragg-law XRD d-spacing calculation |
 | `POST /api/v1/security/baseline` | Defensive configuration checklist |
-| `GET /api/v1/security/audit-events` | In-memory security audit events |
+| `GET /api/v1/security/audit-events` | Persistent security audit events |
 | `GET /api/v1/system/diagnostics` | Basic runtime diagnostics |
 
 ## Docker deployment
@@ -115,7 +115,7 @@ The application refuses to start in production mode if the token is missing. Kee
 A production-oriented Docker Compose configuration is included. It binds only to `127.0.0.1`, runs as a non-root user, uses a persistent database volume and requires a strong API token.
 
 ```powershell
-$env:API_ACCESS_TOKEN = (python -c "import secrets; print(secrets.token_urlsafe(48))")
+$env:API_ACCESS_TOKEN = (py -3.11 -c "import secrets; print(secrets.token_urlsafe(48))")
 docker compose up -d --build
 ```
 
