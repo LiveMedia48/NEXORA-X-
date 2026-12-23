@@ -218,3 +218,53 @@ def test_scim_group_api_create_patch_list_and_delete(monkeypatch):
     assert patched.json()["displayName"] == "Operations Team"
     assert patched.json()["members"] == []
     assert client.delete(groups_path + "/" + group["id"], headers=headers).status_code == 204
+
+
+
+def test_scim_group_role_mapping_is_explicit_and_recomputed_transactionally(tmp_path):
+    identities = IdentityStore(str(tmp_path / "scim-role-mapping.db"))
+    identities.bootstrap("workspace.owner@example.test", "a-strong-owner-password")
+    operator = identities.provision_scim_user(
+        "role-map-operator", "operator@example.test", "Operator"
+    )
+    group = identities.create_scim_group(
+        "group-operators", "Operators", [operator["id"]],
+        role_mapping={"operators": "operator"},
+    )
+    assert identities.get_scim_user(operator["id"])["user"]["role"] == "operator"
+
+    admin_group = identities.create_scim_group(
+        "group-admins", "Platform Admins", [operator["id"]],
+        role_mapping={"operators": "operator", "platform admins": "admin"},
+    )
+    assert identities.get_scim_user(operator["id"])["user"]["role"] == "admin"
+
+    identities.delete_scim_group(
+        admin_group["id"], role_mapping={"operators": "operator", "platform admins": "admin"}
+    )
+    assert identities.get_scim_user(operator["id"])["user"]["role"] == "operator"
+
+    identities.delete_scim_group(
+        group["id"], role_mapping={"operators": "operator", "platform admins": "admin"}
+    )
+    assert identities.get_scim_user(operator["id"])["user"]["role"] == "viewer"
+
+
+def test_scim_role_mapping_cannot_remove_last_active_admin(tmp_path):
+    identities = IdentityStore(str(tmp_path / "scim-role-admin.db"))
+    admin = identities.bootstrap("only-admin@example.test", "a-strong-owner-password")
+    linked = identities.provision_scim_user(
+        "only-admin-idp", "only-admin@example.test", "Only Admin"
+    )
+    group = identities.create_scim_group(
+        "only-admin-group", "NEXORA Admins", [linked["id"]],
+        role_mapping={"nexora admins": "admin"},
+    )
+    assert group["members"]
+    with pytest.raises(ValueError, match="last active workspace administrator"):
+        identities.delete_scim_group(
+            group["id"], role_mapping={"nexora admins": "admin"}
+        )
+    assert identities.get_scim_group(group["id"]) is not None
+    assert identities.get_scim_user(linked["id"])["user"]["role"] == "admin"
+    assert admin["user"]["role"] == "admin"
