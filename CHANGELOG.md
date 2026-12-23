@@ -5,7 +5,7 @@
 - Added SQLite persistence for research notes, digital-twin state/history, agent tasks, workflows and audit events.
 - Added sequential multi-step agent workflows with per-tool approval checks and durable history.
 - Added local echo, loopback-only Ollama and optional OpenAI Responses API providers.
-- Added pure-Python quantum statevector simulation for up to 12 qubits.
+- Added pure-Python quantum statevector simulation for up to 12 qubits and ideal Mach-Zehnder photonic simulation.
 - Added DNA sequence, EEG band-power, IoT telemetry, spatial transform, circular orbit, LIF neuron and XRD d-spacing research modules.
 - Added bounded robot motion simulation and static AST-based defensive source code audit.
 - Added bearer-token API protection, configurable rate limiting and browser security headers.
