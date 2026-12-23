@@ -71,7 +71,7 @@ def call_bridge(provider: str, operation: str, payload: dict[str, object] | None
         raise ValueError("Unsupported bridge provider")
     if operation not in spec["operations"]:
         raise ValueError("Unsupported operation for this provider")
-    if operation in {"submit", "commands", "session", "stream"} and not approved:
+    if operation in {"submit", "commands", "session", "stream", "scan"} and not approved:
         raise PermissionError("This operation requires explicit approval")
     base = _base_url(provider)
     if not base:
@@ -86,7 +86,7 @@ def call_bridge(provider: str, operation: str, payload: dict[str, object] | None
         with httpx.Client(timeout=httpx.Timeout(8.0, connect=3.0),
                           follow_redirects=False, trust_env=False) as client:
             response = client.post(url, json=payload or {}, headers=headers)
-        if response.status_code >= 400:
+        if not 200 <= response.status_code < 300:
             raise BridgeError(f"External {provider} bridge returned HTTP {response.status_code}")
         try:
             data = response.json()
