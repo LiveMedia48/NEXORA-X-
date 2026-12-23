@@ -13,9 +13,9 @@ class Capability(TypedDict):
 
 CAPABILITIES: list[Capability] = [
     {"id": "ai", "name": "Artificial Intelligence", "status": "implemented-foundation", "requirement": "local-or-optional-provider", "description": "Local echo provider and optional OpenAI Responses API adapter."},
-    {"id": "agents", "name": "Autonomous Agents", "status": "planned", "requirement": "model-provider-and-permissions", "description": "Agent orchestration with tool permissions and audit trails."},
-    {"id": "robotics", "name": "Robotics and Physical AI", "status": "simulator-only", "requirement": "hardware-driver-or-simulator", "description": "Adapters for supported robotics platforms."},
-    {"id": "quantum", "name": "Quantum Computing", "status": "gate-validation-only", "requirement": "simulator-or-provider-account", "description": "Quantum simulation and provider adapters."},
+    {"id": "agents", "name": "Autonomous Agents", "status": "implemented-foundation", "requirement": "model-provider-and-permissions", "description": "Synchronous allow-listed agent tools with approval checks, SQLite task history and persistent audit events."},
+    {"id": "robotics", "name": "Robotics and Physical AI", "status": "bounded-robot-simulator", "requirement": "hardware-driver-for-physical-control", "description": "Bounded 2D motion simulation with distance, speed and heading limits; no physical device driver."},
+    {"id": "quantum", "name": "Quantum Computing", "status": "local-statevector-simulator", "requirement": "optional-provider-account-for-hardware", "description": "Ideal noiseless statevector simulator for up to 12 qubits with H, X, Y, Z and CNOT gates."},
     {"id": "cybersecurity", "name": "Cybersecurity", "status": "defensive-baseline-only", "requirement": "local", "description": "Defensive security research and validation tools."},
     {"id": "biotech", "name": "Biotechnology and Bio-AI", "status": "planned", "requirement": "research-data-and-validated-tools", "description": "Research data workflows; not a clinical system."},
     {"id": "spatial", "name": "Spatial Computing and XR", "status": "planned", "requirement": "headset-and-vendor-sdk", "description": "Interfaces for supported XR runtimes."},
