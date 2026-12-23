@@ -1,41 +1,62 @@
-# Implementation status
+# NEXORA-X implementation status
 
-This document separates code that runs locally from simulations, integration contracts and future work.
+Last updated: 2026-12-23 · Package version: 0.2.0
+
+This page describes the actual behavior present in the repository. "Implemented" means a local function or API exists and is covered by automated tests; it does not imply a live connection to external equipment or a certified engineering model.
 
 ## Implemented and testable locally
 
-- FastAPI backend, health endpoint, capability catalog and interactive API documentation.
-- SQLite persistence for research notes, current digital-twin state plus append-only snapshot history, agent task records, sequential workflows and audit events.
-- Agent task history survives service restarts; bounded task listing and task lookup endpoints.
-- Permission-gated agent execution using explicitly registered local tools only. No arbitrary code execution, shell access or dynamic code loading.
-- Optional bearer-token protection for every `/api/*` route when `API_ACCESS_TOKEN` is configured. Production mode refuses to start without a token.
-- Environment-configurable SQLite path.
-- Provider-neutral AI interface with local echo provider and optional OpenAI Responses API adapter using the operator's own `OPENAI_API_KEY`.
-- Software-state digital twin snapshots; not connected to live industrial systems.
-- Defensive configuration baseline checks over caller-supplied values; not vulnerability scanning or penetration testing.
-- Deterministic energy-balance simulation.
-- Robot command simulator; cannot operate physical hardware.
-- Pure-Python ideal noiseless quantum statevector simulator for up to 12 qubits (H, X, Y, Z, CNOT); no hardware noise model or physical quantum backend.\n- DNA sequence base counts, GC content and reverse complement; not clinical interpretation.\n- IoT telemetry schema validation; no live device connector.\n- Right-handed 3D rigid-transform calculator; no XR headset runtime.\n- Ideal two-body circular Earth orbit calculator; no mission-grade perturbation model.\n- Discrete-time leaky integrate-and-fire neuron simulation.\n- Bragg-law XRD d-spacing calculator; no materials database or laboratory integration.
-- Browser dashboard for status, catalog, AI test, twin state, agent tasks and simulations.
-- Pytest suite and GitHub Actions CI workflow.
+### Platform foundation
+- FastAPI application, health endpoint, capability catalog, interactive OpenAPI documentation and browser dashboard.
+- SQLite storage for research notes, digital-twin current state and timestamped snapshot history, agent tasks, sequential workflows and audit events.
+- Environment-based configuration and optional API bearer-token authentication.
+- Production mode refuses to start without a configured API token.
+- Browser security response headers.
+- Windows PowerShell setup, run and test scripts.
+- Docker image runs as a non-root user; Compose binds to localhost, uses a persistent database volume and requires a production API token.
 
-## Not yet production-complete
+### AI and agent execution
+- Local echo provider for connectivity tests (not a language model).
+- Optional local Ollama model provider restricted to loopback URLs.
+- Optional OpenAI Responses API provider using the operator's own API key.
+- Allow-listed agent tools; no arbitrary shell, code execution or dynamic module loading.
+- Per-tool permission checks and explicit approval for selected actions.
+- Sequential multi-step workflows with up to 10 steps, stop-on-failure behavior and persistent workflow history.
+- Agent tools include capability lookup, energy simulation, DNA sequence analysis, orbit calculation, XRD d-spacing, quantum statevector simulation, robot simulation, EEG band-power estimation, spatial transforms, IoT telemetry validation and LIF neuron simulation.
 
-- Full identity lifecycle, multi-user accounts, password recovery, roles, tenant isolation and session management. The current bearer token is a single-operator API gate, not a multi-user identity system.
-- Asynchronous distributed agent workers, parallel DAG execution, retries, scheduling, cancellation and worker isolation. Current workflows execute sequentially and synchronously.
-- Full AI model lifecycle, provider adapters beyond the implemented optional OpenAI adapter, evaluation datasets and model governance.
-- Real robotics drivers, safety-rated motion control, hardware interlocks and device certification.
-- Full quantum simulation, quantum hardware provider connections and verified quantum algorithms.
-- Real cybersecurity scanning, endpoint telemetry, SIEM, incident response and compliance certification.
-- Live XR, BCI, biotechnology, space, IoT, edge-device and laboratory integrations.
-- Production database migrations, backup/restore automation, encryption-at-rest policy, secrets vault, rate limiting, observability and load testing.
-- Commercial license server / paid edition. AGPL-3.0-only community use is not gated by a key.
-- Production deployment hardening, threat modeling and independent security review.
+### Research and simulation domains
+- Energy balance calculator.
+- Bounded 2D robot motion simulator; no physical robot control.
+- Ideal noiseless pure-Python quantum statevector simulator for up to 12 qubits with H, X, Y, Z and CNOT gates; no physical quantum backend or noise model.
+- DNA base counts, GC content and reverse complement; not clinical interpretation.
+- Offline EEG frequency-band power estimator; not medical interpretation and not a live BCI headset connection.
+- IoT telemetry payload validation; no live device connector.
+- Right-handed 3D rigid-transform calculator; no XR headset runtime.
+- Ideal two-body circular Earth orbit calculator; excludes mission-grade perturbations.
+- Discrete-time leaky integrate-and-fire neuron simulator.
+- Bragg-law XRD d-spacing calculator; no materials database or laboratory integration.
+- Defensive configuration baseline checks over supplied values; not a vulnerability scanner or penetration test.
+- Digital-twin state snapshots and history; no live industrial sensor connection.
 
-## Run modes and credential boundary
+## Production integrations still requiring external systems
 
-- Development mode with no `API_ACCESS_TOKEN`: convenient for localhost development only. Do not expose it to a public network.
-- Any mode with `API_ACCESS_TOKEN`: all `/api/*` routes require an `Authorization: Bearer ...` header.
-- Production mode: `API_ACCESS_TOKEN` is mandatory; the application refuses to start without it.
-- Local echo provider, local API and simulations need no external key.
-- Optional OpenAI integration requires the operator's own `OPENAI_API_KEY` in the server environment. Never put provider secrets in browser code or commit them to Git.
+- Multi-user identity, roles, tenant isolation, password recovery and session lifecycle.
+- Distributed asynchronous agent workers, parallel DAG execution, retries, scheduling, cancellation and worker isolation.
+- Advanced AI model lifecycle, evaluation, governance and additional provider adapters.
+- Physical robotics drivers, certified safety interlocks and hardware validation.
+- Quantum hardware accounts/providers and hardware-noise models.
+- Authorized cybersecurity scanning, endpoint telemetry, SIEM and incident-response integrations.
+- XR headset runtimes, BCI device streaming, advanced biotech/lab instruments, spacecraft telemetry and live IoT/edge-device connectors.
+- Database migrations, automated backup/restore, encryption-at-rest policy, centralized secrets management, rate limiting, observability, load testing and independent security review.
+- Commercial licensing service, if a separate proprietary edition is developed. AGPL-3.0-only community use is not license-key gated.
+
+## Security and credential boundary
+
+- Development mode without `API_ACCESS_TOKEN` is for localhost only.
+- When `API_ACCESS_TOKEN` is set, all `/api/*` routes require `Authorization: Bearer <token>`.
+- Production mode requires `API_ACCESS_TOKEN`; the token must be at least 32 characters.
+- The current token is a single shared operator credential, not multi-user identity management.
+- Local simulations need no external API key.
+- Ollama requires an operator-installed local server and model.
+- OpenAI requires the operator's own `OPENAI_API_KEY` on the server. Never put provider secrets in browser code or commit them to Git.
+- Docker Compose binds to `127.0.0.1`. Public hosting requires a correctly configured TLS reverse proxy and additional operational controls; see [DEPLOYMENT.md](DEPLOYMENT.md).
