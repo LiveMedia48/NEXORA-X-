@@ -1,0 +1,32 @@
+import pytest
+from fastapi.testclient import TestClient
+
+from nexora.main import app
+
+client = TestClient(app)
+
+
+@pytest.mark.parametrize(
+    ("path", "payload"),
+    [
+        (
+            "/api/v1/simulations/energy-balance",
+            {"generation_kw": float("nan"), "demand_kw": 1},
+        ),
+        (
+            "/api/v1/spatial/transforms/compose",
+            {"translation": [0, float("inf"), 0], "rotation_deg": [0, 0, 0]},
+        ),
+        (
+            "/api/v1/advanced-computing/photonic-mzi",
+            {"phase_a_rad": float("-inf"), "phase_b_rad": 0},
+        ),
+        (
+            "/api/v1/bci/eeg/bandpower",
+            {"samples": [0.0] * 31 + [float("nan")], "sampling_rate_hz": 256},
+        ),
+    ],
+)
+def test_api_rejects_non_finite_numeric_values(path, payload):
+    response = client.post(path, json=payload)
+    assert response.status_code == 422
