@@ -2,7 +2,7 @@
 
 ## Runtime
 
-- `nexora.main`: FastAPI application, production token gate, per-client API rate limiting, browser security headers and request instrumentation.
+- `nexora.main`: FastAPI application, production token gate, per-client API rate limiting, browser security headers, request instrumentation and separate liveness/readiness endpoints.
 - `nexora.observability`: thread-safe, bounded-memory Prometheus counters and latency histograms; route-template labels avoid recording request identifiers.
 - `nexora.api.routes`: validated HTTP API surface for agents, research, AI providers, security and simulations.
 - `nexora.config`: environment-based settings; credentials are represented as secret settings and are not returned by APIs.
