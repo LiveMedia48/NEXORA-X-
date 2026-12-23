@@ -10,7 +10,7 @@
 
 ## Persistence
 
-- `nexora.storage.sqlite`: SQLite schema initialization, WAL mode, schema version check and persistence for research notes, current digital-twin state, twin history, agent tasks, workflows and audit events.
+- `nexora.storage.sqlite`: SQLite schema initialization, WAL mode, schema version guard, applied migration history and persistence for research notes, current digital-twin state, twin history, agent tasks, workflows and audit events.
 - `nexora.storage.maintenance`: safe SQLite backup and integrity-check CLI.
 - Windows backup entry point: `scripts/backup.ps1`.
 
