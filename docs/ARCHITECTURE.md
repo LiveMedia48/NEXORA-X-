@@ -2,7 +2,8 @@
 
 ## Runtime
 
-- `nexora.main`: FastAPI application, production token gate, per-client API rate limiting and browser security headers.
+- `nexora.main`: FastAPI application, production token gate, per-client API rate limiting, browser security headers and request instrumentation.
+- `nexora.observability`: thread-safe, bounded-memory Prometheus counters and latency histograms; route-template labels avoid recording request identifiers.
 - `nexora.api.routes`: validated HTTP API surface for agents, research, AI providers, security and simulations.
 - `nexora.config`: environment-based settings; credentials are represented as secret settings and are not returned by APIs.
 - `nexora.dashboard`: browser-based control center served by the backend.
@@ -44,8 +45,9 @@ Agent code never evaluates submitted Python or runs arbitrary shell commands. Th
 2. Pydantic request models validate basic structure and input bounds.
 3. Domain functions validate their own numeric, semantic and resource constraints.
 4. Persistent writes go through the SQLite store.
-5. Agent execution checks permissions before invoking a registered tool.
-6. Task, workflow and security-relevant outcomes are recorded in SQLite audit history.
+5. API request counters and latency histograms are updated using route templates; metrics are exposed at the authenticated `/api/v1/metrics` endpoint.
+6. Agent execution checks permissions before invoking a registered tool.
+7. Task, workflow and security-relevant outcomes are recorded in SQLite audit history.
 
 ## Deployment
 
