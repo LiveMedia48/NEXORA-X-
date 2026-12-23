@@ -1,6 +1,7 @@
 """API routers for research, agents, simulations and integrations."""
 
 import math
+import hmac
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import Response
@@ -18,6 +19,7 @@ from nexora.cybersecurity.baseline import assess_baseline
 from nexora.digital_twin.engine import digital_twin
 from nexora.hardware.simulators import simulate_quantum_circuit, simulate_robot_command
 from nexora.storage.sqlite import store
+from nexora.config import settings
 from nexora.security.identity import identity_store
 
 router = APIRouter(prefix="/api/v1")
@@ -422,8 +424,14 @@ class UserStatusInput(APIInput):
 
 
 @router.post("/auth/bootstrap", tags=["identity"], status_code=201)
-def bootstrap_admin(payload: AuthBootstrapInput) -> dict[str, object]:
+def bootstrap_admin(payload: AuthBootstrapInput, request: Request) -> dict[str, object]:
     """Create the first administrator exactly once and issue its bearer session."""
+    if settings.app_env.lower() == "production":
+        authorization = request.headers.get("authorization", "")
+        supplied = authorization[7:] if authorization.startswith("Bearer ") else ""
+        expected = settings.api_access_token or ""
+        if not supplied or not hmac.compare_digest(supplied.encode("utf-8"), expected.encode("utf-8")):
+            raise HTTPException(status_code=401, detail="Master bearer token required for production bootstrap")
     try:
         return identity_store.bootstrap(payload.email, payload.password)
     except RuntimeError as exc:
