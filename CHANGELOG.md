@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased — Workflow DAG orchestration
+
+- Added dependency-aware workflow DAGs with bounded parallel execution of independent branches.
+- Added preflight validation for duplicate IDs, unknown/self dependencies and cycles before execution.
+- Propagated failed/blocked dependencies as skipped steps while allowing independent branches to complete.
+- Preserved legacy sequential behavior when `depends_on` is omitted and persisted ordered step results.
+
+
 ## Unreleased
 
 - Added persistent SQLite schema migration history and a read-only schema status endpoint.

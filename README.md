@@ -6,7 +6,7 @@ Created by **Mani Thrissur 48** · GitHub: [@LiveMedia48](https://github.com/Liv
 
 NEXORA-X is a modular platform for researching and integrating emerging technologies: AI, AGI research, autonomous agents, robotics, quantum computing, cybersecurity, biotechnology, spatial computing, digital twins, brain-computer interfaces, edge AI/IoT, advanced materials, future energy, space technology and advanced computing.
 
-> **Status: Working modular prototype (v0.3.0).** The repository contains a runnable FastAPI backend, browser dashboard, SQLite persistence, durable agent task history, a permission-gated local tool runtime, optional bearer-token API protection, Ollama/OpenAI AI adapters, digital-twin history, sequential agent workflows, research calculators across multiple technology domains, secure Docker deployment and automated CI tests.
+> **Status: Working modular prototype (v0.3.0).** The repository contains a runnable FastAPI backend, browser dashboard, SQLite persistence, durable agent task history, a permission-gated local tool runtime, optional bearer-token API protection, Ollama/OpenAI AI adapters, digital-twin history, dependency-aware agent workflow DAGs with bounded parallel execution, research calculators across multiple technology domains, secure Docker deployment and automated CI tests.
 
 ## Current features
 
@@ -14,7 +14,7 @@ NEXORA-X is a modular platform for researching and integrating emerging technolo
 - API docs: `http://127.0.0.1:8000/docs`
 - SQLite persistence for research notes, digital-twin state/history, agent tasks, workflows and audit events, with verified backup and atomic restore utilities.
 - Agent task listing and lookup across application restarts.
-- Sequential multi-step agent workflows (up to 10 steps), persisted workflow history and per-tool approval enforcement.
+- Dependency-aware agent workflow DAGs (up to 10 steps), bounded parallel execution, persisted workflow history, cycle/dependency validation and per-tool approval enforcement.
 - Agent tools for DNA analysis, EEG band-power, IoT telemetry, 3D transforms, circular orbit calculation, XRD d-spacing, LIF neurons and quantum statevector simulation and static source auditing; robot and energy simulations require approval.
 - Allow-listed local agent tools; energy simulation requires explicit approval.
 - Optional bearer-token protection for every `/api/*` endpoint.

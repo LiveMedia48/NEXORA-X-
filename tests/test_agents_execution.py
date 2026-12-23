@@ -69,7 +69,10 @@ def test_agent_workflow_stops_at_unapproved_tool():
     assert response.status_code == 200
     workflow = response.json()
     assert workflow["status"] == "blocked"
-    assert len(workflow["results"]) == 2
+    assert len(workflow["results"]) == 3
+    assert [item["status"] for item in workflow["results"]] == [
+        "completed", "blocked", "skipped"
+    ]
 
 
 def test_agent_workflow_history_is_persistent():
@@ -257,3 +260,92 @@ def test_worker_does_not_report_success_after_lease_is_lost(monkeypatch):
     assert task is not None
     assert task.status == "lease_lost"
     assert "not committed" in task.error
+
+
+def test_agent_workflow_supports_dependency_graph_and_parallel_roots():
+    response = client.post("/api/v1/agents/workflows", json={
+        "agent_name": "dag-workflow-test",
+        "steps": [
+            {"step_id": "root-a", "tool_name": "read_capabilities",
+             "input_data": {}, "depends_on": []},
+            {"step_id": "root-b", "tool_name": "circular_orbit",
+             "input_data": {"altitude_km": 400}, "depends_on": []},
+            {"step_id": "join", "tool_name": "xrd_d_spacing",
+             "input_data": {"wavelength_angstrom": 1.5406, "two_theta_deg": 60},
+             "depends_on": ["root-a", "root-b"]}
+        ]
+    })
+    assert response.status_code == 200
+    workflow = response.json()
+    assert workflow["status"] == "completed"
+    assert [item["step_id"] for item in workflow["results"]] == ["root-a", "root-b", "join"]
+    assert all(item["status"] == "completed" for item in workflow["results"])
+
+
+def test_agent_workflow_rejects_dependency_cycles_before_execution():
+    response = client.post("/api/v1/agents/workflows", json={
+        "agent_name": "cyclic-workflow-test",
+        "steps": [
+            {"step_id": "a", "tool_name": "read_capabilities",
+             "input_data": {}, "depends_on": ["b"]},
+            {"step_id": "b", "tool_name": "read_capabilities",
+             "input_data": {}, "depends_on": ["a"]}
+        ]
+    })
+    assert response.status_code == 422
+    assert "cycle" in response.json()["detail"].lower()
+
+
+def test_agent_workflow_rejects_unknown_dependencies():
+    response = client.post("/api/v1/agents/workflows", json={
+        "agent_name": "unknown-dependency-test",
+        "steps": [
+            {"step_id": "a", "tool_name": "read_capabilities",
+             "input_data": {}, "depends_on": ["missing"]}
+        ]
+    })
+    assert response.status_code == 422
+    assert "unknown dependencies" in response.json()["detail"].lower()
+
+
+def test_agent_workflow_skips_descendants_of_blocked_steps():
+    response = client.post("/api/v1/agents/workflows", json={
+        "agent_name": "blocked-dag-test",
+        "steps": [
+            {"step_id": "approval", "tool_name": "energy_balance",
+             "input_data": {"generation_kw": 10, "demand_kw": 5},
+             "approved": False, "depends_on": []},
+            {"step_id": "dependent", "tool_name": "read_capabilities",
+             "input_data": {}, "depends_on": ["approval"]}
+        ]
+    })
+    assert response.status_code == 200
+    workflow = response.json()
+    assert workflow["status"] == "blocked"
+    assert [item["status"] for item in workflow["results"]] == ["blocked", "skipped"]
+
+
+def test_agent_workflow_executes_independent_steps_concurrently():
+    import threading
+    from nexora.agents.permissions import ToolPermission, default_permissions
+    from nexora.agents.tools import tool_registry
+
+    rendezvous = threading.Barrier(2, timeout=3)
+    names = ("parallel_probe_a", "parallel_probe_b")
+    for name in names:
+        tool_registry.register(name, lambda _data, barrier=rendezvous: (
+            barrier.wait(), {"parallel": True}
+        )[1])
+        default_permissions.register(ToolPermission(name, True, False, "parallel test"))
+
+    response = client.post("/api/v1/agents/workflows", json={
+        "agent_name": "parallel-dag-test",
+        "steps": [
+            {"step_id": names[0], "tool_name": names[0], "depends_on": []},
+            {"step_id": names[1], "tool_name": names[1], "depends_on": []}
+        ]
+    })
+    assert response.status_code == 200
+    workflow = response.json()
+    assert workflow["status"] == "completed"
+    assert [item["status"] for item in workflow["results"]] == ["completed", "completed"]

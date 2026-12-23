@@ -8,7 +8,7 @@ This page describes the actual behavior present in the repository. "Implemented"
 
 ### Platform foundation
 - FastAPI application, health endpoint, capability catalog, interactive OpenAPI documentation and browser dashboard.
-- SQLite storage for research notes, digital-twin current state and timestamped snapshot history, agent tasks, sequential workflows and audit events.
+- SQLite storage for research notes, digital-twin current state and timestamped snapshot history, agent tasks, dependency-aware workflow DAGs and audit events.
 - SQLite schema version and applied migration history are tracked in a dedicated `schema_migrations` table and exposed through a read-only status endpoint.
 - Verified SQLite backup and restore: integrity and foreign-key checks, the shared live schema-version constant, temporary-copy verification, exclusive-lock refusal and atomic replacement. WAL/SHM sidecars are quarantined before replacement. Restore remains an offline operation and must be run with the server stopped.
 - Environment-based configuration and optional API bearer-token authentication.
@@ -27,7 +27,7 @@ This page describes the actual behavior present in the repository. "Implemented"
 - Optional OpenAI Responses API provider using the operator's own API key.
 - Allow-listed agent tools; no arbitrary shell, code execution or dynamic module loading.
 - Per-tool permission checks and explicit approval for selected actions.
-- Sequential multi-step workflows with up to 10 steps, stop-on-failure behavior and persistent workflow history.
+- Dependency-aware agent workflow DAGs with up to 10 steps, bounded parallel branches, cycle detection, dependency-failure propagation, per-tool approval checks and persistent workflow history.
 - Durable SQLite-backed agent queue with atomic worker claims, expiring worker leases, bounded retry attempts, stale-worker completion fencing, queued cancellation and failed-task retry.
 - Agent tools include capability lookup, energy simulation, DNA sequence analysis, orbit calculation, XRD d-spacing, quantum statevector simulation, robot simulation, EEG band-power estimation, spatial transforms, IoT telemetry validation and LIF neuron simulation.
 
@@ -48,7 +48,7 @@ This page describes the actual behavior present in the repository. "Implemented"
 ## Production integrations still requiring external systems
 
 - Multi-user identity, roles, tenant isolation, password recovery and session lifecycle.
-- Parallel DAG execution, scheduled jobs, distributed worker coordination and OS/container-level worker isolation. A standalone single-process polling worker is included; queue claims and leases are coordinated through SQLite.
+- Scheduled jobs, distributed worker coordination and OS/container-level worker isolation. Agent workflows support bounded in-process DAG execution; the standalone queue worker is single-process and queue claims/leases are coordinated through SQLite.
 - Advanced AI model lifecycle, evaluation, governance and additional provider adapters.
 - Physical robotics drivers, certified safety interlocks and hardware validation.
 - Quantum hardware accounts/providers and hardware-noise models.
