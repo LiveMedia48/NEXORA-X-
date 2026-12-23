@@ -80,7 +80,96 @@ class OpenAIProvider:
         return AIResult("openai", "\n".join(parts), self.model)
 
 
+class AnthropicProvider:
+    """Anthropic Messages API adapter; the API key remains server-side."""
+    def __init__(self, api_key: str | None = None, model: str | None = None) -> None:
+        self.api_key = api_key or (
+            settings.anthropic_api_key.get_secret_value()
+            if settings.anthropic_api_key else None
+        )
+        self.model = model or settings.anthropic_model
+        if not self.api_key:
+            raise ValueError("ANTHROPIC_API_KEY is required for the Anthropic provider")
+        if not self.model or len(self.model) > 120:
+            raise ValueError("ANTHROPIC_MODEL must be a valid model name")
+
+    def generate(self, prompt: str) -> AIResult:
+        from urllib.request import Request, urlopen
+        payload = json.dumps({
+            "model": self.model, "max_tokens": 1024,
+            "messages": [{"role": "user", "content": prompt}],
+        }).encode("utf-8")
+        request = Request(
+            "https://api.anthropic.com/v1/messages", data=payload,
+            headers={
+                "x-api-key": self.api_key,
+                "anthropic-version": "2023-06-01",
+                "content-type": "application/json",
+            }, method="POST",
+        )
+        with urlopen(request, timeout=60) as response:
+            data = json.loads(response.read().decode("utf-8"))
+        parts = [
+            item.get("text", "") for item in data.get("content", [])
+            if item.get("type") == "text"
+        ]
+        if not parts:
+            raise ValueError("Anthropic returned no text content")
+        return AIResult("anthropic", "\n".join(parts), self.model)
+
+
+class GeminiProvider:
+    """Google Gemini generateContent adapter using a server-side API key."""
+    def __init__(self, api_key: str | None = None, model: str | None = None) -> None:
+        self.api_key = api_key or (
+            settings.google_ai_api_key.get_secret_value()
+            if settings.google_ai_api_key else None
+        )
+        self.model = model or settings.google_ai_model
+        if not self.api_key:
+            raise ValueError("GOOGLE_AI_API_KEY is required for the Gemini provider")
+        if (not self.model or len(self.model) > 100
+                or any(char not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-" for char in self.model)):
+            raise ValueError("GOOGLE_AI_MODEL must be a valid model identifier")
+
+    def generate(self, prompt: str) -> AIResult:
+        from urllib.request import Request, urlopen
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent"
+        payload = json.dumps({
+            "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+            "generationConfig": {"maxOutputTokens": 1024},
+        }).encode("utf-8")
+        request = Request(
+            url, data=payload,
+            headers={"x-goog-api-key": self.api_key, "Content-Type": "application/json"},
+            method="POST",
+        )
+        with urlopen(request, timeout=60) as response:
+            data = json.loads(response.read().decode("utf-8"))
+        candidates = data.get("candidates", [])
+        parts = [
+            part.get("text", "")
+            for candidate in candidates
+            for part in candidate.get("content", {}).get("parts", [])
+            if isinstance(part.get("text"), str)
+        ]
+        if not parts:
+            raise ValueError("Gemini returned no text content")
+        return AIResult("gemini", "\n".join(parts), self.model)
+
+
 def get_provider(name: str = "local") -> AIProvider:
+    if name == "local":
+        return LocalEchoProvider()
+    if name == "ollama":
+        return OllamaProvider()
+    if name == "openai":
+        return OpenAIProvider()
+    if name == "anthropic":
+        return AnthropicProvider()
+    if name in {"gemini", "google"}:
+        return GeminiProvider()
+    raise ValueError(f"Unsupported AI provider: {name}")
     if name == "local":
         return LocalEchoProvider()
     if name == "ollama":
