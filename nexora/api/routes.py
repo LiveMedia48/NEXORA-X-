@@ -534,7 +534,7 @@ class AgentScheduleStatusInput(APIInput):
 
 
 @router.post("/agents/schedules", tags=["agents"], status_code=201)
-def create_agent_schedule(payload: AgentScheduleInput) -> dict[str, object]:
+def create_agent_schedule(payload: AgentScheduleInput, request: Request) -> dict[str, object]:
     try:
         agent_runtime.permissions.check(payload.tool_name, approved=payload.approved)
     except PermissionDenied as exc:
@@ -570,17 +570,22 @@ def get_agent_schedule(job_id: str) -> dict[str, object]:
 
 
 @router.patch("/agents/schedules/{job_id}", tags=["agents"])
-def set_agent_schedule_status(job_id: str,
-                              payload: AgentScheduleStatusInput) -> dict[str, object]:
+def set_agent_schedule_status(job_id: str, payload: AgentScheduleStatusInput,
+                              request: Request) -> dict[str, object]:
     if not store.set_schedule_enabled(job_id, payload.enabled):
         raise HTTPException(status_code=404, detail="Scheduled job not found")
+    actor = getattr(request.state, "principal", {}).get("email", "agent-scheduler")
+    audit_log.record(actor, "agent_schedule_status_changed", job_id,
+                     details={"enabled": payload.enabled})
     return store.get_schedule(job_id) or {"job_id": job_id, "enabled": payload.enabled}
 
 
 @router.delete("/agents/schedules/{job_id}", tags=["agents"])
-def delete_agent_schedule(job_id: str) -> dict[str, object]:
+def delete_agent_schedule(job_id: str, request: Request) -> dict[str, object]:
     if not store.delete_schedule(job_id):
         raise HTTPException(status_code=404, detail="Scheduled job not found")
+    actor = getattr(request.state, "principal", {}).get("email", "agent-scheduler")
+    audit_log.record(actor, "agent_schedule_deleted", job_id)
     return {"job_id": job_id, "deleted": True}
 
 
