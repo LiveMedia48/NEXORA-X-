@@ -1,10 +1,20 @@
-"""SQLite backup and integrity-check command line utilities."""
+"""SQLite backup, restore and integrity-check command line utilities."""
 from __future__ import annotations
 
 import argparse
+import os
 import sqlite3
 from contextlib import closing
 from pathlib import Path
+from uuid import uuid4
+
+
+def _integrity(path: Path) -> tuple[str, int, int]:
+    with closing(sqlite3.connect(str(path))) as connection:
+        result = connection.execute("PRAGMA integrity_check").fetchone()
+        foreign_keys = connection.execute("PRAGMA foreign_key_check").fetchall()
+        version = int(connection.execute("PRAGMA user_version").fetchone()[0])
+    return (str(result[0]) if result else "unknown", len(foreign_keys), version)
 
 
 def backup_database(source_path: str, destination_path: str) -> dict[str, str | int]:
@@ -15,7 +25,6 @@ def backup_database(source_path: str, destination_path: str) -> dict[str, str | 
     if source == destination:
         raise ValueError("Backup destination must differ from the source database")
     destination.parent.mkdir(parents=True, exist_ok=True)
-    # Exclusive creation prevents accidental overwrite, including a concurrent race.
     with destination.open("xb"):
         pass
     try:
@@ -23,26 +32,61 @@ def backup_database(source_path: str, destination_path: str) -> dict[str, str | 
             with closing(sqlite3.connect(str(destination))) as backup_db:
                 source_db.backup(backup_db)
                 backup_db.commit()
-                result = backup_db.execute("PRAGMA integrity_check").fetchone()
-                if not result or result[0] != "ok":
-                    raise sqlite3.DatabaseError("Backup integrity check failed")
+        integrity, violations, _ = _integrity(destination)
+        if integrity != "ok" or violations:
+            raise sqlite3.DatabaseError("Backup integrity or foreign-key check failed")
         return {"source": str(source), "destination": str(destination),
-                "size_bytes": destination.stat().st_size, "integrity": "ok"}
+                "size_bytes": destination.stat().st_size, "integrity": integrity}
     except Exception:
         destination.unlink(missing_ok=True)
         raise
+
+
+def restore_database(backup_path: str, destination_path: str,
+                     expected_schema_version: int = 1) -> dict[str, str | int]:
+    """Atomically replace an offline database with a verified backup.
+
+    The destination must not be open by a running NEXORA-X process. A same-directory
+    temporary file ensures os.replace is atomic on the destination filesystem.
+    """
+    source = Path(backup_path).expanduser().resolve()
+    destination = Path(destination_path).expanduser().resolve()
+    if not source.is_file():
+        raise FileNotFoundError(f"Backup file not found: {source}")
+    if source == destination:
+        raise ValueError("Backup and destination must be different files")
+    integrity, violations, version = _integrity(source)
+    if integrity != "ok" or violations:
+        raise sqlite3.DatabaseError("Backup failed integrity or foreign-key validation")
+    if version > expected_schema_version:
+        raise ValueError(
+            f"Backup schema version {version} is newer than supported version "
+            f"{expected_schema_version}"
+        )
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    temporary = destination.with_name(f".{destination.name}.{uuid4().hex}.restore")
+    try:
+        with closing(sqlite3.connect(str(source))) as source_db:
+            with closing(sqlite3.connect(str(temporary))) as target_db:
+                source_db.backup(target_db)
+                target_db.commit()
+        copied_integrity, copied_violations, copied_version = _integrity(temporary)
+        if copied_integrity != "ok" or copied_violations or copied_version != version:
+            raise sqlite3.DatabaseError("Restored temporary database failed verification")
+        os.replace(temporary, destination)
+    finally:
+        temporary.unlink(missing_ok=True)
+    return {"backup": str(source), "destination": str(destination),
+            "schema_version": version, "integrity": "ok"}
 
 
 def check_database(database_path: str) -> dict[str, str]:
     path = Path(database_path).expanduser().resolve()
     if not path.is_file():
         raise FileNotFoundError(f"Database file not found: {path}")
-    with closing(sqlite3.connect(str(path))) as connection:
-        integrity = connection.execute("PRAGMA integrity_check").fetchone()
-        foreign_keys = connection.execute("PRAGMA foreign_key_check").fetchall()
-    status = str(integrity[0]) if integrity else "unknown"
-    return {"database": str(path), "integrity": status,
-            "foreign_key_violations": str(len(foreign_keys))}
+    integrity, violations, version = _integrity(path)
+    return {"database": str(path), "integrity": integrity,
+            "foreign_key_violations": str(violations), "schema_version": str(version)}
 
 
 def main() -> None:
@@ -51,11 +95,16 @@ def main() -> None:
     backup = commands.add_parser("backup", help="Create and verify a SQLite backup")
     backup.add_argument("--source", required=True)
     backup.add_argument("--destination", required=True)
+    restore = commands.add_parser("restore", help="Restore a verified backup while the app is stopped")
+    restore.add_argument("--backup", required=True)
+    restore.add_argument("--destination", required=True)
     check = commands.add_parser("check", help="Check SQLite database integrity")
     check.add_argument("--database", required=True)
     args = parser.parse_args()
     if args.command == "backup":
         print(backup_database(args.source, args.destination))
+    elif args.command == "restore":
+        print(restore_database(args.backup, args.destination))
     else:
         print(check_database(args.database))
 
