@@ -380,3 +380,10 @@ def prometheus_metrics() -> Response:
         media_type="text/plain; version=0.0.4; charset=utf-8",
         headers={"Cache-Control": "no-store"},
     )
+
+
+
+@router.get("/system/database-schema", tags=["system"])
+def database_schema_info() -> dict[str, object]:
+    """Return the SQLite schema version and applied migration history."""
+    return store.schema_info()
