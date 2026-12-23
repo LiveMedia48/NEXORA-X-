@@ -74,6 +74,10 @@ Use `GET /health` for liveness and `GET /ready` for database-backed readiness. T
 
 NEXORA-X exposes Prometheus text-format request counters and latency histograms at `GET /api/v1/metrics`. The endpoint is covered by the same bearer-token authentication and rate limit as other API routes. Configure your Prometheus scraper with an `Authorization: Bearer <API_ACCESS_TOKEN>` header and protect that secret as a deployment credential. Metrics are held in process memory and reset on restart; when running multiple workers or replicas, scrape each process or use an external aggregation layer. API rate limits can be shared across replicas with the optional Redis backend; task queue coordination still uses same-host SQLite and is not multi-host safe. Avoid publishing this endpoint to unauthenticated networks.
 
+## SCIM identity provisioning
+
+Set `SCIM_TOKEN` to a separate random secret of at least 32 characters and `SCIM_WORKSPACE_ID` to an existing workspace. The API validates that workspace during startup. Register `https://your-host.example/api/v1/scim/v2` as the SCIM base URL at the identity provider and use the dedicated token as its bearer credential. Expose SCIM only through HTTPS; do not reuse `API_ACCESS_TOKEN` or a user session token. Provisioned users are assigned the `viewer` role; this SCIM implementation does not accept IdP role/group claims.
+
 ## Reverse proxy and public hosting
 
 The Compose file intentionally binds to loopback. If publishing behind a reverse proxy:
