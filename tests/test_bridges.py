@@ -7,7 +7,8 @@ def test_bridge_status_lists_all_external_domains(monkeypatch):
     monkeypatch.delenv("NEXORA_BRIDGE_ROBOTICS_URL", raising=False)
     items = bridges.bridge_status()
     assert {item["provider"] for item in items} == {
-        "robotics", "quantum", "bci", "xr", "iot", "lab", "space", "siem"
+        "robotics", "quantum", "bci", "xr", "iot", "lab", "space", "siem",
+        "cybersecurity", "biotech", "materials", "energy", "digital-twins", "advanced-computing"
     }
     assert all(item["configured"] is False for item in items)
 
@@ -72,5 +73,5 @@ def test_bridge_status_api_is_available():
     response = TestClient(app).get("/api/v1/integrations/bridges")
     assert response.status_code == 200
     body = response.json()
-    assert body["count"] == 13
+    assert body["count"] == 14
     assert {item["provider"] for item in body["items"]} >= {"robotics", "quantum", "bci", "xr", "iot", "lab", "space", "siem", "cybersecurity", "biotech", "materials", "energy", "digital-twins", "advanced-computing"}
