@@ -914,6 +914,11 @@ class AIModelEnabledInput(APIInput):
     enabled: bool
 
 
+class AIModelLifecycleInput(APIInput):
+    target_stage: str = Field(pattern="^(development|candidate|production|retired)$")
+    reason: str = Field(min_length=5, max_length=500)
+
+
 class AIModelEvaluationInput(APIInput):
     suite_name: str = Field(default="nexora_core_smoke_v1", min_length=1, max_length=80)
     cases: list[AIEvaluationCaseInput] = Field(default_factory=list, max_length=20)
@@ -947,6 +952,31 @@ def update_ai_model(model_id: str, payload: AIModelEnabledInput) -> dict[str, ob
     if model is None:
         raise HTTPException(status_code=404, detail="Registered model not found")
     return model
+
+
+@router.post("/ai/models/{model_id}/lifecycle", tags=["ai-model-registry"])
+def transition_registered_ai_model(model_id: str, payload: AIModelLifecycleInput,
+                                   request: Request) -> dict[str, object]:
+    from nexora.ai.model_registry import transition_model_stage
+    actor = getattr(request.state, "principal", {}).get("email", "admin")
+    try:
+        model = transition_model_stage(
+            model_id, payload.target_stage, actor, payload.reason
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    if model is None:
+        raise HTTPException(status_code=404, detail="Registered model not found")
+    return model
+
+
+@router.get("/ai/models/{model_id}/lifecycle/history", tags=["ai-model-registry"])
+def list_ai_model_lifecycle_history(model_id: str) -> dict[str, object]:
+    from nexora.ai.model_registry import get_model, list_model_stage_history
+    if get_model(model_id) is None:
+        raise HTTPException(status_code=404, detail="Registered model not found")
+    items = list_model_stage_history(model_id)
+    return {"count": len(items), "items": items}
 
 
 @router.post("/ai/models/{model_id}/evaluate", tags=["ai-model-registry"])
