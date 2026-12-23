@@ -1,0 +1,65 @@
+import pytest
+
+from nexora.integrations import bridges
+
+
+def test_bridge_status_lists_all_external_domains(monkeypatch):
+    monkeypatch.delenv("NEXORA_BRIDGE_ROBOTICS_URL", raising=False)
+    items = bridges.bridge_status()
+    assert {item["provider"] for item in items} == {
+        "robotics", "quantum", "bci", "xr", "iot", "lab", "space", "siem"
+    }
+    assert all(item["configured"] is False for item in items)
+
+
+def test_bridge_requires_configuration(monkeypatch):
+    monkeypatch.delenv("NEXORA_BRIDGE_ROBOTICS_URL", raising=False)
+    with pytest.raises(bridges.BridgeError, match="not configured"):
+        bridges.call_bridge("robotics", "health")
+
+
+def test_bridge_blocks_unapproved_device_operations(monkeypatch):
+    monkeypatch.setenv("NEXORA_BRIDGE_ROBOTICS_URL", "http://127.0.0.1:9000")
+    with pytest.raises(PermissionError):
+        bridges.call_bridge("robotics", "submit", {"command": "move"})
+
+
+def test_bridge_rejects_non_tls_remote_url(monkeypatch):
+    monkeypatch.setenv("NEXORA_BRIDGE_ROBOTICS_URL", "http://robot-gateway.example")
+    with pytest.raises(ValueError, match="HTTPS"):
+        bridges.bridge_status()
+
+
+def test_bridge_rejects_unknown_operation(monkeypatch):
+    monkeypatch.setenv("NEXORA_BRIDGE_ROBOTICS_URL", "http://localhost:9000")
+    with pytest.raises(ValueError, match="Unsupported operation"):
+        bridges.call_bridge("robotics", "../../admin")
+
+
+def test_bridge_calls_fixed_endpoint_without_redirects(monkeypatch):
+    monkeypatch.setenv("NEXORA_BRIDGE_ROBOTICS_URL", "http://127.0.0.1:9000")
+    monkeypatch.setenv("NEXORA_BRIDGE_ROBOTICS_TOKEN", "test-secret")
+    captured = {}
+
+    class Response:
+        status_code = 200
+        def json(self):
+            return {"connected": True}
+
+    class Client:
+        def __init__(self, **kwargs):
+            captured["client_options"] = kwargs
+        def __enter__(self):
+            return self
+        def __exit__(self, *args):
+            return False
+        def post(self, url, json, headers):
+            captured.update(url=url, payload=json, headers=headers)
+            return Response()
+
+    monkeypatch.setattr(bridges.httpx, "Client", Client)
+    result = bridges.call_bridge("robotics", "health")
+    assert result["bridge_status"] == "success"
+    assert captured["url"] == "http://127.0.0.1:9000/v1/health"
+    assert captured["headers"]["Authorization"] == "Bearer test-secret"
+    assert captured["client_options"]["follow_redirects"] is False
