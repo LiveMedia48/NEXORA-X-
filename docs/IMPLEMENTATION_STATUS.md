@@ -1,6 +1,6 @@
 # NEXORA-X implementation status
 
-Last updated: 2026-12-23 · Package version: 0.23.0
+Last updated: 2026-12-23 · Package version: 0.24.0
 
 This page describes the actual behavior present in the repository. "Implemented" means a local function or API exists and is covered by automated tests; it does not imply a live connection to external equipment or a certified engineering model.
 
@@ -70,7 +70,7 @@ This page describes the actual behavior present in the repository. "Implemented"
 - Quantum hardware accounts/providers and hardware-noise models.
 - Authorized cybersecurity scanning, endpoint telemetry, SIEM and incident-response integrations.
 - XR headset runtimes, BCI device streaming, advanced biotech/lab instruments, spacecraft telemetry and live IoT/edge-device connectors.
-- Encryption-at-rest policy, centralized secrets management, centralized/distributed observability, load testing and independent security review. Redis-backed distributed API rate limiting is implemented; distributed worker coordination still requires a server database/queue backend. SQLite schema migrations are already versioned and tracked; additional migration tooling may be needed if the storage backend changes.
+- Live database encryption-at-rest, centralized secrets management, centralized/distributed observability, load testing and independent security review. Backup archives can be encrypted, but live SQLite files still rely on OS/volume encryption. Redis-backed distributed API rate limiting is implemented; distributed worker coordination still requires a server database/queue backend. SQLite schema migrations are already versioned and tracked; additional migration tooling may be needed if the storage backend changes.
 - Commercial licensing service, if a separate proprietary edition is developed. AGPL-3.0-only community use is not license-key gated.
 
 ## Security and credential boundary
