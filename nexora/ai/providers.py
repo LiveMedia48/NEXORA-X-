@@ -170,10 +170,3 @@ def get_provider(name: str = "local") -> AIProvider:
     if name in {"gemini", "google"}:
         return GeminiProvider()
     raise ValueError(f"Unsupported AI provider: {name}")
-    if name == "local":
-        return LocalEchoProvider()
-    if name == "ollama":
-        return OllamaProvider()
-    if name == "openai":
-        return OpenAIProvider()
-    raise ValueError(f"Unsupported AI provider: {name}")
