@@ -72,5 +72,5 @@ def test_bridge_status_api_is_available():
     response = TestClient(app).get("/api/v1/integrations/bridges")
     assert response.status_code == 200
     body = response.json()
-    assert body["count"] == 8
-    assert {item["provider"] for item in body["items"]} >= {"robotics", "quantum", "bci", "xr", "iot", "lab", "space", "siem"}
+    assert body["count"] == 13
+    assert {item["provider"] for item in body["items"]} >= {"robotics", "quantum", "bci", "xr", "iot", "lab", "space", "siem", "cybersecurity", "biotech", "materials", "energy", "digital-twins", "advanced-computing"}
