@@ -6,19 +6,22 @@ Created by **Mani Thrissur 48** · GitHub: [@LiveMedia48](https://github.com/Liv
 
 NEXORA-X is a modular platform for researching and integrating emerging technologies: AI, AGI research, autonomous agents, robotics, quantum computing, cybersecurity, biotechnology, spatial computing, digital twins, brain-computer interfaces, edge AI/IoT, advanced materials, future energy, space technology and advanced computing.
 
-> **Status: Working modular prototype (v0.2.0).** The repository contains a runnable FastAPI backend, browser dashboard, SQLite persistence, durable agent task history, a permission-gated local tool runtime, optional bearer-token API protection, an optional OpenAI adapter, digital-twin state storage, defensive baseline checks, software-only robotics/quantum demos, automated tests and CI. It is not yet a production-ready, fully integrated 2026–2036 ecosystem.
+> **Status: Working modular prototype (v0.2.0).** The repository contains a runnable FastAPI backend, browser dashboard, SQLite persistence, durable agent task history, a permission-gated local tool runtime, optional bearer-token API protection, Ollama/OpenAI AI adapters, digital-twin history, sequential agent workflows, research calculators across multiple technology domains, secure Docker deployment and automated CI tests.
 
 ## Current features
 
 - Dashboard: `http://127.0.0.1:8000/dashboard`
 - API docs: `http://127.0.0.1:8000/docs`
-- SQLite persistence for research notes, digital-twin snapshots, agent tasks and audit events.
-- Agent task listing and lookup across application restarts.\n- Sequential multi-step agent workflows (up to 10 steps), persisted workflow history and per-tool approval enforcement.\n- Agent tools for DNA analysis, circular orbit calculation, XRD d-spacing and quantum statevector simulation; robot simulation requires approval.
+- SQLite persistence for research notes, digital-twin state/history, agent tasks, workflows and audit events.
+- Agent task listing and lookup across application restarts.
+- Sequential multi-step agent workflows (up to 10 steps), persisted workflow history and per-tool approval enforcement.
+- Agent tools for DNA analysis, circular orbit calculation, XRD d-spacing and quantum statevector simulation; robot simulation requires approval.
 - Allow-listed local agent tools; energy simulation requires explicit approval.
 - Optional bearer-token protection for every `/api/*` endpoint.
 - Production mode refuses to start without an API access token.
 - Local echo demo, optional local Ollama model adapter, and optional OpenAI Responses API adapter using the operator's own `OPENAI_API_KEY`.
-- Deterministic energy simulation, defensive configuration baseline, bounded robot simulator and a pure-Python quantum statevector simulator (up to 12 qubits).\n- Research calculators for DNA sequence statistics, IoT telemetry validation, 3D spatial transforms, ideal circular orbits, offline EEG band-power analysis, leaky integrate-and-fire neurons and XRD d-spacing.
+- Deterministic energy simulation, defensive configuration baseline, bounded robot simulator and a pure-Python quantum statevector simulator (up to 12 qubits).
+- Research calculators for DNA sequence statistics, IoT telemetry validation, 3D spatial transforms, ideal circular orbits, offline EEG band-power analysis, leaky integrate-and-fire neurons and XRD d-spacing.
 - GitHub Actions CI and Dockerfile.
 
 ## Technology domains
@@ -84,14 +87,25 @@ The application refuses to start in production mode if the token is missing. Kee
 | `GET, POST /api/v1/storage/research-notes` | Persistent research notes |
 | `POST /api/v1/agents/tasks` | Execute an allow-listed agent tool |
 | `GET /api/v1/agents/tasks` | Recent durable task history |
-| `GET /api/v1/agents/tasks/{task_id}` | Read a task result |\n| `POST /api/v1/agents/workflows` | Run a bounded sequential multi-tool workflow |\n| `GET /api/v1/agents/workflows` | Workflow history |\n| `GET /api/v1/agents/workflows/{workflow_id}` | Read workflow results |
+| `GET /api/v1/agents/tasks/{task_id}` | Read a task result |
+| `POST /api/v1/agents/workflows` | Run a bounded sequential multi-tool workflow |
+| `GET /api/v1/agents/workflows` | Workflow history |
+| `GET /api/v1/agents/workflows/{workflow_id}` | Read workflow results |
 | `GET /api/v1/agents/permissions` | Tool permission list |
 | `POST /api/v1/ai/generate` | Local demo, local Ollama model or optional OpenAI generation |
 | `POST /api/v1/digital-twins/state` | Save twin state |
-| `GET /api/v1/digital-twins/{twin_id}` | Read twin state |\n| `GET /api/v1/digital-twins/{twin_id}/history` | Read twin snapshot history |
+| `GET /api/v1/digital-twins/{twin_id}` | Read twin state |
+| `GET /api/v1/digital-twins/{twin_id}/history` | Read twin snapshot history |
 | `POST /api/v1/simulations/energy-balance` | Energy balance simulation |
 | `POST /api/v1/hardware/robot-simulator` | Software-only robot demo |
-| `POST /api/v1/quantum/circuit-validation` | Quantum statevector simulation (up to 12 qubits) |\n| `POST /api/v1/biotech/dna/analyze` | Basic DNA sequence analysis |\n| `POST /api/v1/edge-iot/telemetry/validate` | IoT telemetry validation |\n| `POST /api/v1/spatial/transforms/compose` | 3D rigid transform calculation |\n| `POST /api/v1/space/orbits/circular` | Ideal circular Earth orbit calculation |\n| `POST /api/v1/bci/eeg/bandpower` | Offline EEG frequency-band power estimation |\n| `POST /api/v1/advanced-computing/lif-neuron` | Neuromorphic LIF neuron simulation |\n| `POST /api/v1/materials/xrd/d-spacing` | Bragg-law XRD d-spacing calculation |
+| `POST /api/v1/quantum/circuit-validation` | Quantum statevector simulation (up to 12 qubits) |
+| `POST /api/v1/biotech/dna/analyze` | Basic DNA sequence analysis |
+| `POST /api/v1/edge-iot/telemetry/validate` | IoT telemetry validation |
+| `POST /api/v1/spatial/transforms/compose` | 3D rigid transform calculation |
+| `POST /api/v1/space/orbits/circular` | Ideal circular Earth orbit calculation |
+| `POST /api/v1/bci/eeg/bandpower` | Offline EEG frequency-band power estimation |
+| `POST /api/v1/advanced-computing/lif-neuron` | Neuromorphic LIF neuron simulation |
+| `POST /api/v1/materials/xrd/d-spacing` | Bragg-law XRD d-spacing calculation |
 | `POST /api/v1/security/baseline` | Defensive configuration checklist |
 | `GET /api/v1/security/audit-events` | In-memory security audit events |
 | `GET /api/v1/system/diagnostics` | Basic runtime diagnostics |
