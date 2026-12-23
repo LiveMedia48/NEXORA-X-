@@ -1,4 +1,6 @@
 """Environment-based configuration; never store credentials in source code."""
+import json
+
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -36,11 +38,26 @@ class Settings(BaseSettings):
     oidc_default_workspace_id: str = "default"
     scim_token: SecretStr | None = None
     scim_workspace_id: str = "default"
-    scim_role_mapping: dict[str, str] = Field(default_factory=dict)
+    scim_role_mapping: str = "{}"
     anthropic_model: str = "claude-haiku-4-5"
     google_ai_model: str = "gemini-2.5-flash"
     ollama_base_url: str = "http://127.0.0.1:11434"
     ollama_model: str = "qwen2.5:3b"
+
+    def scim_role_mapping_data(self) -> dict[str, str]:
+        raw = self.scim_role_mapping.strip()
+        if not raw:
+            return {}
+        try:
+            parsed = json.loads(raw)
+        except json.JSONDecodeError as exc:
+            raise RuntimeError("SCIM_ROLE_MAPPING must be a JSON object") from exc
+        if not isinstance(parsed, dict) or any(
+            not isinstance(key, str) or not isinstance(value, str)
+            for key, value in parsed.items()
+        ):
+            raise RuntimeError("SCIM_ROLE_MAPPING must map group names to role strings")
+        return parsed
 
     model_config = SettingsConfigDict(
         env_file=".env",
