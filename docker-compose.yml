@@ -1,7 +1,7 @@
 services:
   nexora:
     build: .
-    image: nexora-x:0.14.0
+    image: nexora-x:0.15.0
     container_name: nexora-x
     restart: unless-stopped
     environment:
@@ -10,6 +10,12 @@ services:
       DATABASE_PATH: /data/nexora.db
       MFA_ENCRYPTION_KEY: ${MFA_ENCRYPTION_KEY:-}
       REQUIRE_EMAIL_VERIFICATION: ${REQUIRE_EMAIL_VERIFICATION:-false}
+      SESSION_SECRET: ${SESSION_SECRET:-}
+      OIDC_ISSUER: ${OIDC_ISSUER:-}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
+      OIDC_REDIRECT_URI: ${OIDC_REDIRECT_URI:-}
+      OIDC_DEFAULT_WORKSPACE_ID: ${OIDC_DEFAULT_WORKSPACE_ID:-default}
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}
       SMTP_USERNAME: ${SMTP_USERNAME:-}
@@ -43,7 +49,7 @@ services:
       start_period: 10s
 
   nexora-worker:
-    image: nexora-x:0.14.0
+    image: nexora-x:0.15.0
     profiles: ["workers"]
     restart: unless-stopped
     command: ["python", "-m", "nexora.agents.worker", "--concurrency", "2"]

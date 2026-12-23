@@ -117,6 +117,15 @@ class IdentityStore:
                 used_at TEXT
             )""")
             db.execute("CREATE INDEX IF NOT EXISTS idx_email_verification_user ON email_verification_tokens(user_id,created_at)")
+            db.execute("""CREATE TABLE IF NOT EXISTS oidc_identities (
+                issuer TEXT NOT NULL,
+                subject TEXT NOT NULL,
+                user_id TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+                created_at TEXT NOT NULL,
+                PRIMARY KEY(issuer,subject),
+                UNIQUE(issuer,user_id)
+            )""")
+            db.execute("CREATE INDEX IF NOT EXISTS idx_oidc_identity_user ON oidc_identities(user_id)")
 
     def _connect(self) -> sqlite3.Connection:
         db = sqlite3.connect(self.path, uri=self._uri, check_same_thread=False, timeout=10)
@@ -241,6 +250,58 @@ class IdentityStore:
         except sqlite3.IntegrityError as exc:
             raise ValueError("A user with this email already exists") from exc
         return self._public_user(row)
+
+    def login_oidc(self, issuer: str, subject: str, email: str,
+                   email_verified: bool, workspace_id: str = "default",
+                   idp_mfa: bool = False) -> dict[str, Any]:
+        if not email_verified:
+            raise PermissionError("Identity provider did not verify the email address")
+        if not issuer.startswith(("https://", "http://")) or not subject or len(subject) > 255:
+            raise ValueError("Invalid OIDC issuer or subject")
+        normalized = self._email(email)
+        normalized_issuer = issuer.rstrip("/")
+        now = _now()
+        with self._db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            identity = db.execute(
+                "SELECT user_id FROM oidc_identities WHERE issuer=? AND subject=?",
+                (normalized_issuer, subject),
+            ).fetchone()
+            if identity:
+                row = db.execute("SELECT * FROM users WHERE user_id=?",
+                                 (identity["user_id"],)).fetchone()
+            else:
+                row = db.execute("SELECT * FROM users WHERE email=?",
+                                 (normalized,)).fetchone()
+                if row is not None:
+                    if row["disabled"] or not row["email_verified"]:
+                        raise PermissionError("Existing account cannot be linked to this identity")
+                else:
+                    workspace = db.execute("SELECT workspace_id FROM workspaces WHERE workspace_id=?",
+                                            (workspace_id,)).fetchone()
+                    if workspace is None:
+                        raise ValueError("OIDC default workspace does not exist")
+                    user_id = str(uuid4())
+                    password_hash, salt = _password_record(secrets.token_urlsafe(48))
+                    db.execute("""INSERT INTO users
+                        (user_id,email,password_hash,password_salt,role,disabled,created_at,
+                         updated_at,workspace_id,email_verified)
+                        VALUES(?,?,?,?, 'viewer',0,?,?,?,1)""",
+                        (user_id, normalized, password_hash, salt, now, now, workspace_id))
+                    row = db.execute("SELECT * FROM users WHERE user_id=?", (user_id,)).fetchone()
+                if row is None:
+                    raise PermissionError("Identity account is unavailable")
+                db.execute("INSERT INTO oidc_identities(issuer,subject,user_id,created_at) VALUES(?,?,?,?)",
+                           (normalized_issuer, subject, row["user_id"], now))
+            if row is None or row["disabled"] or not row["email_verified"]:
+                raise PermissionError("Identity account is unavailable")
+            mfa = db.execute("SELECT enabled FROM user_mfa WHERE user_id=?",
+                             (row["user_id"],)).fetchone()
+            if mfa and mfa["enabled"] and not idp_mfa:
+                raise PermissionError("This account requires an MFA-authenticated identity provider session")
+            session = self._new_session(db, row["user_id"])
+            user = self._public_user(row)
+        return {"user": user, **session}
 
     def create_email_verification_token(self, email: str) -> dict[str, str] | None:
         normalized = self._email(email)

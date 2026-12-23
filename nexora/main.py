@@ -2,6 +2,7 @@
 import hmac
 import ipaddress
 import time
+from urllib.parse import urlparse
 from collections import deque
 from threading import Lock
 from pathlib import Path
@@ -9,6 +10,7 @@ from pathlib import Path
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
+from starlette.middleware.sessions import SessionMiddleware
 
 from nexora.observability import request_metrics
 
@@ -79,8 +81,26 @@ def _security_headers(response):
 
 
 def validate_startup_security() -> None:
-    if settings.app_env.lower() == "production" and not settings.api_access_token:
+    production = settings.app_env.lower() == "production"
+    if production and not settings.api_access_token:
         raise RuntimeError("API_ACCESS_TOKEN must be configured when APP_ENV=production")
+    if settings.session_secret and len(settings.session_secret.get_secret_value()) < 32:
+        raise RuntimeError("SESSION_SECRET must contain at least 32 characters")
+    oidc_values = (settings.oidc_issuer, settings.oidc_client_id,
+                   settings.oidc_client_secret, settings.oidc_redirect_uri)
+    if any(oidc_values):
+        if not all(oidc_values) or not settings.session_secret:
+            raise RuntimeError("OIDC requires issuer, client ID, client secret, redirect URI and SESSION_SECRET")
+        issuer = urlparse(settings.oidc_issuer or "")
+        redirect = urlparse(settings.oidc_redirect_uri or "")
+        if (issuer.scheme not in {"https", "http"} or not issuer.hostname
+                or issuer.username or issuer.password or issuer.query or issuer.fragment):
+            raise RuntimeError("OIDC_ISSUER must be an absolute HTTP(S) URL without credentials or query")
+        if (redirect.scheme not in {"https", "http"} or not redirect.hostname
+                or redirect.username or redirect.password or redirect.query or redirect.fragment):
+            raise RuntimeError("OIDC_REDIRECT_URI must be an absolute HTTP(S) URL without credentials or query")
+        if production and (issuer.scheme != "https" or redirect.scheme != "https"):
+            raise RuntimeError("OIDC issuer and redirect URI must use HTTPS in production")
 
 
 validate_startup_security()
@@ -89,7 +109,7 @@ from nexora.api.routes import router
 
 def create_app() -> FastAPI:
     production = settings.app_env.lower() == "production"
-    return FastAPI(
+    application = FastAPI(
         title=settings.app_name,
         version=__version__,
         description=(
@@ -100,6 +120,16 @@ def create_app() -> FastAPI:
         redoc_url=None if production else "/redoc",
         openapi_url=None if production else "/openapi.json",
     )
+    if settings.session_secret:
+        application.add_middleware(
+            SessionMiddleware,
+            secret_key=settings.session_secret.get_secret_value(),
+            session_cookie="nexora_oidc_state",
+            max_age=600,
+            same_site="lax",
+            https_only=production,
+        )
+    return application
 
 
 app = create_app()
@@ -133,7 +163,7 @@ async def protect_api(request: Request, call_next):
             return _security_headers(response)
 
         path = request.url.path
-        public_auth = path in {"/api/v1/auth/bootstrap", "/api/v1/auth/login", "/api/v1/auth/password-reset/request", "/api/v1/auth/password-reset/confirm", "/api/v1/auth/email-verification/request", "/api/v1/auth/email-verification/confirm"}
+        public_auth = path in {"/api/v1/auth/bootstrap", "/api/v1/auth/login", "/api/v1/auth/password-reset/request", "/api/v1/auth/password-reset/confirm", "/api/v1/auth/email-verification/request", "/api/v1/auth/email-verification/confirm", "/api/v1/auth/oidc/login", "/api/v1/auth/oidc/callback"}
         principal = None
         if not public_auth:
             supplied = request.headers.get("authorization", "")

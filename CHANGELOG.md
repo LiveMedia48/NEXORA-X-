@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.15.0 — 2026-12-23
+
+- Added optional OpenID Connect authorization-code SSO using Authlib discovery and signed, short-lived browser state sessions.
+- Added verified issuer/subject linking, automatic viewer provisioning in a configured default workspace and verified-email-only linking to existing local accounts.
+- Prevented OIDC from bypassing local TOTP: MFA-enabled accounts require an MFA-authenticated IdP `amr` claim.
+- Added dashboard SSO entry point, URL-fragment session handoff, secure production HTTPS/session-secret checks and schema v9 identity links.
+- Added tests for account linking, provisioning, MFA enforcement, callback token handling and session middleware.
+
 ## 0.14.0 — 2026-12-23
 
 - Added optional `REQUIRE_EMAIL_VERIFICATION` policy for administrator-created users and new workspace owners; the one-time bootstrap administrator remains verified to avoid setup lockout.
