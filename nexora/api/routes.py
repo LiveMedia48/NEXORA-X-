@@ -394,13 +394,14 @@ class AgentQueueInput(BaseModel):
     tool_name: str = Field(min_length=1, max_length=100)
     input_data: dict[str, object] = Field(default_factory=dict)
     approved: bool = False
+    max_attempts: int = Field(default=3, ge=1, le=10)
 
 
 @router.post("/agents/queue", tags=["agents"], status_code=202)
 def enqueue_agent_task(payload: AgentQueueInput) -> dict[str, object]:
     try:
         task = agent_runtime.enqueue(payload.agent_name, payload.tool_name,
-                                     payload.input_data, payload.approved)
+                                     payload.input_data, payload.approved, payload.max_attempts)
     except PermissionDenied as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
     return task.__dict__
