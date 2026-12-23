@@ -133,7 +133,7 @@ async def protect_api(request: Request, call_next):
             return _security_headers(response)
 
         path = request.url.path
-        public_auth = path in {"/api/v1/auth/bootstrap", "/api/v1/auth/login", "/api/v1/auth/password-reset/request", "/api/v1/auth/password-reset/confirm"}
+        public_auth = path in {"/api/v1/auth/bootstrap", "/api/v1/auth/login", "/api/v1/auth/password-reset/request", "/api/v1/auth/password-reset/confirm", "/api/v1/auth/email-verification/request", "/api/v1/auth/email-verification/confirm"}
         principal = None
         if not public_auth:
             supplied = request.headers.get("authorization", "")
