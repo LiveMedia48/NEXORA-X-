@@ -23,7 +23,7 @@ NEXORA-X is a modular platform for researching and integrating emerging technolo
 - Production mode refuses to start without an API access token.
 - Local echo demo, optional local Ollama model adapter, and optional OpenAI Responses API adapter using the operator's own `OPENAI_API_KEY`.
 - Deterministic energy simulation, defensive configuration baseline, bounded robot simulator and a pure-Python quantum statevector simulator (up to 12 qubits).
-- Research calculators for DNA sequence statistics, IoT telemetry validation, 3D spatial transforms, ideal circular orbits, offline EEG band-power analysis, leaky integrate-and-fire neurons and XRD d-spacing.
+- Research calculators for DNA sequence statistics, IoT telemetry validation, 3D spatial transforms, ideal circular orbits, offline EEG band-power analysis, leaky integrate-and-fire neurons, photonic Mach-Zehnder simulation and XRD d-spacing.
 - Windows PowerShell setup/run/test scripts, non-root Docker image and Docker Compose deployment.
 - 50 automated tests passed on Python 3.11, 3.12 and 3.13; Windows PowerShell setup/test and Docker image builds are also verified in CI.
 
@@ -107,7 +107,7 @@ The application refuses to start in production mode if the token is missing. Kee
 | `POST /api/v1/spatial/transforms/compose` | 3D rigid transform calculation |
 | `POST /api/v1/space/orbits/circular` | Ideal circular Earth orbit calculation |
 | `POST /api/v1/bci/eeg/bandpower` | Offline EEG frequency-band power estimation |
-| `POST /api/v1/advanced-computing/lif-neuron` | Neuromorphic LIF neuron simulation |
+| `POST /api/v1/advanced-computing/lif-neuron` | Neuromorphic LIF neuron simulation |\n| `POST /api/v1/advanced-computing/photonic-mzi` | Ideal photonic Mach-Zehnder interferometer |
 | `POST /api/v1/materials/xrd/d-spacing` | Bragg-law XRD d-spacing calculation |
 | `POST /api/v1/security/baseline` | Defensive configuration checklist |
 | `POST /api/v1/security/code-audit` | Static source code security audit (no execution) |
