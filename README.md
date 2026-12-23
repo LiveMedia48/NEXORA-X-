@@ -12,7 +12,7 @@ NEXORA-X is a modular platform for researching and integrating emerging technolo
 
 - Dashboard: `http://127.0.0.1:8000/dashboard`
 - API docs: `http://127.0.0.1:8000/docs`
-- SQLite persistence for research notes, digital-twin state/history, agent tasks, workflows and audit events, with verified backup utilities.
+- SQLite persistence for research notes, digital-twin state/history, agent tasks, workflows and audit events, with verified backup and atomic restore utilities.
 - Agent task listing and lookup across application restarts.
 - Sequential multi-step agent workflows (up to 10 steps), persisted workflow history and per-tool approval enforcement.
 - Agent tools for DNA analysis, EEG band-power, IoT telemetry, 3D transforms, circular orbit calculation, XRD d-spacing, LIF neurons and quantum statevector simulation and static source auditing; robot and energy simulations require approval.
@@ -48,7 +48,7 @@ Set-ExecutionPolicy -Scope Process Bypass
 .\scripts\run.ps1
 ```
 
-Run the test suite with `.\scripts\test.ps1`. The setup script creates the virtual environment, installs dependencies and copies `.env.example` to `.env` if needed. Create a verified SQLite backup with `scripts/backup.ps1`.
+Run the test suite with `.\scripts\test.ps1`. The setup script creates the virtual environment, installs dependencies and copies `.env.example` to `.env` if needed. Create a verified SQLite backup with `scripts/backup.ps1`. Restore a verified backup while the server is stopped with `scripts/restore.ps1 -BackupPath "backups\\nexora_YYYYMMDD_HHMMSS.db"`. The restore command requires typing `RESTORE`, validates SQLite integrity and schema compatibility, then atomically replaces the destination database.
 
 Open the dashboard at `http://127.0.0.1:8000/dashboard`.
 
