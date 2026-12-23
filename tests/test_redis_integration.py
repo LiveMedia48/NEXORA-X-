@@ -2,13 +2,16 @@ import os
 import uuid
 
 import redis
+import pytest
 
 from nexora import main
 from nexora.config import settings
 
 
 def test_real_redis_sliding_window_is_shared_between_clients(monkeypatch):
-    url = os.environ["REDIS_URL"]
+    url = os.environ.get("REDIS_URL")
+    if not url:
+        pytest.skip("REDIS_URL is only configured in the dedicated Redis integration job")
     first_client = redis.Redis.from_url(url, decode_responses=True)
     second_client = redis.Redis.from_url(url, decode_responses=True)
     suffix = uuid.uuid4().hex
