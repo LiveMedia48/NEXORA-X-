@@ -273,7 +273,9 @@ async def protect_api(request: Request, call_next):
             if (path.startswith("/api/v1/auth/users")
                     or (path == "/api/v1/workspaces" and request.method == "POST")
                     or (path == "/api/v1/ai/models" and request.method == "POST")
-                    or (path.startswith("/api/v1/ai/models/") and request.method == "PATCH")):
+                    or (path.startswith("/api/v1/ai/models/") and request.method == "PATCH")
+                    or (path.startswith("/api/v1/ai/models/") and path.endswith("/lifecycle")
+                        and request.method == "POST")):
                 required_role = "admin"
             elif path == "/api/v1/auth/logout":
                 required_role = "viewer"
