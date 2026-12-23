@@ -124,8 +124,8 @@ def test_database_schema_status_api():
     response = client.get("/api/v1/system/database-schema")
     assert response.status_code == 200
     payload = response.json()
-    assert payload["current_version"] == 5
-    assert [item["name"] for item in payload["migrations"]] == ["initial_schema", "durable_agent_queue_leases", "multi_user_identity_and_sessions", "persistent_interval_scheduling", "workspace_isolation_and_totp_mfa"]
+    assert payload["current_version"] == 6
+    assert [item["name"] for item in payload["migrations"]] == ["initial_schema", "durable_agent_queue_leases", "multi_user_identity_and_sessions", "persistent_interval_scheduling", "workspace_isolation_and_totp_mfa", "secure_single_use_password_recovery"]
 
 
 def test_non_ascii_bearer_token_returns_401_not_500(monkeypatch):
