@@ -54,6 +54,12 @@ class SQLiteStore:
                 details_json TEXT NOT NULL
             )""")
             db.execute("CREATE INDEX IF NOT EXISTS idx_audit_events_timestamp ON audit_events(timestamp)")
+            db.execute("""CREATE TABLE IF NOT EXISTS agent_workflows (
+                workflow_id TEXT PRIMARY KEY, agent_name TEXT NOT NULL,
+                status TEXT NOT NULL, created_at TEXT NOT NULL,
+                steps_json TEXT NOT NULL, result_json TEXT, error TEXT
+            )""")
+            db.execute("CREATE INDEX IF NOT EXISTS idx_agent_workflows_created ON agent_workflows(created_at)")
 
     def create_note(self, title: str, body: str, tags: list[str], created_at: str) -> dict[str, Any]:
         with self._lock, self._db() as db:
@@ -152,6 +158,44 @@ class SQLiteStore:
             "resource": row["resource"], "outcome": row["outcome"],
             "details": json.loads(row["details_json"]),
         } for row in rows]
+
+
+    def create_workflow(self, workflow: dict[str, Any]) -> dict[str, Any]:
+        with self._lock, self._db() as db:
+            db.execute("""INSERT INTO agent_workflows
+                (workflow_id,agent_name,status,created_at,steps_json,result_json,error)
+                VALUES(?,?,?,?,?,?,?)""", (
+                workflow["workflow_id"], workflow["agent_name"], workflow["status"],
+                workflow["created_at"], json.dumps(workflow["steps"]),
+                json.dumps(workflow["results"]) if workflow.get("results") is not None else None,
+                workflow.get("error")))
+        return workflow
+
+    def update_workflow(self, workflow_id: str, status: str,
+                        results: list[dict[str, Any]], error: str | None = None) -> None:
+        with self._lock, self._db() as db:
+            db.execute("""UPDATE agent_workflows SET status=?,result_json=?,error=?
+                WHERE workflow_id=?""",
+                (status, json.dumps(results), error, workflow_id))
+
+    def get_workflow(self, workflow_id: str) -> dict[str, Any] | None:
+        with self._lock, self._db() as db:
+            row = db.execute("SELECT * FROM agent_workflows WHERE workflow_id=?",
+                             (workflow_id,)).fetchone()
+        if row is None:
+            return None
+        return {"workflow_id": row["workflow_id"], "agent_name": row["agent_name"],
+                "status": row["status"], "created_at": row["created_at"],
+                "steps": json.loads(row["steps_json"]),
+                "results": json.loads(row["result_json"]) if row["result_json"] else [],
+                "error": row["error"]}
+
+    def list_workflows(self, limit: int = 50) -> list[dict[str, Any]]:
+        bounded = max(1, min(int(limit), 200))
+        with self._lock, self._db() as db:
+            rows = db.execute("SELECT workflow_id FROM agent_workflows "
+                              "ORDER BY created_at DESC LIMIT ?", (bounded,)).fetchall()
+        return [self.get_workflow(row["workflow_id"]) for row in rows]
 
 
 store = SQLiteStore(settings.database_path)
