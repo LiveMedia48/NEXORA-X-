@@ -1,20 +1,58 @@
-# NEXORA-X Architecture
+# NEXORA-X architecture
 
-## Current executable components
+## Runtime
 
-- `nexora.main`: FastAPI application.
-- `nexora.technology_catalog`: technology roadmap metadata.
-- `nexora.research.notes`: in-memory research notes (prototype; data resets on restart).
-- `nexora.agents.permissions`: allow-list and explicit approval gate.
-- `nexora.agents.runtime`: local task submission registry; no model execution or real-world device control.
-- `nexora.simulation.scenarios`: deterministic educational energy-balance model.
-- `nexora.integrations.registry`: provider metadata and required environment-variable declarations; no live provider calls.
-- `nexora.security.audit`: bounded in-memory audit events (prototype; not durable storage).
+- `nexora.main`: FastAPI application, production token gate, per-client API rate limiting and browser security headers.
+- `nexora.api.routes`: validated HTTP API surface for agents, research, AI providers, security and simulations.
+- `nexora.config`: environment-based settings; credentials are represented as secret settings and are not returned by APIs.
+- `nexora.dashboard`: browser-based control center served by the backend.
 
-## Planned production components
+## Persistence
 
-Persistent database and migrations; authenticated users and role-based access; encrypted secret vault; model adapters; queue workers; multi-agent planning and execution; robotics/XR/BCI hardware adapters; quantum provider adapters; digital-twin runtime; dashboard frontend; observability; deployment manifests; and end-to-end security testing.
+- `nexora.storage.sqlite`: SQLite schema initialization, WAL mode, schema version check and persistence for research notes, current digital-twin state, twin history, agent tasks, workflows and audit events.
+- `nexora.storage.maintenance`: safe SQLite backup and integrity-check CLI.
+- Windows backup entry point: `scripts/backup.ps1`.
+
+## AI and agents
+
+- `nexora.ai.providers`: local echo test provider, loopback-only Ollama provider and optional OpenAI Responses API adapter.
+- `nexora.agents.tools`: explicit registry of bounded local tools.
+- `nexora.agents.permissions`: per-tool allow-list and operator approval policy.
+- `nexora.agents.runtime`: synchronous task execution with durable task records and audit events.
+- `nexora.agents.orchestrator`: sequential workflows of up to 10 steps, per-step permission checks, stop-on-failure and persistent workflow history.
+
+Agent code never evaluates submitted Python or runs arbitrary shell commands. The static source audit parses source text into an AST and applies heuristic rules without executing it.
+
+## Research domains
+
+- `nexora.biotech`: basic DNA sequence statistics and reverse complement.
+- `nexora.bci`: offline EEG frequency-band estimation using a windowed DFT.
+- `nexora.edge_iot`: timezone-aware telemetry payload validation.
+- `nexora.spatial`: right-handed 3D rigid-transform composition.
+- `nexora.space`: ideal two-body circular Earth orbit estimates.
+- `nexora.advanced_computing`: leaky integrate-and-fire neuron and ideal Mach-Zehnder photonic simulations.
+- `nexora.materials`: Bragg-law XRD d-spacing calculation.
+- `nexora.hardware.simulators`: bounded robot motion simulation and pure-Python quantum statevector simulation.
+- `nexora.digital_twin`: timestamped software-state snapshots.
+- `nexora.simulation`: deterministic educational energy-balance model.
+- `nexora.cybersecurity`: configuration baseline and AST-based source audit.
+- `nexora.integrations.registry`: metadata for optional external provider integrations; registry entries do not imply a live connection.
+
+## Request flow
+
+1. The API middleware applies rate limiting and, when configured, bearer-token authentication.
+2. Pydantic request models validate basic structure and input bounds.
+3. Domain functions validate their own numeric, semantic and resource constraints.
+4. Persistent writes go through the SQLite store.
+5. Agent execution checks permissions before invoking a registered tool.
+6. Task, workflow and security-relevant outcomes are recorded in SQLite audit history.
+
+## Deployment
+
+- Windows local development uses PowerShell scripts and binds to localhost.
+- Docker Compose uses a non-root container, read-only root filesystem, persistent SQLite volume, required API token and localhost-only port binding.
+- Public hosting requires TLS termination, proxy-level rate limiting, monitoring, protected backups and a deployment-specific security review.
 
 ## Safety boundaries
 
-Agent tasks are permission-gated. Unknown tools are denied. Real-world actuation must require operator approval, device-specific safety interlocks and an independently reviewed integration. Simulation outputs are educational and must not be used as engineering guarantees.
+Simulators and calculators are idealized research tools, not safety-certified engineering systems. Physical robotics, XR, BCI acquisition, quantum hardware, laboratory instruments, mission systems and live IoT devices require their own vendor SDKs, drivers, device safety interlocks, authorization and validation before connection.
