@@ -367,20 +367,28 @@ class IdentityStore:
             "updated_at": row["updated_at"],
         }
 
-    def list_scim_users(self, limit: int = 100,
-                        workspace_id: str = "default") -> list[dict[str, Any]]:
+    def list_scim_users(self, limit: int = 100, workspace_id: str = "default",
+                        offset: int = 0) -> list[dict[str, Any]]:
         bounded = max(1, min(int(limit), 200))
+        safe_offset = max(0, min(int(offset), 1000000))
         with self._db() as db:
             rows = db.execute("""SELECT s.*,u.* FROM scim_identities s
                 JOIN users u ON u.user_id=s.user_id
-                WHERE s.workspace_id=? ORDER BY s.created_at LIMIT ?""",
-                (workspace_id, bounded)).fetchall()
+                WHERE s.workspace_id=? ORDER BY s.created_at LIMIT ? OFFSET ?""",
+                (workspace_id, bounded, safe_offset)).fetchall()
         return [{
             "id": row["scim_id"], "external_id": row["external_id"],
             "display_name": row["display_name"], "active": not bool(row["disabled"]),
             "user": self._public_user(row), "created_at": row["created_at"],
             "updated_at": row["updated_at"],
         } for row in rows]
+
+    def count_scim_users(self, workspace_id: str = "default") -> int:
+        with self._db() as db:
+            return int(db.execute(
+                "SELECT COUNT(*) FROM scim_identities WHERE workspace_id=?",
+                (workspace_id,),
+            ).fetchone()[0])
 
     def update_scim_user(self, scim_id: str, workspace_id: str = "default",
                          active: bool | None = None,
