@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Added verified SQLite restore with integrity and foreign-key checks, schema compatibility validation, temporary-copy verification and atomic replacement.
+- Added a confirmation-gated Windows PowerShell restore script and automated restore tests.
+
 ## 0.3.0 — 2026-12-23
 
 - Added SQLite persistence for research notes, digital-twin state/history, agent tasks, workflows and audit events.
