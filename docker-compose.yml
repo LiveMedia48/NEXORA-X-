@@ -1,7 +1,7 @@
 services:
   nexora:
     build: .
-    image: nexora-x:0.11.0
+    image: nexora-x:0.12.0
     container_name: nexora-x
     restart: unless-stopped
     environment:
@@ -42,7 +42,7 @@ services:
       start_period: 10s
 
   nexora-worker:
-    image: nexora-x:0.11.0
+    image: nexora-x:0.12.0
     profiles: ["workers"]
     restart: unless-stopped
     command: ["python", "-m", "nexora.agents.worker", "--concurrency", "2"]
