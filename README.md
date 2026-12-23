@@ -6,7 +6,7 @@ Created by **Mani Thrissur 48** · GitHub: [@LiveMedia48](https://github.com/Liv
 
 NEXORA-X is a modular platform for researching and integrating emerging technologies: AI, AGI research, autonomous agents, robotics, quantum computing, cybersecurity, biotechnology, spatial computing, digital twins, brain-computer interfaces, edge AI/IoT, advanced materials, future energy, space technology and advanced computing.
 
-> **Version: 0.10.0.** The repository contains a runnable FastAPI backend, browser dashboard, SQLite persistence, durable agent task history, a permission-gated local tool runtime, optional bearer-token API protection, Ollama/OpenAI/Anthropic/Gemini AI adapters, digital-twin history, dependency-aware agent workflow DAGs with bounded parallel execution, research calculators across multiple technology domains, secure Docker deployment and automated CI tests.
+> **Version: 0.11.0.** The repository contains a runnable FastAPI backend, browser dashboard, SQLite persistence, durable agent task history, a permission-gated local tool runtime, optional bearer-token API protection, Ollama/OpenAI/Anthropic/Gemini AI adapters, digital-twin history, dependency-aware agent workflow DAGs with bounded parallel execution, research calculators across multiple technology domains, secure Docker deployment and automated CI tests.
 
 ## Current features
 
@@ -21,6 +21,7 @@ NEXORA-X is a modular platform for researching and integrating emerging technolo
 - Workspace isolation with a separate SQLite application database per tenant, workspace-scoped user administration and a worker that processes all tenants.
 - Full-workspace backup/restore covering central identities and all existing tenant databases.
 - Optional TOTP MFA with encrypted secrets, single-use recovery codes and enforced second-factor login; dashboard setup and OTP login controls.
+- Optional email password recovery with hashed one-time reset tokens, 15-minute expiry, per-account cooldown and session revocation after reset.
 - Optional master bearer token for operator recovery and service automation; user sessions can authenticate API requests when configured.
 - Per-client API rate limit (default 120 requests per minute), configurable via `API_RATE_LIMIT_PER_MINUTE`.
 - Authenticated Prometheus request counters and latency histograms at `GET /api/v1/metrics` (process-local, bounded-memory).
@@ -141,6 +142,8 @@ Administrators can provision a new isolated workspace and its first administrato
 | `POST /api/v1/auth/login` | Create an expiring bearer session |
 | `GET /api/v1/auth/me` | Current authenticated identity and role |
 | `POST /api/v1/auth/logout` | Revoke current bearer session |
+| `POST /api/v1/auth/password-reset/request` | Send a reset token by email (requires SMTP configuration) |
+| `POST /api/v1/auth/password-reset/confirm` | Apply a single-use reset token and revoke all sessions |
 | `GET /api/v1/workspaces/current` | Read the authenticated workspace |
 | `POST /api/v1/workspaces` | Create an isolated workspace and its first administrator |
 | `GET /api/v1/auth/mfa` | Read current account MFA status |

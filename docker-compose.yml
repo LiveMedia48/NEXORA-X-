@@ -1,7 +1,7 @@
 services:
   nexora:
     build: .
-    image: nexora-x:0.9.0
+    image: nexora-x:0.11.0
     container_name: nexora-x
     restart: unless-stopped
     environment:
@@ -9,6 +9,14 @@ services:
       API_ACCESS_TOKEN: ${API_ACCESS_TOKEN:?Set API_ACCESS_TOKEN in your environment or .env file}
       DATABASE_PATH: /data/nexora.db
       MFA_ENCRYPTION_KEY: ${MFA_ENCRYPTION_KEY:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      SMTP_USE_TLS: ${SMTP_USE_TLS:-true}
+      SMTP_USE_SSL: ${SMTP_USE_SSL:-false}
+      APP_PUBLIC_URL: ${APP_PUBLIC_URL:-http://127.0.0.1:8000}
       AI_PROVIDER_ORDER: '${AI_PROVIDER_ORDER:-["openai","anthropic","gemini","ollama"]}'
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}

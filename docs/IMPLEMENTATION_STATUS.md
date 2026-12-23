@@ -1,6 +1,6 @@
 # NEXORA-X implementation status
 
-Last updated: 2026-12-23 · Package version: 0.10.0
+Last updated: 2026-12-23 · Package version: 0.11.0
 
 This page describes the actual behavior present in the repository. "Implemented" means a local function or API exists and is covered by automated tests; it does not imply a live connection to external equipment or a certified engineering model.
 
@@ -14,6 +14,7 @@ This page describes the actual behavior present in the repository. "Implemented"
 - Environment-based configuration, one-time administrator bootstrap, PBKDF2 password hashing, expiring/revocable API sessions and bearer-token authentication.
 - Workspace/tenant isolation: each workspace has a separate SQLite application database; authenticated API requests are bound to the user's workspace; user provisioning and role changes are workspace-scoped.
 - Workspace provisioning creates an isolated workspace and its first administrator. The standalone worker iterates all workspaces for queued and scheduled tasks.
+- Password recovery: optional SMTP delivery, non-enumerating request responses, 15-minute single-use hashed tokens, per-account cooldown and revocation of all existing sessions after reset.
 - Full-workspace backup/restore includes the central identity database, each existing tenant database and a validated manifest; PowerShell backup/restore scripts use this format.
 - Optional RFC 6238 TOTP MFA with Fernet-encrypted secrets, one-time hashed recovery codes, MFA-enforced login and authenticated enrollment/disable APIs. Requires a persistent `MFA_ENCRYPTION_KEY` backup.
 - Production mode refuses to start without a configured API token.
@@ -57,7 +58,7 @@ This page describes the actual behavior present in the repository. "Implemented"
 
 ## Production integrations still requiring external systems
 
-- Password recovery, email verification and enterprise SSO. TOTP MFA is implemented; enterprise SSO still requires an identity-provider integration.
+- Email verification and enterprise SSO. Password recovery and TOTP MFA are implemented; SMTP credentials are required for email-based recovery, and SSO still requires an identity-provider integration.
 - Distributed worker coordination and OS/container-level worker isolation. The standalone queue worker is single-process; queue claims, schedule due-enqueueing and leases are coordinated transactionally through SQLite.
 - AI model lifecycle/version governance, standardized benchmark datasets, quality baselines and production model monitoring. The current evaluation endpoint remains a bounded smoke-test harness, not a standardized benchmark.
 - Physical robotics drivers, certified safety interlocks and hardware validation.
