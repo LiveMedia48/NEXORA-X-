@@ -281,6 +281,23 @@ class SQLiteStore:
                     (8, "optional_email_verification", datetime.now(timezone.utc).isoformat()),
                 )
                 db.execute("PRAGMA user_version=8")
+                current_version = 8
+
+            if current_version < 9:
+                db.execute("""CREATE TABLE IF NOT EXISTS oidc_identities (
+                    issuer TEXT NOT NULL,
+                    subject TEXT NOT NULL,
+                    user_id TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+                    created_at TEXT NOT NULL,
+                    PRIMARY KEY(issuer,subject),
+                    UNIQUE(issuer,user_id)
+                )""")
+                db.execute("CREATE INDEX IF NOT EXISTS idx_oidc_identity_user ON oidc_identities(user_id)")
+                db.execute(
+                    "INSERT OR IGNORE INTO schema_migrations(version,name,applied_at) VALUES(?,?,?)",
+                    (9, "oidc_sso_identity_linking", datetime.now(timezone.utc).isoformat()),
+                )
+                db.execute("PRAGMA user_version=9")
 
     def schema_info(self) -> dict[str, Any]:
         with self._lock, self._db() as db:
