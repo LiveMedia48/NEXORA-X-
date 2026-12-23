@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from datetime import datetime, timezone
 from contextlib import contextmanager
 from pathlib import Path
 from threading import RLock
@@ -51,6 +52,9 @@ class SQLiteStore:
                     f"Database schema {current_version} is newer than supported schema "
                     f"{self.SCHEMA_VERSION}"
                 )
+            db.execute("""CREATE TABLE IF NOT EXISTS schema_migrations (
+                version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at TEXT NOT NULL
+            )""")
             if not self._uri:
                 db.execute("PRAGMA journal_mode=WAL")
                 db.execute("PRAGMA synchronous=NORMAL")
@@ -85,6 +89,25 @@ class SQLiteStore:
             )""")
             db.execute("CREATE INDEX IF NOT EXISTS idx_agent_workflows_created ON agent_workflows(created_at)")
             db.execute(f"PRAGMA user_version={self.SCHEMA_VERSION}")
+            db.execute(
+                "INSERT OR IGNORE INTO schema_migrations(version,name,applied_at) VALUES(?,?,?)",
+                (self.SCHEMA_VERSION, "initial_schema", datetime.now(timezone.utc).isoformat()),
+            )
+
+    def schema_info(self) -> dict[str, Any]:
+        with self._lock, self._db() as db:
+            version = int(db.execute("PRAGMA user_version").fetchone()[0])
+            rows = db.execute(
+                "SELECT version,name,applied_at FROM schema_migrations ORDER BY version"
+            ).fetchall()
+        return {
+            "current_version": version,
+            "supported_version": self.SCHEMA_VERSION,
+            "migrations": [
+                {"version": row["version"], "name": row["name"], "applied_at": row["applied_at"]}
+                for row in rows
+            ],
+        }
 
     def create_note(self, title: str, body: str, tags: list[str], created_at: str) -> dict[str, Any]:
         with self._lock, self._db() as db:
