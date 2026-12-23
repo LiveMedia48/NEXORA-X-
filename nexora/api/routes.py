@@ -308,9 +308,12 @@ def calculate_d_spacing(payload: XRDInput) -> dict[str, object]:
 
 
 class AgentWorkflowStep(APIInput):
+    step_id: str | None = Field(default=None, min_length=1, max_length=80)
     tool_name: str = Field(min_length=1, max_length=100)
     input_data: dict[str, object] = Field(default_factory=dict)
     approved: bool = False
+    # None preserves legacy sequential behavior; [] marks an independent root step.
+    depends_on: list[str] | None = Field(default=None, max_length=10)
 
 
 class AgentWorkflowInput(APIInput):
