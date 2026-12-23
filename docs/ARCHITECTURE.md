@@ -67,3 +67,7 @@ Agent workflows accept up to 10 named steps with dependency edges. A step become
 ## Identity and role-based API access
 
 The identity store uses the same SQLite database and schema migration history as the application. The first administrator is created through a one-time bootstrap endpoint; production bootstrap requires the configured master bearer token. Passwords are PBKDF2-HMAC-SHA256 hashes with per-user random salts. Random bearer sessions are stored as SHA-256 hashes, expire according to `SESSION_TTL_HOURS`, and can be revoked. Roles are installation-wide: viewers can read, operators can read/write platform APIs, and administrators can manage accounts and roles. The last active administrator cannot be demoted or disabled. This release does not implement workspace-level tenant isolation, password recovery, email verification, SSO or MFA.
+
+## Persistent interval scheduling
+
+Recurring jobs are stored in SQLite with an interval, next-run timestamp, bounded retry count and approval state. The queue worker checks due schedules before claiming work. A single `BEGIN IMMEDIATE` transaction creates the queue task, records the scheduled occurrence (unique by job and scheduled timestamp), and advances the next-run time; this prevents duplicate enqueues when multiple worker processes poll the same database. Missed intervals are coalesced into one execution and the next future interval rather than replayed as a backlog. Scheduled execution history references the durable agent task record.
