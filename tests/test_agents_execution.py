@@ -170,6 +170,7 @@ def test_queue_claim_lease_recovery_and_retry_limit(tmp_path):
     assert reclaimed is not None
     assert reclaimed["worker_id"] == "worker-b"
     assert reclaimed["attempts"] == 2
+    assert not database.finish_queued_task(task["task_id"], "worker-a", "completed", {})
     with database._db() as connection:
         expired = (datetime.now(timezone.utc) - timedelta(seconds=5)).isoformat()
         connection.execute(
@@ -192,3 +193,24 @@ def test_schema_v1_database_migrates_to_v2(tmp_path):
     migrated = SQLiteStore(str(path))
     assert migrated.schema_info()["current_version"] == SCHEMA_VERSION == 2
     assert migrated.schema_info()["migrations"][-1]["name"] == "durable_agent_queue_leases"
+
+
+def test_queue_retry_endpoint_requeues_failed_task():
+    from nexora.agents.runtime import agent_runtime
+    from nexora.agents.tools import tool_registry
+    from nexora.agents.permissions import default_permissions, ToolPermission
+    tool_name = "test_always_fails"
+    tool_registry.register(tool_name, lambda _data: (_ for _ in ()).throw(ValueError("expected failure")))
+    default_permissions.register(ToolPermission(tool_name, True, False, "test failure tool"))
+    queued = client.post("/api/v1/agents/queue", json={
+        "agent_name": "retry-test", "tool_name": tool_name,
+        "input_data": {}, "max_attempts": 1
+    })
+    assert queued.status_code == 202
+    task_id = queued.json()["task_id"]
+    run = client.post("/api/v1/agents/queue/run-next")
+    assert run.status_code == 200
+    assert client.get(f"/api/v1/agents/tasks/{task_id}").json()["status"] == "failed"
+    retry = client.post(f"/api/v1/agents/tasks/{task_id}/retry")
+    assert retry.status_code == 200
+    assert client.get(f"/api/v1/agents/tasks/{task_id}").json()["status"] == "queued"
