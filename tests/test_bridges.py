@@ -63,3 +63,14 @@ def test_bridge_calls_fixed_endpoint_without_redirects(monkeypatch):
     assert captured["url"] == "http://127.0.0.1:9000/v1/health"
     assert captured["headers"]["Authorization"] == "Bearer test-secret"
     assert captured["client_options"]["follow_redirects"] is False
+
+
+def test_bridge_status_api_is_available():
+    from fastapi.testclient import TestClient
+    from nexora.main import app
+
+    response = TestClient(app).get("/api/v1/integrations/bridges")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["count"] == 8
+    assert {item["provider"] for item in body["items"]} >= {"robotics", "quantum", "bci", "xr", "iot", "lab", "space", "siem"}
