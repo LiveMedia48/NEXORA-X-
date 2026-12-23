@@ -189,7 +189,18 @@ async def protect_api(request: Request, call_next):
     if request.url.path.startswith("/api/"):
         started = time.perf_counter()
         client_ip = _client_ip(request)
-        if _rate_limited(client_ip):
+        try:
+            limited = _rate_limited(client_ip)
+        except Exception:
+            # Never silently downgrade a configured distributed limiter to per-process limits.
+            request_metrics.observe(request.method, "__rate_limit_backend_unavailable__", 503,
+                                    time.perf_counter() - started)
+            return _security_headers(JSONResponse(
+                status_code=503,
+                content={"detail": "Rate-limit service temporarily unavailable"},
+                headers={"Retry-After": "5"},
+            ))
+        if limited:
             response = JSONResponse(status_code=429, content={"detail": "API rate limit exceeded"},
                                      headers={"Retry-After": "60"})
             request_metrics.observe(request.method, "__rate_limited__", 429,
