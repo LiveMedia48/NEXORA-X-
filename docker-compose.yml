@@ -1,13 +1,22 @@
 services:
   nexora:
     build: .
-    image: nexora-x:0.3.0
+    image: nexora-x:0.9.0
     container_name: nexora-x
     restart: unless-stopped
     environment:
       APP_ENV: production
       API_ACCESS_TOKEN: ${API_ACCESS_TOKEN:?Set API_ACCESS_TOKEN in your environment or .env file}
       DATABASE_PATH: /data/nexora.db
+      MFA_ENCRYPTION_KEY: ${MFA_ENCRYPTION_KEY:-}
+      AI_PROVIDER_ORDER: '${AI_PROVIDER_ORDER:-["openai","anthropic","gemini","ollama"]}'
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-haiku-4-5}
+      GOOGLE_AI_API_KEY: ${GOOGLE_AI_API_KEY:-}
+      GOOGLE_AI_MODEL: ${GOOGLE_AI_MODEL:-gemini-2.5-flash}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://127.0.0.1:11434}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:3b}
     ports:
       - "127.0.0.1:8000:8000"
     volumes:
