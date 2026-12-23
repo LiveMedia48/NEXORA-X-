@@ -125,7 +125,7 @@ def get_audit_events(limit: int = Query(default=100, ge=1, le=500)) -> dict[str,
 
 class AIRequest(APIInput):
     prompt: str = Field(min_length=1, max_length=12000)
-    provider: str = Field(default="local", pattern="^(local|ollama|openai)$")
+    provider: str = Field(default="local", pattern="^(local|ollama|openai|anthropic|gemini)$")
 
 
 class TwinInput(APIInput):
