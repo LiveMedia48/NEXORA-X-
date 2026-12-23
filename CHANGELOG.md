@@ -26,3 +26,14 @@
 
 ## Unreleased
 - Added a SQLite-backed durable agent queue with transactional claims, cancellation and failed-task retry.
+
+
+## Unreleased security and maintenance hardening
+
+- Compare bearer tokens as UTF-8 bytes so non-ASCII input is rejected with HTTP 401 instead of raising a TypeError.
+- Use one shared SQLite schema-version constant for runtime initialization and backup restore compatibility checks.
+- Acquire an exclusive SQLite transaction before restore, abort on a busy database, and quarantine stale WAL/SHM sidecars around atomic replacement.
+- Disable Swagger UI, ReDoc and OpenAPI schema exposure in production.
+- Trust forwarded client IPs only when the direct peer matches the configured TRUSTED_PROXY_IPS allowlist.
+- Add a restrictive Content-Security-Policy and move dashboard JavaScript to a same-origin external asset.
+- Add regression tests for the above security and restore behaviors.
