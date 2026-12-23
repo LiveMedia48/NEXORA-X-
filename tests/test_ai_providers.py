@@ -109,3 +109,33 @@ def test_integration_registry_reports_configured_ai_providers(monkeypatch):
     assert items["anthropic"]["enabled"] is True
     assert items["gemini"]["configured"] is True
     assert items["gemini"]["enabled"] is True
+
+
+def test_ai_model_registry_and_evaluation_endpoints(monkeypatch):
+    from nexora.api import routes
+    from nexora.ai.providers import AIResult
+
+    class FakeProvider:
+        def generate(self, prompt):
+            return AIResult("local", "expected phrase", "fake-model")
+
+    monkeypatch.setattr(routes, "get_provider", lambda _name: FakeProvider())
+    registry = client.get("/api/v1/ai/models")
+    assert registry.status_code == 200
+    assert {item["provider"] for item in registry.json()["items"]} >= {
+        "local", "ollama", "openai", "anthropic", "gemini"
+    }
+    evaluation = client.post("/api/v1/ai/evaluate", json={
+        "provider": "local",
+        "cases": [{"prompt": "say expected phrase", "expected_text": "EXPECTED PHRASE"}],
+    })
+    assert evaluation.status_code == 200
+    assert evaluation.json()["pass_rate"] == 1.0
+    assert evaluation.json()["results"][0]["passed"] is True
+
+
+def test_ai_evaluation_rejects_empty_cases():
+    response = client.post("/api/v1/ai/evaluate", json={
+        "provider": "local", "cases": []
+    })
+    assert response.status_code == 422
