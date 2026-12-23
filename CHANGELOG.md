@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.0 — 2026-12-23
+
+- Added RFC 6238 TOTP MFA enrollment and verification with Fernet-encrypted secrets.
+- Added one-time recovery codes stored only as hashes and consumed atomically.
+- Enforced second-factor verification before issuing bearer sessions for MFA-enabled accounts.
+- Added authenticated MFA setup/status/disable APIs and dashboard OTP/enrollment controls.
+- Added tests for RFC TOTP vectors, encrypted storage, MFA challenges, recovery-code reuse prevention and API lifecycle.
+
 ## 0.7.0 — 2026-12-23
 
 - Added a provider registry that reports model/configuration state without exposing credentials or claiming provider reachability.
