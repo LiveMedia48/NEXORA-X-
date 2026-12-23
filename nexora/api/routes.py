@@ -1349,13 +1349,26 @@ def _scim_member_ids(members: list[dict[str, object]]) -> list[str]:
 
 @router.get("/scim/v2/Groups", tags=["SCIM"])
 def scim_list_groups(
+    filter: str | None = None,
     startIndex: int = Query(default=1, ge=1, le=1000000),
     count: int = Query(default=100, ge=0, le=200),
 ) -> dict[str, object]:
     workspace_id = settings.scim_workspace_id
-    total = identity_store.count_scim_groups(workspace_id)
+    display_name = None
+    external_id = None
+    if filter:
+        match = re.fullmatch(r'\s*(displayName|externalId)\s+eq\s+"([^"]{1,255})"\s*',
+                             filter, re.I)
+        if not match:
+            raise HTTPException(status_code=400, detail="Only SCIM displayName eq and externalId eq filters are supported")
+        if match.group(1).lower() == "displayname":
+            display_name = match.group(2)
+        else:
+            external_id = match.group(2)
+    total = identity_store.count_scim_groups(workspace_id, display_name, external_id)
     items = identity_store.list_scim_groups(
-        limit=count, offset=startIndex - 1, workspace_id=workspace_id
+        limit=count, offset=startIndex - 1, workspace_id=workspace_id,
+        display_name=display_name, external_id=external_id,
     ) if count else []
     return {
         "schemas": ["urn:ietf:params:scim:api:messages:2.0:ListResponse"],
