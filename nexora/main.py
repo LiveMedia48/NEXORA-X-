@@ -8,6 +8,8 @@ from pathlib import Path
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
 
+from nexora.observability import request_metrics
+
 from nexora import __version__
 from nexora.config import settings
 from nexora.technology_catalog import list_capabilities
@@ -65,13 +67,18 @@ app = FastAPI(
 async def protect_api(request: Request, call_next):
     """Require a configured bearer token for API routes when one is set."""
     if request.url.path.startswith("/api/"):
+        started = time.perf_counter()
         client_ip = request.client.host if request.client else "unknown"
         if _rate_limited(client_ip):
             response = JSONResponse(status_code=429, content={"detail": "API rate limit exceeded"},
                                      headers={"Retry-After": "60"})
+            request_metrics.observe(request.method, request.url.path, 429,
+                                    time.perf_counter() - started)
             return _security_headers(response)
         expected = settings.api_access_token
         if settings.app_env.lower() == "production" and not expected:
+            request_metrics.observe(request.method, request.url.path, 503,
+                                    time.perf_counter() - started)
             return _security_headers(JSONResponse(
                 status_code=503, content={"detail": "API authentication is not configured"}))
         if expected:
@@ -79,10 +86,17 @@ async def protect_api(request: Request, call_next):
             prefix = "Bearer "
             token = supplied[len(prefix):] if supplied.startswith(prefix) else ""
             if not token or not hmac.compare_digest(token, expected):
+                request_metrics.observe(request.method, request.url.path, 401,
+                                        time.perf_counter() - started)
                 return _security_headers(JSONResponse(
                     status_code=401, content={"detail": "Valid bearer token required"},
                     headers={"WWW-Authenticate": "Bearer"}))
     response = await call_next(request)
+    if request.url.path.startswith("/api/") and request.url.path != "/api/v1/metrics":
+        route = request.scope.get("route")
+        route_label = getattr(route, "path", request.url.path)
+        request_metrics.observe(request.method, route_label, response.status_code,
+                                time.perf_counter() - started)
     return _security_headers(response)
 
 
