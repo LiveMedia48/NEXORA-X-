@@ -6,7 +6,6 @@ from pydantic import BaseModel, Field
 from nexora.agents.permissions import PermissionDenied
 from nexora.agents.runtime import agent_runtime
 from nexora.integrations.registry import integration_registry
-from nexora.research.notes import research_store
 from nexora.security.audit import audit_log
 from nexora.simulation.scenarios import simulate_energy_balance
 from nexora.ai.providers import get_provider
@@ -39,15 +38,17 @@ class EnergySimulationInput(BaseModel):
     duration_hours: float = Field(default=1, ge=0, le=8760)
 
 
-@router.post("/research/notes", tags=["research"])
+@router.post("/research/notes", tags=["research"], status_code=201)
 def create_research_note(payload: ResearchNoteInput) -> dict[str, object]:
-    return research_store.create(payload.title, payload.body, payload.tags)
+    from datetime import datetime, timezone
+    return store.create_note(payload.title, payload.body, payload.tags,
+                             datetime.now(timezone.utc).isoformat())
 
 
 @router.get("/research/notes", tags=["research"])
 def list_research_notes(q: str | None = None) -> dict[str, object]:
-    notes = research_store.list(q)
-    return {"count": len(notes), "items": notes}
+    items = store.list_notes(q)
+    return {"count": len(items), "items": items}
 
 
 @router.post("/agents/tasks", tags=["agents"], status_code=202)
