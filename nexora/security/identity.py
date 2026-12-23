@@ -530,20 +530,30 @@ class IdentityStore:
         }
 
     def list_scim_groups(self, limit: int = 100, offset: int = 0,
-                         workspace_id: str = "default") -> list[dict[str, Any]]:
+                         workspace_id: str = "default",
+                         display_name: str | None = None,
+                         external_id: str | None = None) -> list[dict[str, Any]]:
         bounded = max(1, min(int(limit), 200))
         safe_offset = max(0, min(int(offset), 1000000))
         with self._db() as db:
             rows = db.execute("""SELECT group_id FROM scim_groups
-                WHERE workspace_id=? ORDER BY display_name LIMIT ? OFFSET ?""",
-                (workspace_id, bounded, safe_offset)).fetchall()
+                WHERE workspace_id=?
+                  AND (? IS NULL OR display_name=? COLLATE NOCASE)
+                  AND (? IS NULL OR external_id=? COLLATE NOCASE)
+                ORDER BY display_name LIMIT ? OFFSET ?""",
+                (workspace_id, display_name, display_name, external_id, external_id,
+                 bounded, safe_offset)).fetchall()
         return [self.get_scim_group(row["group_id"], workspace_id) for row in rows]
 
-    def count_scim_groups(self, workspace_id: str = "default") -> int:
+    def count_scim_groups(self, workspace_id: str = "default",
+                          display_name: str | None = None,
+                          external_id: str | None = None) -> int:
         with self._db() as db:
-            return int(db.execute(
-                "SELECT COUNT(*) FROM scim_groups WHERE workspace_id=?",
-                (workspace_id,),
+            return int(db.execute("""SELECT COUNT(*) FROM scim_groups
+                WHERE workspace_id=?
+                  AND (? IS NULL OR display_name=? COLLATE NOCASE)
+                  AND (? IS NULL OR external_id=? COLLATE NOCASE)""",
+                (workspace_id, display_name, display_name, external_id, external_id)
             ).fetchone()[0])
 
     def update_scim_group(self, group_id: str, workspace_id: str = "default",
