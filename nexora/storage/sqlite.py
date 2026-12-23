@@ -594,4 +594,36 @@ class SQLiteStore:
             "status": row["status"], "attempts": row["attempts"], "error": row["error"],
         } for row in rows]
 
-store = SQLiteStore(settings.database_path)
+class TenantAwareStore:
+    """Route storage calls to a separate SQLite database for each workspace."""
+
+    def __init__(self, database_path: str) -> None:
+        self.database_path = database_path
+        self._default = SQLiteStore(database_path)
+        self._stores: dict[str, SQLiteStore] = {"default": self._default}
+        self._tenant_lock = RLock()
+
+    def _target(self) -> SQLiteStore:
+        from nexora.storage.tenancy import get_current_workspace
+        workspace_id = get_current_workspace()
+        if workspace_id == "default":
+            return self._default
+        with self._tenant_lock:
+            existing = self._stores.get(workspace_id)
+            if existing is not None:
+                return existing
+            if self.database_path == ":memory:":
+                tenant_path = ":memory:"
+            else:
+                base = Path(self.database_path)
+                tenant_dir = base.parent / (base.stem + "_workspaces")
+                tenant_path = str(tenant_dir / f"{workspace_id}.db")
+            created = SQLiteStore(tenant_path)
+            self._stores[workspace_id] = created
+            return created
+
+    def __getattr__(self, name: str):
+        return getattr(self._target(), name)
+
+
+store = TenantAwareStore(settings.database_path)
