@@ -95,3 +95,30 @@ def test_model_registry_api_lifecycle(monkeypatch):
     missing = client.get(f"/api/v1/ai/models/{model_id}/evaluations")
     assert missing.status_code == 200
     assert missing.json()["count"] == 0
+
+
+def test_registered_model_evaluation_api_persists_run(monkeypatch):
+    from fastapi.testclient import TestClient
+    from nexora.main import app
+    from nexora.ai.providers import AIResult
+
+    client = TestClient(app)
+    created = client.post("/api/v1/ai/models", json={
+        "provider": "openai", "model_name": "gpt-eval-api", "version": "v3"
+    })
+    assert created.status_code == 201
+    model_id = created.json()["model_id"]
+    monkeypatch.setattr(governance, "get_provider", lambda name: SimpleNamespace(
+        model="default", generate=lambda prompt: AIResult(name, "ready", "gpt-eval-api")
+    ))
+    result = client.post(f"/api/v1/ai/models/{model_id}/evaluate", json={
+        "suite_name": "api-smoke",
+        "cases": [{"case_id": "case-api", "prompt": "secret user prompt",
+                   "expected_contains": "ready"}]
+    })
+    assert result.status_code == 200
+    assert result.json()["passed"] == 1
+    assert "secret user prompt" not in result.text
+    history = client.get(f"/api/v1/ai/models/{model_id}/evaluations")
+    assert history.status_code == 200
+    assert history.json()["count"] == 1
