@@ -419,6 +419,10 @@ class PasswordResetRequestInput(APIInput):
     email: str = Field(min_length=3, max_length=254)
 
 
+class EmailVerificationConfirmInput(APIInput):
+    token: str = Field(min_length=20, max_length=256)
+
+
 class PasswordResetConfirmInput(APIInput):
     token: str = Field(min_length=20, max_length=256)
     new_password: str = Field(min_length=12, max_length=256)
@@ -990,7 +994,7 @@ def request_email_verification(payload: PasswordResetRequestInput) -> dict[str, 
 
 
 @router.post("/auth/email-verification/confirm", tags=["identity"])
-def confirm_email_verification(payload: MFAConfirmInput) -> dict[str, str]:
-    if not identity_store.verify_email_token(payload.code):
+def confirm_email_verification(payload: EmailVerificationConfirmInput) -> dict[str, str]:
+    if not identity_store.verify_email_token(payload.token):
         raise HTTPException(status_code=400, detail="Email verification token is invalid or expired")
     return {"message": "Email verified. You can now sign in."}
