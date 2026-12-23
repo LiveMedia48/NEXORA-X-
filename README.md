@@ -17,7 +17,7 @@ NEXORA-X is a modular platform for researching and integrating emerging technolo
 - Allow-listed local agent tools; energy simulation requires explicit approval.
 - Optional bearer-token protection for every `/api/*` endpoint.
 - Production mode refuses to start without an API access token.
-- Local AI demo; optional OpenAI Responses API adapter using the operator's own `OPENAI_API_KEY`.
+- Local echo demo, optional local Ollama model adapter, and optional OpenAI Responses API adapter using the operator's own `OPENAI_API_KEY`.
 - Deterministic energy simulation, defensive configuration baseline, robot simulator and quantum gate validator.
 - GitHub Actions CI and Dockerfile.
 
@@ -87,7 +87,7 @@ The application refuses to start in production mode if the token is missing. Kee
 | `GET /api/v1/agents/tasks` | Recent durable task history |
 | `GET /api/v1/agents/tasks/{task_id}` | Read a task result |
 | `GET /api/v1/agents/permissions` | Tool permission list |
-| `POST /api/v1/ai/generate` | Local demo or optional OpenAI generation |
+| `POST /api/v1/ai/generate` | Local demo, local Ollama model or optional OpenAI generation |
 | `POST /api/v1/digital-twins/state` | Save twin state |
 | `GET /api/v1/digital-twins/{twin_id}` | Read twin state |
 | `POST /api/v1/simulations/energy-balance` | Energy balance simulation |
@@ -99,7 +99,7 @@ The application refuses to start in production mode if the token is missing. Kee
 
 ## API keys and external services
 
-The local foundation runs without API keys or paid subscriptions. When an optional module uses an external AI provider, cloud platform, database, robot, XR/BCI device or other service, each installer/developer must provide their own credentials, SDKs, drivers and permissions. Store real values only in your local, untracked `.env`; never commit secrets or expose provider keys in frontend code.
+The local foundation runs without API keys or paid subscriptions. To use a real local model, install Ollama, pull a model (for example `ollama pull qwen2.5:3b`), and select `ollama` in the dashboard. The Ollama adapter accepts loopback URLs only. When an optional module uses an external AI provider, cloud platform, database, robot, XR/BCI device or other service, each installer/developer must provide their own credentials, SDKs, drivers and permissions. Store real values only in your local, untracked `.env`; never commit secrets or expose provider keys in frontend code.
 
 ## Security principles
 
