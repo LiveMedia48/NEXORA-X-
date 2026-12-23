@@ -1,6 +1,6 @@
 # NEXORA-X implementation status
 
-Last updated: 2026-12-23 · Package version: 0.7.0
+Last updated: 2026-12-23 · Package version: 0.8.0
 
 This page describes the actual behavior present in the repository. "Implemented" means a local function or API exists and is covered by automated tests; it does not imply a live connection to external equipment or a certified engineering model.
 
@@ -12,6 +12,7 @@ This page describes the actual behavior present in the repository. "Implemented"
 - SQLite schema version and applied migration history are tracked in a dedicated `schema_migrations` table and exposed through a read-only status endpoint.
 - Verified SQLite backup and restore: integrity and foreign-key checks, the shared live schema-version constant, temporary-copy verification, exclusive-lock refusal and atomic replacement. WAL/SHM sidecars are quarantined before replacement. Restore remains an offline operation and must be run with the server stopped.
 - Environment-based configuration, one-time administrator bootstrap, PBKDF2 password hashing, expiring/revocable API sessions and bearer-token authentication.
+- Optional RFC 6238 TOTP MFA with Fernet-encrypted secrets, one-time hashed recovery codes, MFA-enforced login and authenticated enrollment/disable APIs. Requires a persistent `MFA_ENCRYPTION_KEY` backup.
 - Production mode refuses to start without a configured API token.
 - Browser security response headers including Content-Security-Policy; dashboard JavaScript is served as a same-origin external asset without inline event handlers.
 - Configurable per-client API rate limiting (default 120 requests per minute per process), with X-Forwarded-For honored only from explicitly configured trusted proxy IPs/CIDRs.
@@ -52,7 +53,7 @@ This page describes the actual behavior present in the repository. "Implemented"
 
 ## Production integrations still requiring external systems
 
-- Workspace/tenant isolation, password recovery, email verification, SSO and MFA; the current identity store supports one shared installation with role separation and expiring/revocable sessions.
+- Workspace/tenant isolation, password recovery, email verification and SSO. TOTP MFA is implemented; enterprise SSO still requires an identity-provider integration.
 - Distributed worker coordination and OS/container-level worker isolation. The standalone queue worker is single-process; queue claims, schedule due-enqueueing and leases are coordinated transactionally through SQLite.
 - AI model lifecycle/version governance, standardized benchmark datasets, quality baselines and production model monitoring. The current evaluation endpoint is a bounded smoke-test harness, not a standardized benchmark.
 - Physical robotics drivers, certified safety interlocks and hardware validation.
@@ -68,6 +69,7 @@ This page describes the actual behavior present in the repository. "Implemented"
 - When `API_ACCESS_TOKEN` is set, API requests accept either the configured master bearer token or a valid user session token. The one-time `/api/v1/auth/bootstrap` and `/api/v1/auth/login` routes are public; bootstrap closes permanently after the first administrator is created.
 - Production mode requires `API_ACCESS_TOKEN`; the token must be at least 32 characters.
 - `API_ACCESS_TOKEN` is an optional master/service credential. User sessions are separate, stored as SHA-256 token hashes, expire after `SESSION_TTL_HOURS`, and can be revoked.
+- MFA enrollment requires `MFA_ENCRYPTION_KEY`; preserve the same key across restarts and backups. Losing it prevents decrypting enrolled authenticator secrets. Recovery codes are displayed once and stored only as hashes.
 - Local simulations need no external API key.
 - Ollama requires an operator-installed local server and model.
 - OpenAI requires the operator's own `OPENAI_API_KEY` on the server. Never put provider secrets in browser code or commit them to Git.
