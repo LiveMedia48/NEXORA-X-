@@ -349,6 +349,34 @@ class SQLiteStore:
                     (11, "scim_groups_and_memberships", datetime.now(timezone.utc).isoformat()),
                 )
                 db.execute("PRAGMA user_version=11")
+                current_version = 11
+
+            if current_version < 12:
+                model_columns = {row["name"] for row in db.execute("PRAGMA table_info(ai_models)")}
+                additions = {
+                    "lifecycle_stage": "TEXT NOT NULL DEFAULT 'development' CHECK(lifecycle_stage IN ('development','candidate','production','retired'))",
+                    "stage_updated_at": "TEXT NOT NULL DEFAULT ''",
+                    "stage_updated_by": "TEXT NOT NULL DEFAULT ''",
+                }
+                for column, definition in additions.items():
+                    if column not in model_columns:
+                        db.execute(f"ALTER TABLE ai_models ADD COLUMN {column} {definition}")
+                db.execute("UPDATE ai_models SET stage_updated_at=updated_at, stage_updated_by=created_by WHERE stage_updated_at=''")
+                db.execute("""CREATE TABLE IF NOT EXISTS ai_model_stage_history (
+                    history_id TEXT PRIMARY KEY,
+                    model_id TEXT NOT NULL REFERENCES ai_models(model_id) ON DELETE RESTRICT,
+                    from_stage TEXT NOT NULL,
+                    to_stage TEXT NOT NULL,
+                    changed_at TEXT NOT NULL,
+                    changed_by TEXT NOT NULL,
+                    reason TEXT NOT NULL
+                )""")
+                db.execute("CREATE INDEX IF NOT EXISTS idx_ai_model_stage_history ON ai_model_stage_history(model_id,changed_at DESC)")
+                db.execute(
+                    "INSERT OR IGNORE INTO schema_migrations(version,name,applied_at) VALUES(?,?,?)",
+                    (12, "ai_model_lifecycle_governance", datetime.now(timezone.utc).isoformat()),
+                )
+                db.execute("PRAGMA user_version=12")
 
     def schema_info(self) -> dict[str, Any]:
         with self._lock, self._db() as db:
