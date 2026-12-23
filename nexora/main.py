@@ -118,8 +118,11 @@ def validate_startup_security() -> None:
     production = settings.app_env.lower() == "production"
     if production and not settings.api_access_token:
         raise RuntimeError("API_ACCESS_TOKEN must be configured when APP_ENV=production")
-    if settings.scim_token and len(settings.scim_token.get_secret_value()) < 32:
-        raise RuntimeError("SCIM_TOKEN must contain at least 32 characters")
+    if settings.scim_token:
+        if len(settings.scim_token.get_secret_value()) < 32:
+            raise RuntimeError("SCIM_TOKEN must contain at least 32 characters")
+        if identity_store.get_workspace(settings.scim_workspace_id) is None:
+            raise RuntimeError("SCIM_WORKSPACE_ID must reference an existing workspace")
     if settings.session_secret and len(settings.session_secret.get_secret_value()) < 32:
         raise RuntimeError("SESSION_SECRET must contain at least 32 characters")
     oidc_values = (settings.oidc_issuer, settings.oidc_client_id,
