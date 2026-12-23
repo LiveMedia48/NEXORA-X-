@@ -33,3 +33,12 @@ def test_ai_local_provider():
 def test_new_api_routes():
     response = client.get("/api/v1/system/diagnostics")
     assert response.status_code == 200
+
+
+def test_persistent_research_note_api():
+    response = client.post("/api/v1/storage/research-notes",
+        json={"title": "API persisted", "body": "stored in SQLite", "tags": ["api"]})
+    assert response.status_code == 201
+    assert response.json()["title"] == "API persisted"
+    listed = client.get("/api/v1/storage/research-notes")
+    assert any(item["title"] == "API persisted" for item in listed.json()["items"])
