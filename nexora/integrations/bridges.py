@@ -20,6 +20,12 @@ PROVIDERS: dict[str, dict[str, object]] = {
     "lab": {"env": "LAB", "operations": ("health", "capabilities", "submit", "results")},
     "space": {"env": "SPACE", "operations": ("health", "capabilities", "telemetry", "commands")},
     "siem": {"env": "SIEM", "operations": ("health", "capabilities", "events", "incidents")},
+    "cybersecurity": {"env": "CYBERSECURITY", "operations": ("health", "capabilities", "scan", "events")},
+    "biotech": {"env": "BIOTECH", "operations": ("health", "capabilities", "submit", "results")},
+    "materials": {"env": "MATERIALS", "operations": ("health", "capabilities", "submit", "results")},
+    "energy": {"env": "ENERGY", "operations": ("health", "capabilities", "telemetry", "commands")},
+    "digital-twins": {"env": "DIGITAL_TWINS", "operations": ("health", "capabilities", "state", "telemetry")},
+    "advanced-computing": {"env": "ADVANCED_COMPUTING", "operations": ("health", "capabilities", "submit", "results")},
 }
 
 
