@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.23.0 — 2026-12-23
+
+- Added privacy-preserving AI runtime telemetry for provider success/failure/skips and latency; prompts, outputs and credentials are never persisted.
+- Added workspace-scoped runtime metrics API with request counts, success rate, mean/p95 latency and error-type aggregation.
+- Added per-model health endpoint comparing latest evaluation results with prior runs of the same suite and flagging pass-rate drops or quality-gate failures.
+- Added schema v13 runtime event storage and regression tests for privacy and drift signals.
+
 ## 0.22.0 — 2026-12-23
 
 - Added AI model lifecycle stages: development, candidate, production and retired.
