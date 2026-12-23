@@ -47,7 +47,7 @@ Set-ExecutionPolicy -Scope Process Bypass
 .\scripts\run.ps1
 ```
 
-Run the test suite with `.\scripts\test.ps1`. The setup script creates the virtual environment, installs dependencies and copies `.env.example` to `.env` if needed.
+Run the test suite with `.\scripts\test.ps1`. The setup script creates the virtual environment, installs dependencies and copies `.env.example` to `.env` if needed. Create a verified SQLite backup with `scripts/backup.ps1`.
 
 Open the dashboard at `http://127.0.0.1:8000/dashboard`.
 
