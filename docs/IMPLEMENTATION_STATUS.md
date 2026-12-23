@@ -1,6 +1,6 @@
 # NEXORA-X implementation status
 
-Last updated: 2026-12-23 · Package version: 0.16.0
+Last updated: 2026-12-23 · Package version: 0.17.0
 
 This page describes the actual behavior present in the repository. "Implemented" means a local function or API exists and is covered by automated tests; it does not imply a live connection to external equipment or a certified engineering model.
 
@@ -21,7 +21,7 @@ This page describes the actual behavior present in the repository. "Implemented"
 - Optional RFC 6238 TOTP MFA with Fernet-encrypted secrets, one-time hashed recovery codes, MFA-enforced login and authenticated enrollment/disable APIs. Requires a persistent `MFA_ENCRYPTION_KEY` backup.
 - Production mode refuses to start without a configured API token.
 - Browser security response headers including Content-Security-Policy; dashboard JavaScript is served as a same-origin external asset without inline event handlers.
-- Configurable per-client API rate limiting (default 120 requests per minute per process), with X-Forwarded-For honored only from explicitly configured trusted proxy IPs/CIDRs.
+- Configurable per-client API rate limiting (default 120 requests per minute); optional Redis atomic sliding-window backend shares counters across API replicas and fails closed with 503 on Redis failure. Without `REDIS_URL`, the limiter remains process-local. X-Forwarded-For is honored only from explicitly configured trusted proxy IPs/CIDRs.
 - Production mode disables Swagger UI, ReDoc and the OpenAPI schema endpoints; startup validation enforces the API token before serving traffic.
 - Authenticated Prometheus-compatible HTTP request counters and latency histograms, labelled by route template to avoid exposing path identifiers.
 - `/ready` readiness endpoint runs SQLite quick-integrity and foreign-key checks and returns HTTP 503 when the database is unhealthy; `/health` remains a lightweight liveness check. Metrics are process-local; aggregate collection across multiple workers requires an external metrics backend or scraping each worker.
@@ -69,7 +69,7 @@ This page describes the actual behavior present in the repository. "Implemented"
 - Quantum hardware accounts/providers and hardware-noise models.
 - Authorized cybersecurity scanning, endpoint telemetry, SIEM and incident-response integrations.
 - XR headset runtimes, BCI device streaming, advanced biotech/lab instruments, spacecraft telemetry and live IoT/edge-device connectors.
-- Encryption-at-rest policy, centralized secrets management, distributed rate limiting, centralized/distributed observability, load testing and independent security review. SQLite schema migrations are already versioned and tracked; additional migration tooling may be needed if the storage backend changes.
+- Encryption-at-rest policy, centralized secrets management, centralized/distributed observability, load testing and independent security review. Redis-backed distributed API rate limiting is implemented; distributed worker coordination still requires a server database/queue backend. SQLite schema migrations are already versioned and tracked; additional migration tooling may be needed if the storage backend changes.
 - Commercial licensing service, if a separate proprietary edition is developed. AGPL-3.0-only community use is not license-key gated.
 
 ## Security and credential boundary
