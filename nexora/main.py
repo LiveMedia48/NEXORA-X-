@@ -1,0 +1,32 @@
+"""NEXORA-X FastAPI entry point."""
+
+from fastapi import FastAPI
+
+from nexora import __version__
+from nexora.config import settings
+from nexora.technology_catalog import list_capabilities
+
+app = FastAPI(
+    title=settings.app_name,
+    version=__version__,
+    description=(
+        "Modular technology research foundation. Roadmap entries do not imply "
+        "that external hardware or provider services are already connected."
+    ),
+)
+
+
+@app.get("/", tags=["system"])
+def root() -> dict[str, str]:
+    return {"name": settings.app_name, "version": __version__, "status": "running"}
+
+
+@app.get("/health", tags=["system"])
+def health() -> dict[str, str]:
+    return {"status": "healthy"}
+
+
+@app.get("/api/v1/capabilities", tags=["research"])
+def capabilities() -> dict[str, object]:
+    items = list_capabilities()
+    return {"count": len(items), "items": items}
