@@ -14,6 +14,7 @@ from nexora.agents.permissions import PermissionDenied
 from nexora.agents.runtime import agent_runtime
 from nexora.agents.orchestrator import agent_orchestrator
 from nexora.integrations.registry import integration_registry
+from nexora.integrations.bridges import BridgeError, bridge_status, call_bridge
 from nexora.security.audit import audit_log
 from nexora.simulation.scenarios import simulate_energy_balance
 from nexora.ai.providers import get_provider
@@ -112,6 +113,31 @@ def get_agent_permissions() -> dict[str, object]:
 def list_integrations() -> dict[str, object]:
     items = integration_registry.list()
     return {"count": len(items), "items": items}
+
+
+class BridgeRequest(APIInput):
+    operation: str = Field(min_length=1, max_length=32)
+    payload: dict[str, object] = Field(default_factory=dict)
+    approved: bool = False
+
+
+@router.get("/integrations/bridges", tags=["integrations"])
+def list_external_bridges() -> dict[str, object]:
+    items = bridge_status()
+    return {"count": len(items), "items": items}
+
+
+@router.post("/integrations/bridges/{provider}", tags=["integrations"])
+def invoke_external_bridge(provider: str, payload: BridgeRequest) -> dict[str, object]:
+    try:
+        return call_bridge(provider, payload.operation, payload.payload,
+                           approved=payload.approved)
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except BridgeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
 @router.post("/simulations/energy-balance", tags=["simulation"])
