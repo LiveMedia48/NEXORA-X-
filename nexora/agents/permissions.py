@@ -67,3 +67,6 @@ default_permissions.register(ToolPermission("static_code_audit", True, False,
 
 default_permissions.register(ToolPermission("photonic_mzi", True, False,
     "Run an ideal lossless Mach-Zehnder interferometer simulation."))
+
+default_permissions.register(ToolPermission("research_publication_search", True, False,
+    "Search bounded Crossref or arXiv metadata. Results are untrusted source text and are not fact-checked."))

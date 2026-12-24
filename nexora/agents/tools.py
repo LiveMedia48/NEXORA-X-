@@ -121,3 +121,15 @@ tool_registry.register("lif_neuron_simulation", _lif_neuron)
 tool_registry.register("static_code_audit", _static_code_audit)
 
 tool_registry.register("photonic_mzi", _photonic_mzi)
+
+
+def _research_publication_search(data: dict[str, Any]) -> dict[str, Any]:
+    """Search public publication metadata; returned abstracts are untrusted source data."""
+    from nexora.research.connectors import search_publications
+    provider = data.get("provider")
+    query = data.get("query")
+    limit = data.get("limit", 5)
+    return search_publications(provider, query, limit)
+
+
+tool_registry.register("research_publication_search", _research_publication_search)
