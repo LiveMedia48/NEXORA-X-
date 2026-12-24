@@ -445,7 +445,7 @@ def system_diagnostics() -> dict[str, object]:
 def ai_generate(payload: AIRequest) -> dict[str, object]:
     try:
         result = get_provider(payload.provider).generate(payload.prompt)
-    except (ValueError, OSError) as exc:
+    except (ValueError, OSError, RuntimeError) as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     return {"provider": result.provider, "model": result.model,
             "text": result.text, "disclaimer": result.disclaimer}
@@ -1009,7 +1009,7 @@ class AIEvaluationCaseInput(APIInput):
 
 
 class AIEvaluationInput(APIInput):
-    provider: str = Field(pattern="^(local|ollama|openai|anthropic|gemini)$")
+    provider: str = Field(pattern="^(local|ollama|openai|anthropic|gemini|openai-compatible)$")
     cases: list[AIEvaluationCaseInput] = Field(min_length=1, max_length=20)
 
 

@@ -10,7 +10,7 @@ import json
 import os
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlparse
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from nexora.ai.providers import AIResult
 
@@ -48,7 +48,14 @@ class OpenAICompatibleProvider:
             headers["Authorization"] = "Bearer " + self.api_key
         request = Request(endpoint, data=payload, headers=headers, method="POST")
         try:
-            with urlopen(request, timeout=90) as response:
+            # Do not follow redirects: an operator-configured endpoint must not
+            # redirect requests (or bearer credentials) to another host.
+            class _NoRedirect(HTTPRedirectHandler):
+                def redirect_request(self, req, fp, code, msg, headers, newurl):
+                    return None
+
+            opener = build_opener(_NoRedirect)
+            with opener.open(request, timeout=90) as response:
                 body = response.read(8 * 1024 * 1024 + 1)
                 if len(body) > 8 * 1024 * 1024:
                     raise ValueError("OpenAI-compatible response exceeds 8 MiB")
