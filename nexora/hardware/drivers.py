@@ -45,6 +45,7 @@ class DeviceConfig:
     timeout_seconds: float = 3.0
     unit_id: int = 1
     enabled: bool = True
+    workspace_id: str = "default"
     settings: dict[str, Any] = field(default_factory=dict)
 
     @classmethod
@@ -61,6 +62,9 @@ class DeviceConfig:
         enabled = raw.get("enabled", True)
         if not isinstance(enabled, bool):
             raise ValueError("enabled must be boolean")
+        workspace_id = raw.get("workspace_id", "default")
+        if not isinstance(workspace_id, str) or not _ID.fullmatch(workspace_id):
+            raise ValueError("Hardware workspace_id is invalid")
         port = raw.get("port")
         if port is not None and (not isinstance(port, int) or isinstance(port, bool) or not 1 <= port <= 65535):
             raise ValueError("Hardware port must be between 1 and 65535")
@@ -126,8 +130,9 @@ class DeviceConfig:
             parsed = urlparse(endpoint)
             if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
                 raise ValueError("Hardware HTTP endpoint must be HTTPS without embedded credentials")
-        return cls(device_id, domain, driver, endpoint, port, float(timeout), unit,
-                   enabled, dict(options))
+        return cls(device_id=device_id, domain=domain, driver=driver, endpoint=endpoint,
+                   port=port, timeout_seconds=float(timeout), unit_id=unit,
+                   enabled=enabled, workspace_id=workspace_id, settings=dict(options))
 
 
 class DeviceDriver(Protocol):
@@ -453,7 +458,7 @@ def configured_devices() -> list[DeviceConfig]:
 
 
 def device_status() -> list[dict[str,Any]]:
-    return [{"device_id":d.device_id,"domain":d.domain,"driver":d.driver,
+    return [{"device_id":d.device_id,"workspace_id":d.workspace_id,"domain":d.domain,"driver":d.driver,
              "configured":True,"enabled":d.enabled,"connection":"not_checked"}
             for d in configured_devices()]
 
