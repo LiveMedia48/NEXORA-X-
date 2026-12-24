@@ -4,7 +4,7 @@ from pydantic import BaseModel, Field
 from nexora.evolution.governance import create_candidate, get_candidate, list_candidates, transition_candidate
 from nexora.knowledge.memory import list_memories, recall, remember
 from nexora.knowledge.graph import create_entity, create_relation, get_subgraph, list_entities, list_relations
-from nexora.knowledge.vector import add_document, search as search_vectors
+from nexora.knowledge.vector import add_document, index_info, search as search_vectors
 from nexora.ai.embeddings import embed_text
 from nexora.research.evidence import assess_claim, create_claim, get_source, list_claims, list_sources, register_source
 router = APIRouter(prefix="/api/v1/platform", tags=["platform"])
@@ -235,7 +235,8 @@ def vector_ingest_text(payload: VectorIngestTextInput, request: Request) -> dict
         embedded = embed_text(payload.content, provider=payload.provider, model=payload.model)
         document = add_document(payload.document_id, payload.content, embedded["vector"],
             owner_id=str(_principal(request).get("user_id", "")),
-            index_name=payload.index_name, metadata=payload.metadata)
+            index_name=payload.index_name, metadata=payload.metadata,
+            embedding_provider=embedded["provider"], embedding_model=embedded["model"])
         return {**document, "embedding_provider": embedded["provider"],
                 "embedding_model": embedded["model"], "dimensions": len(embedded["vector"])}
     except ValueError as exc:
@@ -247,6 +248,12 @@ def vector_ingest_text(payload: VectorIngestTextInput, request: Request) -> dict
 def vector_search_text(payload: VectorSearchTextInput, request: Request) -> dict:
     try:
         embedded = embed_text(payload.query, provider=payload.provider, model=payload.model)
+        info = index_info(owner_id=str(_principal(request).get("user_id", "")),
+                          index_name=payload.index_name)
+        expected = (embedded["provider"], embedded["model"])
+        registered = {(item["provider"], item["model"]) for item in info["embedding_models"]}
+        if info["document_count"] and (info["has_unlabelled_vectors"] or registered != {expected}):
+            raise ValueError("query embedding provider/model must match every document in this named index")
         items = search_vectors(embedded["vector"],
             owner_id=str(_principal(request).get("user_id", "")),
             index_name=payload.index_name, limit=payload.limit)
