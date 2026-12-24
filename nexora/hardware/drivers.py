@@ -70,6 +70,8 @@ class DeviceConfig:
         options = raw.get("settings", {})
         if not isinstance(options, dict) or len(json.dumps(options)) > 8192:
             raise ValueError("Hardware settings must be a small JSON object")
+        if "allow_writes" in options and not isinstance(options["allow_writes"], bool):
+            raise ValueError("allow_writes must be boolean and defaults to false")
         if driver in {"modbus-tcp", "scpi-tcp"}:
             parsed = urlparse("tcp://" + endpoint if "://" not in endpoint else endpoint)
             if parsed.scheme != "tcp" or not parsed.hostname or parsed.username or parsed.password or parsed.path not in ("", "/"):
@@ -88,6 +90,9 @@ class DeviceConfig:
             parsed = urlparse(endpoint)
             if parsed.scheme not in {"mqtt", "mqtts"} or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
                 raise ValueError("MQTT endpoint must use mqtt:// or mqtts:// without embedded credentials")
+            prefix = options.get("topic_prefix")
+            if not isinstance(prefix, str) or not prefix or len(prefix) > 200 or "+" in prefix or "#" in prefix:
+                raise ValueError("MQTT requires a non-empty, literal topic_prefix allow-list")
         if driver == "opcua":
             parsed = urlparse(endpoint)
             if parsed.scheme != "opc.tcp" or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
@@ -121,7 +126,9 @@ def _bounded_values(value: Any, max_count: int = 125) -> list[int]:
     return [_bounded_int(item, "register value", 0, 65535) for item in value]
 
 
-def _approved(approved: bool) -> None:
+def _approved(approved: bool, device: DeviceConfig) -> None:
+    if device.settings.get("allow_writes") is not True:
+        raise PermissionError("Physical device writes are disabled in device configuration")
     if not approved:
         raise PermissionError("Physical device writes require explicit operator approval")
 
@@ -159,7 +166,7 @@ class ModbusTcpDriver:
                 method = {"read_holding": client.read_holding_registers, "read_input": client.read_input_registers, "read_coils": client.read_coils}[operation]
                 result = method(address, count=count, **kwargs)
             elif operation == "write_registers":
-                _approved(approved)
+                _approved(approved, d)
                 values = _bounded_values(payload.get("values"))
                 result = client.write_registers(address, values, **kwargs)
             else:
