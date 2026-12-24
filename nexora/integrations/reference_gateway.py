@@ -10,7 +10,6 @@ import os
 from typing import Any
 
 from fastapi import FastAPI, Header, HTTPException
-from pydantic import BaseModel, Field
 
 from nexora.config import settings
 from nexora.integrations.bridges import PROVIDERS
@@ -31,10 +30,6 @@ def _gateway_token() -> str:
     return configured.get_secret_value().strip() if configured else ""
 
 
-class GatewayRequest(BaseModel):
-    payload: dict[str, Any] = Field(default_factory=dict)
-
-
 @app.get("/health")
 def health() -> dict[str, object]:
     if len(_gateway_token()) < 32:
@@ -49,7 +44,7 @@ def health() -> dict[str, object]:
 @app.post("/v1/{operation}")
 def invoke(
     operation: str,
-    request: GatewayRequest,
+    request: dict[str, Any],
     x_nexora_provider: str = Header(default="", alias="X-NEXORA-Provider"),
     authorization: str = Header(default=""),
 ) -> dict[str, object]:
@@ -73,7 +68,7 @@ def invoke(
         "hardware_connected": False,
         "executed": False,
         "message": "Protocol request validated; no physical or vendor operation was executed.",
-        "received_payload": request.payload,
+        "received_payload": request,
     }
 
 
