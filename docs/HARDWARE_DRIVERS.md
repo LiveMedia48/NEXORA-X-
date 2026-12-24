@@ -54,6 +54,28 @@ For OPC UA, configure exact node IDs in `settings.node_allowlist`. For MQTT, con
 
 The dashboard includes inventory, health, capabilities and operation controls. All operation calls require an authenticated operator/admin. Every physical write also requires both server-side `settings.allow_writes=true` for that device and `approved=true` in the request. Serial JSON commands additionally require an exact `command_allowlist` match; arbitrary firmware command strings are never passed through. The default is false. Modbus writes additionally require explicit `write_register_ranges` / `write_coil_ranges`; SCPI voltage/current setpoints require `scpi_max_voltage` / `scpi_max_current`, and `OUTP ON` separately requires `allow_output_enable=true`. OPC UA writes require an exact node allow-list; MQTT publish requires a topic prefix. Successful, denied and failed operations are audited.
 
+## Bluetooth LE and CAN host setup
+
+### Bluetooth LE GATT
+
+Configure a known peripheral address/UUID; this driver deliberately does not scan, pair, or guess devices. Put the exact characteristic UUIDs in `read_characteristics` and `write_characteristics`. GATT writes need `allow_writes=true`, an explicit approved operation, and a characteristic in the write allow-list. Use the native Windows runtime with Windows Bluetooth enabled, or Linux with BlueZ running and the service account permitted to access the Bluetooth adapter. A Linux container additionally needs access to the host Bluetooth D-Bus socket; the default Compose deployment does not expose it. The peripheral's GATT profile and characteristic payload format remain vendor-specific.
+
+Example settings:
+
+```json
+{"read_characteristics":["2A19"],"write_characteristics":["12345678-1234-1234-1234-123456789abc"],"allow_writes":false}
+```
+
+### CAN / USB-CAN
+
+On Linux, configure a SocketCAN interface such as `can0` and bring it up using the host's documented CAN bitrate and termination settings. For Windows or other vendor adapters, install the manufacturer's driver and choose the matching python-can interface (for example `pcan`, `vector`, or `kvaser`) and channel. Add only approved transmit arbitration IDs to `tx_arbitration_ids`; all transmit calls require explicit approval. Receive calls have a bounded timeout. The driver supports classic CAN frames up to 8 data bytes, not CAN-FD. Verify bus bitrate, termination, node IDs, and safe bench conditions before connecting to a live vehicle or industrial control network.
+
+Example settings:
+
+```json
+{"interface":"socketcan","bitrate":500000,"tx_arbitration_ids":[291],"allow_writes":false}
+```
+
 ## Vendor SDK extension
 
 Use `examples/hardware/vendor_plugin_template.py` as a starting point. Package the vendor driver on the same host/worker and register an entry point:
