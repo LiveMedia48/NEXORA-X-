@@ -343,3 +343,8 @@ Run `python -m nexora.agents.worker --concurrency 4` to start four queue consume
 ## Universal hardware connectivity
 
 NEXORA-X includes configurable Bluetooth Classic/BLE, USB serial/HID, Wi-Fi/Ethernet TCP/UDP/HTTPS, UVC video capture (including HDMI-to-USB capture cards), OS audio-input metering, industrial protocols and vendor plugin adapters. See [Universal Hardware Connectivity](docs/UNIVERSAL_HARDWARE_CONNECTIVITY.md) and [Hardware Driver Guide](docs/HARDWARE_DRIVERS.md). These are protocol adapters, not automatic compatibility with every device: exact model, firmware, interface profile and command contract must be configured and later verified on real hardware.
+
+
+### Local hardware discovery
+
+Use `nexora-hardware-discover --json` to list local network interfaces, serial ports, USB HID devices and OS audio devices without sending commands. BLE advertisement scanning (`--scan-bluetooth`) and video capture-device identification (`--probe-video`) are separate explicit options. See [Universal Hardware Connectivity](docs/UNIVERSAL_HARDWARE_CONNECTIVITY.md).

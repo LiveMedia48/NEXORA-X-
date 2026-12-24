@@ -138,3 +138,5 @@ This page describes the actual behavior present in the repository. "Implemented"
 - Added deterministic mock tests for configuration validation, TCP/UDP behavior, approval gates, Bluetooth address configuration, USB HID identity and audio/video privacy opt-ins.
 - Optional runtime packages are isolated in the hardware extra. Startup performs no discovery, pairing, scanning or capture.
 - Remaining per-device work: manufacturer SDKs, proprietary protocol profiles, exact HID report schemas, Bluetooth pairing flows on platform-specific stacks, HDMI CEC/EDID/display routing, video capture formats, and hardware-in-the-loop validation require actual models and vendor documentation.
+
+- Added `nexora-hardware-discover` to inventory local network interfaces, serial ports, USB HID and OS audio devices without commands. BLE advertisement scanning and UVC device opening require separate explicit CLI flags; the discovery tool never pairs, writes, captures audio or reads video frames.
