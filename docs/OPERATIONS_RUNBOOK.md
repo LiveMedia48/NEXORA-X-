@@ -27,12 +27,12 @@ $env:MFA_ENCRYPTION_KEY = (python -c "from cryptography.fernet import Fernet; pr
 
 Persist the values in the deployment secret manager before restart or redeployment. Losing `SESSION_SECRET` invalidates signed OIDC state/session cookies. Losing the same `MFA_ENCRYPTION_KEY` prevents decryption of enrolled TOTP secrets. Back up the MFA key separately from database backups.
 
-For Docker Compose:
+For Docker Compose, provide secrets through host environment variables or the read-only `secrets\` directory described in `docs/DEPLOYMENT.md`:
 
 ```powershell
 docker compose up -d --build
 docker compose ps
-docker compose logs --tail 200 api
+docker compose logs --tail 200 nexora
 ```
 
 The Compose API port is bound to localhost. Configure TLS and a trusted reverse proxy before public access. Only put the actual proxy addresses/CIDRs in `TRUSTED_PROXY_IPS`; do not trust arbitrary forwarded headers.

@@ -28,9 +28,11 @@ $env:API_ACCESS_TOKEN = (python -c "import secrets; print(secrets.token_urlsafe(
 docker compose up -d --build
 ```
 
+Alternatively, create `secrets/api_access_token` and do not set `API_ACCESS_TOKEN` in the shell. The application validates the token at startup, so production still fails closed if neither source is present.
+
 The Compose configuration:
 - Starts a private Redis 7 service for atomic shared API rate limiting. Redis is not published to the host; the API connects over the Compose network. The limiter fails closed with HTTP 503 if Redis is unavailable. For a custom Redis endpoint set `REDIS_URL`.
-- Requires `API_ACCESS_TOKEN` and sets `APP_ENV=production`.
+- Sets `APP_ENV=production`; startup requires `API_ACCESS_TOKEN`, supplied either as a host environment variable or `secrets/api_access_token`.
 - Binds the service to `127.0.0.1:8000`, not all network interfaces.
 - Runs the container as an unprivileged user.
 - Uses a persistent named volume for SQLite data.
@@ -56,7 +58,7 @@ Example PowerShell setup:
 ```powershell
 New-Item -ItemType Directory -Force secrets | Out-Null
 python -c "import secrets,pathlib; pathlib.Path('secrets/api_access_token').write_text(secrets.token_urlsafe(48))"
-# Then remove API_ACCESS_TOKEN from the shell/.env so the mounted file is the source.
+# Ensure API_ACCESS_TOKEN is not set in the shell; the mounted file supplies it.
 docker compose up -d --build
 ```
 
