@@ -9,7 +9,7 @@ WORKDIR /app
 COPY pyproject.toml README.md LICENSE ./
 COPY nexora ./nexora
 
-RUN python -m pip install --no-cache-dir . \
+RUN python -m pip install --no-cache-dir ".[sqlcipher]" \
     && useradd --create-home --uid 10001 nexora \
     && mkdir -p /data \
     && chown -R nexora:nexora /app /data
