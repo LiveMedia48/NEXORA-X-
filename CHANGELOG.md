@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.27.0 — 2026-12-24
+
+- Added Pydantic file-backed secret loading from `/run/secrets` for Docker deployments; existing environment variables retain higher precedence.
+- Mounted the host `secrets/` directory read-only in the API container and excluded it from Git.
+- Added regression tests for secret-file loading and environment-over-file precedence.
+- Documented secure local setup and operational permissions for file-backed credentials.
+
+
 ## 0.26.0 — 2026-12-24
 
 - Passed all 14 gateway URL/token settings into the API container using Compose environment mappings.
