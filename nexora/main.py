@@ -17,6 +17,10 @@ from nexora.observability import request_metrics
 
 from nexora import __version__
 from nexora.config import settings
+from nexora.security.vault import load_vault_secrets
+
+# Load optional centralized credentials before importing modules that capture settings.
+load_vault_secrets(settings)
 from nexora.technology_catalog import list_capabilities
 from nexora.storage.sqlite import store
 from nexora.agents.runtime import queue_store
@@ -154,9 +158,6 @@ def validate_startup_security() -> None:
         if production and (issuer.scheme != "https" or redirect.scheme != "https"):
             raise RuntimeError("OIDC issuer and redirect URI must use HTTPS in production")
 
-
-from nexora.security.vault import load_vault_secrets
-load_vault_secrets(settings)
 
 validate_startup_security()
 
