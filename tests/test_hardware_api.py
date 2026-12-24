@@ -3,6 +3,8 @@ from fastapi.testclient import TestClient
 
 from nexora.main import app
 from nexora.hardware import drivers
+from nexora.api.routes import _authorize_hardware_workspace
+from fastapi import HTTPException
 
 
 def test_hardware_inventory_and_capabilities_are_non_connecting(monkeypatch):
@@ -66,3 +68,15 @@ def test_hardware_transport_error_is_reported_as_unavailable(monkeypatch):
     with TestClient(app) as client:
         response = client.post("/api/v1/hardware/devices/edge-1/health")
         assert response.status_code == 503
+
+def test_hardware_workspace_access_isolation(monkeypatch):
+    monkeypatch.setenv("NEXORA_HARDWARE_DEVICES", json.dumps([
+        {"id":"tenant-meter","domain":"energy","driver":"scpi-tcp","endpoint":"192.0.2.5","port":5025,"workspace_id":"workspace-a"}
+    ]))
+    _authorize_hardware_workspace("tenant-meter", {"role":"operator","workspace_id":"workspace-a"})
+    _authorize_hardware_workspace("tenant-meter", {"role":"admin","workspace_id":"workspace-b"})
+    try:
+        _authorize_hardware_workspace("tenant-meter", {"role":"operator","workspace_id":"workspace-b"})
+        assert False, "cross-workspace device access must be denied"
+    except HTTPException as exc:
+        assert exc.status_code == 404
