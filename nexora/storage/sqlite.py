@@ -396,6 +396,34 @@ class SQLiteStore:
                     (13, "ai_runtime_observability", datetime.now(timezone.utc).isoformat()),
                 )
                 db.execute("PRAGMA user_version=13")
+                current_version = 13
+
+            if current_version < 14:
+                db.execute("""CREATE TABLE IF NOT EXISTS hardware_approvals (
+                    approval_id TEXT PRIMARY KEY,
+                    device_id TEXT NOT NULL,
+                    operation TEXT NOT NULL,
+                    payload_json TEXT NOT NULL,
+                    status TEXT NOT NULL CHECK(status IN
+                        ('pending','approved','rejected','executing','executed','failed','expired')),
+                    requested_by TEXT NOT NULL,
+                    requested_by_email TEXT NOT NULL,
+                    requested_at TEXT NOT NULL,
+                    expires_at TEXT NOT NULL,
+                    reviewed_by TEXT,
+                    reviewed_at TEXT,
+                    review_reason TEXT NOT NULL DEFAULT '',
+                    executed_at TEXT,
+                    result_json TEXT,
+                    error_code TEXT NOT NULL DEFAULT ''
+                )""")
+                db.execute("CREATE INDEX IF NOT EXISTS idx_hardware_approvals_status ON hardware_approvals(status,requested_at DESC)")
+                db.execute("CREATE INDEX IF NOT EXISTS idx_hardware_approvals_device ON hardware_approvals(device_id,requested_at DESC)")
+                db.execute(
+                    "INSERT OR IGNORE INTO schema_migrations(version,name,applied_at) VALUES(?,?,?)",
+                    (14, "two_person_hardware_approvals", datetime.now(timezone.utc).isoformat()),
+                )
+                db.execute("PRAGMA user_version=14")
 
     def schema_info(self) -> dict[str, Any]:
         with self._lock, self._db() as db:
@@ -1009,6 +1037,122 @@ class SQLiteStore:
             "latency_p95_ms": row["latency_p95_ms"], "results": json.loads(row["results_json"]),
             "created_by": row["created_by"],
         } for row in rows]
+
+
+    @staticmethod
+    def _hardware_approval_dict(row: sqlite3.Row) -> dict[str, Any]:
+        return {
+            "approval_id": row["approval_id"], "device_id": row["device_id"],
+            "operation": row["operation"], "payload": json.loads(row["payload_json"]),
+            "status": row["status"], "requested_by": row["requested_by"],
+            "requested_by_email": row["requested_by_email"],
+            "requested_at": row["requested_at"], "expires_at": row["expires_at"],
+            "reviewed_by": row["reviewed_by"], "reviewed_at": row["reviewed_at"],
+            "review_reason": row["review_reason"], "executed_at": row["executed_at"],
+            "result": json.loads(row["result_json"]) if row["result_json"] else None,
+            "error_code": row["error_code"],
+        }
+
+    def create_hardware_approval(self, record: dict[str, Any]) -> dict[str, Any]:
+        with self._lock, self._db() as db:
+            db.execute("""INSERT INTO hardware_approvals
+                (approval_id,device_id,operation,payload_json,status,requested_by,
+                 requested_by_email,requested_at,expires_at)
+                VALUES(?,?,?,?,?,?,?,?,?)""", (
+                record["approval_id"], record["device_id"], record["operation"],
+                json.dumps(record["payload"], allow_nan=False), "pending",
+                record["requested_by"], record["requested_by_email"],
+                record["requested_at"], record["expires_at"]))
+            row = db.execute("SELECT * FROM hardware_approvals WHERE approval_id=?",
+                             (record["approval_id"],)).fetchone()
+        return self._hardware_approval_dict(row)
+
+    def get_hardware_approval(self, approval_id: str) -> dict[str, Any] | None:
+        with self._lock, self._db() as db:
+            row = db.execute("SELECT * FROM hardware_approvals WHERE approval_id=?",
+                             (approval_id,)).fetchone()
+        return self._hardware_approval_dict(row) if row else None
+
+    def list_hardware_approvals(self, status: str | None = None,
+                                limit: int = 100) -> list[dict[str, Any]]:
+        bounded = max(1, min(int(limit), 500))
+        with self._lock, self._db() as db:
+            if status:
+                rows = db.execute("""SELECT * FROM hardware_approvals
+                    WHERE status=? ORDER BY requested_at DESC LIMIT ?""",
+                    (status, bounded)).fetchall()
+            else:
+                rows = db.execute("""SELECT * FROM hardware_approvals
+                    ORDER BY requested_at DESC LIMIT ?""", (bounded,)).fetchall()
+        return [self._hardware_approval_dict(row) for row in rows]
+
+    def review_hardware_approval(self, approval_id: str, reviewer_id: str,
+                                 approve: bool, reason: str) -> dict[str, Any] | None:
+        if not isinstance(reason, str) or not 5 <= len(reason.strip()) <= 500:
+            raise ValueError("Hardware approval review reason must contain 5 to 500 non-whitespace characters")
+        if not isinstance(reviewer_id, str) or not reviewer_id.strip():
+            raise ValueError("Hardware approval reviewer identity is required")
+        now = datetime.now(timezone.utc)
+        with self._lock, self._db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT * FROM hardware_approvals WHERE approval_id=?",
+                             (approval_id,)).fetchone()
+            if row is None:
+                return None
+            if row["status"] != "pending":
+                raise ValueError("Only pending hardware approvals can be reviewed")
+            if row["requested_by"] == reviewer_id:
+                raise PermissionError("The requester cannot approve or reject their own hardware operation")
+            if datetime.fromisoformat(row["expires_at"]) <= now:
+                db.execute("UPDATE hardware_approvals SET status='expired' WHERE approval_id=?",
+                           (approval_id,))
+                expired = db.execute("SELECT * FROM hardware_approvals WHERE approval_id=?",
+                                     (approval_id,)).fetchone()
+                return self._hardware_approval_dict(expired)
+            status = "approved" if approve else "rejected"
+            db.execute("""UPDATE hardware_approvals SET status=?,reviewed_by=?,
+                reviewed_at=?,review_reason=? WHERE approval_id=? AND status='pending'""",
+                (status, reviewer_id, now.isoformat(), reason.strip(), approval_id))
+            updated = db.execute("SELECT * FROM hardware_approvals WHERE approval_id=?",
+                                 (approval_id,)).fetchone()
+        return self._hardware_approval_dict(updated)
+
+    def claim_hardware_approval(self, approval_id: str,
+                                executor_id: str) -> dict[str, Any] | None:
+        now = datetime.now(timezone.utc)
+        with self._lock, self._db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT * FROM hardware_approvals WHERE approval_id=?",
+                             (approval_id,)).fetchone()
+            if row is None:
+                return None
+            if row["status"] != "approved":
+                raise ValueError("Hardware approval must be approved and unused before execution")
+            if row["reviewed_by"] != executor_id:
+                raise PermissionError("Only the approving administrator may execute this hardware operation")
+            if datetime.fromisoformat(row["expires_at"]) <= now:
+                db.execute("UPDATE hardware_approvals SET status='expired' WHERE approval_id=?",
+                           (approval_id,))
+                expired = db.execute("SELECT * FROM hardware_approvals WHERE approval_id=?",
+                                     (approval_id,)).fetchone()
+                return self._hardware_approval_dict(expired)
+            db.execute("""UPDATE hardware_approvals SET status='executing'
+                WHERE approval_id=? AND status='approved'""", (approval_id,))
+            claimed = db.execute("SELECT * FROM hardware_approvals WHERE approval_id=?",
+                                 (approval_id,)).fetchone()
+        return self._hardware_approval_dict(claimed)
+
+    def finish_hardware_approval(self, approval_id: str, success: bool,
+                                 result: dict[str, Any] | None = None,
+                                 error_code: str = "") -> bool:
+        now = datetime.now(timezone.utc).isoformat()
+        status = "executed" if success else "failed"
+        with self._lock, self._db() as db:
+            cursor = db.execute("""UPDATE hardware_approvals SET status=?,executed_at=?,
+                result_json=?,error_code=? WHERE approval_id=? AND status='executing'""",
+                (status, now, json.dumps(result, allow_nan=False) if result is not None else None,
+                 error_code[:80], approval_id))
+        return cursor.rowcount == 1
 
 
 class TenantAwareStore:

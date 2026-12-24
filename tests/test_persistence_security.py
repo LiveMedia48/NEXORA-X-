@@ -93,7 +93,7 @@ def test_sqlite_memory_store_and_schema_version(tmp_path):
 
     file_store = SQLiteStore(str(tmp_path / "schema.db"))
     with file_store._connect() as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 13
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 14
         assert connection.execute("PRAGMA journal_mode").fetchone()[0].lower() == "wal"
 
 
@@ -112,9 +112,9 @@ def test_sqlite_schema_migration_history_persists_once(tmp_path):
     path = str(tmp_path / "migrations.db")
     first = SQLiteStore(path)
     info = first.schema_info()
-    assert info["current_version"] == 13
-    assert info["supported_version"] == 13
-    assert [item["name"] for item in info["migrations"]] == ["initial_schema", "durable_agent_queue_leases", "multi_user_identity_and_sessions", "persistent_interval_scheduling", "workspace_isolation_and_totp_mfa", "secure_single_use_password_recovery", "ai_model_registry_and_evaluation_history", "optional_email_verification", "oidc_sso_identity_linking", "scim_user_provisioning", "scim_groups_and_memberships", "ai_model_lifecycle_governance", "ai_runtime_observability"]
+    assert info["current_version"] == 14
+    assert info["supported_version"] == 14
+    assert [item["name"] for item in info["migrations"]] == ["initial_schema", "durable_agent_queue_leases", "multi_user_identity_and_sessions", "persistent_interval_scheduling", "workspace_isolation_and_totp_mfa", "secure_single_use_password_recovery", "ai_model_registry_and_evaluation_history", "optional_email_verification", "oidc_sso_identity_linking", "scim_user_provisioning", "scim_groups_and_memberships", "ai_model_lifecycle_governance", "ai_runtime_observability", "two_person_hardware_approvals"]
 
     second = SQLiteStore(path)
     assert second.schema_info()["migrations"] == info["migrations"]
@@ -124,8 +124,8 @@ def test_database_schema_status_api():
     response = client.get("/api/v1/system/database-schema")
     assert response.status_code == 200
     payload = response.json()
-    assert payload["current_version"] == 13
-    assert [item["name"] for item in payload["migrations"]] == ["initial_schema", "durable_agent_queue_leases", "multi_user_identity_and_sessions", "persistent_interval_scheduling", "workspace_isolation_and_totp_mfa", "secure_single_use_password_recovery", "ai_model_registry_and_evaluation_history", "optional_email_verification", "oidc_sso_identity_linking", "scim_user_provisioning", "scim_groups_and_memberships", "ai_model_lifecycle_governance", "ai_runtime_observability"]
+    assert payload["current_version"] == 14
+    assert [item["name"] for item in payload["migrations"]] == ["initial_schema", "durable_agent_queue_leases", "multi_user_identity_and_sessions", "persistent_interval_scheduling", "workspace_isolation_and_totp_mfa", "secure_single_use_password_recovery", "ai_model_registry_and_evaluation_history", "optional_email_verification", "oidc_sso_identity_linking", "scim_user_provisioning", "scim_groups_and_memberships", "ai_model_lifecycle_governance", "ai_runtime_observability", "two_person_hardware_approvals"]
 
 
 def test_non_ascii_bearer_token_returns_401_not_500(monkeypatch):
@@ -201,3 +201,62 @@ def test_empty_environment_values_do_not_shadow_secret_files(tmp_path, monkeypat
     monkeypatch.setenv("API_ACCESS_TOKEN", "")
     configured = Settings(_env_file=None, _secrets_dir=tmp_path)
     assert configured.api_access_token == "file-backed-api-token-12345678901234567890"
+
+
+
+def test_two_person_hardware_approval_is_atomic_persistent_and_one_time(tmp_path):
+    from datetime import datetime, timedelta, timezone
+    import pytest
+
+    path = str(tmp_path / "hardware-approvals.db")
+    first = SQLiteStore(path)
+    now = datetime.now(timezone.utc)
+    record = {
+        "approval_id": "approval-two-person-1",
+        "device_id": "plc-main",
+        "operation": "write_registers",
+        "payload": {"address": 10, "values": [1]},
+        "requested_by": "operator-1",
+        "requested_by_email": "operator@example.invalid",
+        "requested_at": now.isoformat(),
+        "expires_at": (now + timedelta(minutes=15)).isoformat(),
+    }
+    created = first.create_hardware_approval(record)
+    assert created["status"] == "pending"
+    with pytest.raises(PermissionError, match="requester"):
+        first.review_hardware_approval(record["approval_id"], "operator-1", True, "self approval")
+    with pytest.raises(ValueError, match="review reason"):
+        first.review_hardware_approval(record["approval_id"], "admin-2", True, "   ")
+    approved = first.review_hardware_approval(record["approval_id"], "admin-2", True, "checked on isolated bench")
+    assert approved["status"] == "approved"
+    with pytest.raises(PermissionError, match="approving administrator"):
+        first.claim_hardware_approval(record["approval_id"], "admin-3")
+    claimed = first.claim_hardware_approval(record["approval_id"], "admin-2")
+    assert claimed["status"] == "executing"
+    with pytest.raises(ValueError, match="approved and unused"):
+        first.claim_hardware_approval(record["approval_id"], "admin-2")
+    assert first.finish_hardware_approval(record["approval_id"], True, {"executed": True})
+    restarted = SQLiteStore(path)
+    persisted = restarted.get_hardware_approval(record["approval_id"])
+    assert persisted["status"] == "executed"
+    assert persisted["result"] == {"executed": True}
+
+
+def test_two_person_hardware_approval_expires_and_cannot_be_reused(tmp_path):
+    from datetime import datetime, timedelta, timezone
+    path = str(tmp_path / "expired-approval.db")
+    store = SQLiteStore(path)
+    now = datetime.now(timezone.utc)
+    record = {
+        "approval_id": "approval-expired-1",
+        "device_id": "plc-main",
+        "operation": "write_registers",
+        "payload": {"address": 10, "values": [1]},
+        "requested_by": "operator-1",
+        "requested_by_email": "operator@example.invalid",
+        "requested_at": (now - timedelta(minutes=20)).isoformat(),
+        "expires_at": (now - timedelta(minutes=5)).isoformat(),
+    }
+    store.create_hardware_approval(record)
+    expired = store.review_hardware_approval(record["approval_id"], "admin-2", True, "late review")
+    assert expired["status"] == "expired"

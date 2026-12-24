@@ -155,16 +155,40 @@ def _authorize_hardware_workspace(device_id: str, principal: dict[str, object]) 
 
 
 def _authorize_hardware_write_approval(principal: dict[str, object], requested: bool) -> bool:
-    """Only an authenticated administrator may approve physical write operations."""
-    if not requested:
-        return False
-    if principal.get("role") != "admin":
-        raise HTTPException(status_code=403, detail="Administrator approval is required for physical writes")
-    return True
+    """Reject single-request approval; physical writes use the two-person workflow."""
+    if requested:
+        raise HTTPException(status_code=409, detail="Inline hardware approval is disabled; submit a two-person approval request")
+    return False
+
+
+def _hardware_payload_has_secret_key(value: object) -> bool:
+    sensitive = ("password", "passphrase", "secret", "token", "credential",
+                 "authorization", "api_key", "private_key", "access_key", "client_secret")
+    if isinstance(value, dict):
+        for key, nested in value.items():
+            if any(part in str(key).casefold() for part in sensitive):
+                return True
+            if _hardware_payload_has_secret_key(nested):
+                return True
+    elif isinstance(value, list):
+        return any(_hardware_payload_has_secret_key(item) for item in value)
+    return False
+
+
 class HardwareOperationInput(APIInput):
     operation: str = Field(min_length=1, max_length=48)
     payload: dict[str, object] = Field(default_factory=dict)
     approved: bool = False
+
+
+class HardwareApprovalRequestInput(APIInput):
+    operation: str = Field(min_length=1, max_length=48)
+    payload: dict[str, object] = Field(default_factory=dict)
+
+
+class HardwareApprovalDecisionInput(APIInput):
+    decision: str = Field(pattern="^(approve|reject)$")
+    reason: str = Field(min_length=5, max_length=500)
 
 
 @router.get("/hardware/devices", tags=["hardware"])
@@ -244,6 +268,131 @@ def execute_hardware_operation(device_id: str, payload: HardwareOperationInput,
         audit_log.record(principal.get("email", "operator"), "hardware_operation_failed",
                          device_id, outcome="error", details={"operation": payload.operation})
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@router.post("/hardware/devices/{device_id}/approvals", tags=["hardware"], status_code=201)
+def request_hardware_approval(device_id: str, payload: HardwareApprovalRequestInput,
+                              request: Request) -> dict[str, object]:
+    principal = getattr(request.state, "principal", {})
+    if principal.get("role") not in {"admin", "operator"}:
+        raise HTTPException(status_code=403, detail="operator role required")
+    _authorize_hardware_workspace(device_id, principal)
+    if len(str(payload.payload).encode("utf-8")) > 16384:
+        raise HTTPException(status_code=422, detail="Hardware payload exceeds 16 KiB")
+    if _hardware_payload_has_secret_key(payload.payload):
+        raise HTTPException(status_code=422, detail="Do not place credentials or secrets in hardware approval payloads")
+    from nexora.hardware.drivers import device_capabilities, operation_requires_approval
+    try:
+        capabilities = device_capabilities(device_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="Hardware device not found or disabled") from exc
+    operations = capabilities.get("capabilities", {}).get("operations", [])
+    if payload.operation not in operations:
+        raise HTTPException(status_code=422, detail="Operation is not supported by the configured device driver")
+    try:
+        requires_approval = operation_requires_approval(device_id, payload.operation, payload.payload)
+    except (ValueError, KeyError) as exc:
+        raise HTTPException(status_code=422, detail="Hardware operation could not be classified safely") from exc
+    if not requires_approval:
+        raise HTTPException(status_code=422, detail="This is a read-only operation; use the direct hardware operations endpoint")
+    now = datetime.now(timezone.utc)
+    record = {
+        "approval_id": str(uuid4()), "device_id": device_id,
+        "operation": payload.operation, "payload": payload.payload,
+        "requested_by": str(principal.get("user_id", "")),
+        "requested_by_email": str(principal.get("email", "")),
+        "requested_at": now.isoformat(),
+        "expires_at": (now + timedelta(minutes=15)).isoformat(),
+    }
+    if not record["requested_by"]:
+        raise HTTPException(status_code=401, detail="Authenticated user identity is required")
+    created = store.create_hardware_approval(record)
+    audit_log.record(record["requested_by_email"], "hardware_approval_requested",
+                     device_id, details={"approval_id": record["approval_id"],
+                                         "operation": payload.operation})
+    return created
+
+
+@router.get("/hardware/approvals", tags=["hardware"])
+def list_hardware_approvals(
+    status: str | None = Query(default=None, pattern="^(pending|approved|rejected|executing|executed|failed|expired)$"),
+    limit: int = Query(default=100, ge=1, le=500),
+) -> dict[str, object]:
+    items = store.list_hardware_approvals(status=status, limit=limit)
+    return {"count": len(items), "items": items}
+
+
+@router.post("/hardware/approvals/{approval_id}/decision", tags=["hardware"])
+def decide_hardware_approval(approval_id: str, payload: HardwareApprovalDecisionInput,
+                             request: Request) -> dict[str, object]:
+    principal = getattr(request.state, "principal", {})
+    if principal.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="admin role required to review hardware approvals")
+    current = store.get_hardware_approval(approval_id)
+    if current is None:
+        raise HTTPException(status_code=404, detail="Hardware approval not found")
+    _authorize_hardware_workspace(current["device_id"], principal)
+    try:
+        updated = store.review_hardware_approval(
+            approval_id, str(principal.get("user_id", "")),
+            payload.decision == "approve", payload.reason,
+        )
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    if updated is None:
+        raise HTTPException(status_code=404, detail="Hardware approval not found")
+    audit_log.record(str(principal.get("email", "admin")),
+                     "hardware_approval_" + payload.decision, current["device_id"],
+                     details={"approval_id": approval_id, "reason": payload.reason})
+    if updated["status"] == "expired":
+        raise HTTPException(status_code=410, detail="Hardware approval has expired")
+    return updated
+
+
+@router.post("/hardware/approvals/{approval_id}/execute", tags=["hardware"])
+def execute_approved_hardware_operation(approval_id: str, request: Request) -> dict[str, object]:
+    principal = getattr(request.state, "principal", {})
+    if principal.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="admin role required to execute approved hardware operations")
+    current = store.get_hardware_approval(approval_id)
+    if current is None:
+        raise HTTPException(status_code=404, detail="Hardware approval not found")
+    _authorize_hardware_workspace(current["device_id"], principal)
+    try:
+        claimed = store.claim_hardware_approval(approval_id, str(principal.get("user_id", "")))
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    if claimed is None:
+        raise HTTPException(status_code=404, detail="Hardware approval not found")
+    if claimed["status"] == "expired":
+        raise HTTPException(status_code=410, detail="Hardware approval has expired")
+    from nexora.hardware.drivers import HardwareError, execute_device
+    try:
+        result = execute_device(claimed["device_id"], claimed["operation"],
+                                claimed["payload"], approved=True)
+    except (HardwareError, ValueError, PermissionError, KeyError) as exc:
+        store.finish_hardware_approval(approval_id, False, error_code=type(exc).__name__)
+        audit_log.record(str(principal.get("email", "admin")),
+                         "hardware_approved_operation_failed", claimed["device_id"],
+                         outcome="error", details={"approval_id": approval_id,
+                                                   "operation": claimed["operation"]})
+        if isinstance(exc, PermissionError):
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        if isinstance(exc, KeyError):
+            raise HTTPException(status_code=404, detail="Hardware device not found or disabled") from exc
+        if isinstance(exc, ValueError):
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    store.finish_hardware_approval(approval_id, True, result=result)
+    audit_log.record(str(principal.get("email", "admin")),
+                     "hardware_approved_operation_executed", claimed["device_id"],
+                     details={"approval_id": approval_id, "operation": claimed["operation"],
+                              "delivery_confirmed": result.get("delivery_confirmed", True)})
+    return {"approval_id": approval_id, "status": "executed", "result": result}
 
 
 @router.post("/simulations/energy-balance", tags=["simulation"])

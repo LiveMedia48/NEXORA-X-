@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.35.0
+
+- Added durable two-person hardware write approvals with separate requester/reviewer identities, 15-minute expiry, one-time execution and audit records.
+- Rejected inline administrator self-approval; physical writes now require a separate approval and explicit execution step.
+- Added dashboard controls for approval requests, review decisions and approved execution.
+- Added SQLite schema migration v14 and regression tests for persistence, expiry, separation of duties and replay prevention.
+- Added OSC, Art-Net, sACN E1.31 and MIDI protocol transports for live audio/lighting systems.
+
 ## 0.34.0
 
 - Added workspace ownership to physical hardware device configuration and enforced workspace-level inventory and operation isolation.
