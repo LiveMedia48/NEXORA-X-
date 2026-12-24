@@ -165,3 +165,57 @@ def test_mqtt_topic_prefix_enforces_path_boundary(monkeypatch):
  with pytest.raises(ValueError,match="path segment"):
   impl.execute(d,"publish",{"topic":"nexora/energy-evil/temp","message":{"value":1}},True)
  assert impl.execute(d,"publish",{"topic":"nexora/energy/temp","message":{"value":1}},True)["published"] is True
+
+
+def test_ble_gatt_read_and_write_allowlists(monkeypatch):
+ d=drivers.DeviceConfig.parse({"id":"ble-sensor","domain":"edge-iot","driver":"ble-gatt",
+  "endpoint":"AA:BB:CC:DD:EE:FF","settings":{"read_characteristics":["2A19"],"write_characteristics":["12345678-1234-1234-1234-123456789abc"],"allow_writes":True}})
+ impl=drivers.BleGattDriver()
+ calls=[]
+ monkeypatch.setattr(impl,"_run",lambda dev,op,char=None,value=None: calls.append((op,char,value)) or ("64" if op=="read" else {"written":True,"bytes":1}))
+ assert impl.execute(d,"read",{"characteristic":"2a19"},False)["value_hex"]=="64"
+ with pytest.raises(PermissionError,match="allow-list"):
+  impl.execute(d,"read",{"characteristic":"2A1A"},False)
+ with pytest.raises(PermissionError,match="approval"):
+  impl.execute(d,"write",{"characteristic":"12345678-1234-1234-1234-123456789abc","value_hex":"01"},False)
+ assert impl.execute(d,"write",{"characteristic":"12345678-1234-1234-1234-123456789abc","value_hex":"01"},True)["result"]["written"]
+
+
+def test_ble_gatt_requires_explicit_allowlists_and_address():
+ with pytest.raises(ValueError,match="Bluetooth MAC"):
+  drivers.DeviceConfig.parse({"id":"ble","domain":"edge-iot","driver":"ble-gatt","endpoint":"any-device"})
+ with pytest.raises(PermissionError):
+  d=drivers.DeviceConfig.parse({"id":"ble","domain":"edge-iot","driver":"ble-gatt","endpoint":"AA:BB:CC:DD:EE:FF"})
+  drivers.BleGattDriver().execute(d,"read",{"characteristic":"2A19"},False)
+
+
+def test_can_transmit_requires_approval_and_arbitration_id_allowlist(monkeypatch):
+ d=drivers.DeviceConfig.parse({"id":"can-controller","domain":"robotics","driver":"can-bus","endpoint":"can0",
+  "settings":{"interface":"virtual","tx_arbitration_ids":[291],"allow_writes":True}})
+ class FakeBus:
+  def __init__(self): self.sent=[]
+  def send(self,msg,timeout): self.sent.append((msg,timeout))
+  def shutdown(self): pass
+ bus=FakeBus()
+ monkeypatch.setattr(drivers.CanBusDriver,"_bus",lambda self,dev:bus)
+ impl=drivers.CanBusDriver()
+ with pytest.raises(PermissionError,match="approval"):
+  impl.execute(d,"send",{"arbitration_id":291,"data":[1,2]},False)
+ with pytest.raises(PermissionError,match="allow-list"):
+  impl.execute(d,"send",{"arbitration_id":292,"data":[1]},True)
+ result=impl.execute(d,"send",{"arbitration_id":291,"data":[1,2]},True)
+ assert result["sent"] is True and len(bus.sent)==1
+
+
+def test_can_frame_payload_and_configuration_are_bounded(monkeypatch):
+ with pytest.raises(ValueError,match="tx_arbitration_ids"):
+  drivers.DeviceConfig.parse({"id":"can","domain":"robotics","driver":"can-bus","endpoint":"can0",
+   "settings":{"tx_arbitration_ids":[291,291]}})
+ d=drivers.DeviceConfig.parse({"id":"can","domain":"robotics","driver":"can-bus","endpoint":"can0",
+  "settings":{"interface":"virtual","tx_arbitration_ids":[291],"allow_writes":True}})
+ class FakeBus:
+  def send(self,msg,timeout): raise AssertionError("invalid data must be rejected before send")
+  def shutdown(self): pass
+ monkeypatch.setattr(drivers.CanBusDriver,"_bus",lambda self,dev:FakeBus())
+ with pytest.raises(ValueError,match="0 to 8"):
+  drivers.CanBusDriver().execute(d,"send",{"arbitration_id":291,"data":[1]*9},True)
