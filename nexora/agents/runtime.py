@@ -172,7 +172,6 @@ class AgentRuntime:
 
 agent_runtime = AgentRuntime()
 # Requeue tasks left in the running state by an interrupted process.
-if queue_store is not None:
-    queue_store.recover_interrupted_tasks()
-else:
+if queue_store is None:
     store.recover_interrupted_tasks()
+# PostgreSQL leases are recovered atomically by claim_next_task; do not connect at import time.
