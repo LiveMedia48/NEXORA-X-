@@ -13,6 +13,8 @@ class Settings(BaseSettings):
     api_access_token: str | None = Field(default=None, min_length=32)
     database_path: str = "data/nexora.db"
     database_encryption_key: SecretStr | None = Field(default=None, validation_alias="DATABASE_ENCRYPTION_KEY")
+    mqtt_password: SecretStr | None = Field(default=None, validation_alias="MQTT_PASSWORD")
+    device_api_token: SecretStr | None = Field(default=None, validation_alias="NEXORA_DEVICE_API_TOKEN")
     api_rate_limit_per_minute: int = Field(default=120, ge=10, le=10000)
     ai_model_promotion_min_pass_rate: float = Field(default=0.9, ge=0.5, le=1.0)
     ai_model_drift_drop_threshold: float = Field(default=0.1, ge=0.01, le=0.5)
