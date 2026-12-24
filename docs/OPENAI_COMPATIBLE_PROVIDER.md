@@ -19,3 +19,9 @@ Select `openai-compatible` in `POST /api/v1/ai/generate` or include it in
 `AI_PROVIDER_ORDER` for policy-based fallback. Configuration is not proof
 that the endpoint is reachable; connectivity must be verified in the target
 deployment. Provider usage may transmit prompts and incur charges.
+
+
+The built-in OpenAI, Anthropic, Gemini and Ollama chat adapters also use a
+shared bounded HTTP client: redirects are disabled, response bodies are capped,
+timeouts are explicit, and provider response bodies are not echoed in errors.
+Prompts are bounded before they are sent.
