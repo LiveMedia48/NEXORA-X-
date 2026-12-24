@@ -3,7 +3,13 @@ from fastapi.testclient import TestClient
 
 from nexora.main import app
 from nexora.hardware import drivers
-from nexora.api.routes import _authorize_hardware_workspace, _authorize_hardware_write_approval
+from nexora.api.routes import (
+    _authorize_hardware_workspace, _authorize_hardware_write_approval,
+    HardwareApprovalRequestInput, HardwareApprovalDecisionInput,
+    request_hardware_approval, decide_hardware_approval,
+    execute_approved_hardware_operation, execute_hardware_operation,
+)
+from starlette.requests import Request
 from fastapi import HTTPException
 
 
@@ -34,7 +40,7 @@ def test_hardware_health_endpoint_invokes_only_explicit_probe(monkeypatch):
         assert response.json()["hardware_connected"] is False
 
 
-def test_hardware_operation_is_audited_and_uses_approval(monkeypatch):
+def test_hardware_operation_rejects_inline_approval(monkeypatch):
     monkeypatch.setenv("NEXORA_HARDWARE_DEVICES", json.dumps([
         {"id": "meter", "domain": "energy", "driver": "scpi-tcp",
          "endpoint": "192.0.2.4", "port": 5025}
@@ -46,11 +52,10 @@ def test_hardware_operation_is_audited_and_uses_approval(monkeypatch):
     monkeypatch.setattr(drivers, "execute_device", execute)
     with TestClient(app) as client:
         response = client.post("/api/v1/hardware/devices/meter/operations", json={
-            "operation": "scpi", "payload": {"command": "*IDN?"}, "approved": True
+            "operation": "scpi", "payload": {"command": "OUTP ON"}, "approved": True
         })
-        assert response.status_code == 200
-        assert seen["approved"] is True
-        assert seen["operation"] == "scpi"
+        assert response.status_code == 409
+        assert seen == {}
 
 
 def test_saml_login_is_disabled_when_not_configured():
@@ -87,11 +92,93 @@ def test_hardware_workspace_access_isolation(monkeypatch):
 
 
 
-def test_only_admin_can_approve_physical_hardware_writes():
-    assert _authorize_hardware_write_approval({"role": "admin", "user_id": "admin-1"}, True) is True
+def test_single_request_hardware_approval_is_disabled():
     assert _authorize_hardware_write_approval({"role": "operator", "user_id": "operator-1"}, False) is False
+    for principal in (
+        {"role": "operator", "user_id": "operator-1"},
+        {"role": "admin", "user_id": "admin-1"},
+    ):
+        try:
+            _authorize_hardware_write_approval(principal, True)
+            assert False, "inline approvals must be rejected"
+        except HTTPException as exc:
+            assert exc.status_code == 409
+
+
+
+def _request_with_principal(principal):
+    request = Request({"type": "http", "method": "POST", "path": "/",
+                      "headers": [], "query_string": b""})
+    request.state.principal = principal
+    return request
+
+
+def test_hardware_write_requires_distinct_requester_and_approver_and_executes_once(monkeypatch):
+    monkeypatch.setenv("NEXORA_HARDWARE_DEVICES", json.dumps([
+        {"id": "meter-approval", "domain": "energy", "driver": "scpi-tcp",
+         "endpoint": "192.0.2.40", "port": 5025,
+         "settings": {"allow_writes": True, "scpi_max_voltage": 24}}
+    ]))
+    seen = {}
+    def execute(device_id, operation, payload, approved=False):
+        seen.update(device_id=device_id, operation=operation, payload=payload, approved=approved)
+        return {"device_id": device_id, "driver": "scpi-tcp", "executed": True,
+                "hardware_connected": True, "delivery_confirmed": True}
+    monkeypatch.setattr(drivers, "execute_device", execute)
+    requester = {"user_id": "operator-approval-1", "email": "operator@example.invalid",
+                 "role": "operator", "workspace_id": "default"}
+    reviewer = {"user_id": "admin-approval-2", "email": "admin@example.invalid",
+                "role": "admin", "workspace_id": "default"}
+    created = request_hardware_approval(
+        "meter-approval",
+        HardwareApprovalRequestInput(operation="scpi", payload={"command": "VOLT 12"}),
+        _request_with_principal(requester),
+    )
+    assert created["status"] == "pending"
+    approved = decide_hardware_approval(
+        created["approval_id"],
+        HardwareApprovalDecisionInput(decision="approve", reason="Reviewed device safety limits"),
+        _request_with_principal(reviewer),
+    )
+    assert approved["status"] == "approved"
+    result = execute_approved_hardware_operation(created["approval_id"], _request_with_principal(reviewer))
+    assert result["status"] == "executed"
+    assert seen["approved"] is True
+    assert seen["payload"] == {"command": "VOLT 12"}
     try:
-        _authorize_hardware_write_approval({"role": "operator", "user_id": "operator-1"}, True)
-        assert False, "operators must not approve their own physical write operations"
+        execute_approved_hardware_operation(created["approval_id"], _request_with_principal(reviewer))
+        assert False, "an approval must not execute more than once"
+    except HTTPException as exc:
+        assert exc.status_code == 409
+
+
+def test_hardware_approval_rejects_self_approval_and_secret_payloads(monkeypatch):
+    monkeypatch.setenv("NEXORA_HARDWARE_DEVICES", json.dumps([
+        {"id": "meter-self", "domain": "energy", "driver": "scpi-tcp",
+         "endpoint": "192.0.2.41", "port": 5025}
+    ]))
+    admin = {"user_id": "same-admin", "email": "admin@example.invalid",
+             "role": "admin", "workspace_id": "default"}
+    created = request_hardware_approval(
+        "meter-self",
+        HardwareApprovalRequestInput(operation="scpi", payload={"command": "OUTP ON"}),
+        _request_with_principal(admin),
+    )
+    try:
+        decide_hardware_approval(
+            created["approval_id"],
+            HardwareApprovalDecisionInput(decision="approve", reason="Trying self approval"),
+            _request_with_principal(admin),
+        )
+        assert False, "requester must not approve their own operation"
     except HTTPException as exc:
         assert exc.status_code == 403
+    try:
+        request_hardware_approval(
+            "meter-self",
+            HardwareApprovalRequestInput(operation="scpi", payload={"api_token": "do-not-store"}),
+            _request_with_principal(admin),
+        )
+        assert False, "credentials must not be stored in approval payloads"
+    except HTTPException as exc:
+        assert exc.status_code == 422
