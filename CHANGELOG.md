@@ -2,6 +2,15 @@
 
 ## 0.31.0
 
+- Added operator-configured physical hardware transports: Modbus TCP, SCPI/TCP, MQTT, OPC UA, serial JSON, HTTPS JSON and vendor plugin entry points.
+- Added authenticated inventory, capability, health and operation endpoints with approval gates and audit events.
+- Added optional strict SAML 2.0 service-provider login, metadata and ACS endpoints with signed response/assertion requirements and request correlation.
+- Added tests for hardware driver safety and SAML configuration validation.
+
+# Changelog
+
+## 0.31.0
+
 - Added opt-in physical hardware transports for Modbus TCP, SCPI/TCP, MQTT, OPC UA, serial JSON and HTTPS JSON.
 - Added vendor driver extension points, operator-configured device inventory/capabilities/health/operation APIs, role checks, approval gates and audit events.
 - Added bounded configuration and transport tests; documented the vendor-specific setup requirements.
