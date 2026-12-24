@@ -131,22 +131,37 @@ class AgentRuntime:
 
     def cancel(self, task_id: str) -> bool:
         changed = _task_store().cancel_queued_task(task_id)
+        if not changed and queue_store is not None:
+            changed = store.cancel_queued_task(task_id)
         if changed:
             store.update_task(task_id, "cancelled", error="Cancelled by user")
         return changed
 
     def retry(self, task_id: str) -> bool:
         changed = _task_store().retry_task(task_id)
-        if changed:
+        if not changed and queue_store is not None:
+            changed = store.retry_task(task_id)
+        elif changed:
             store.retry_task(task_id)
         return changed
 
     def get(self, task_id: str) -> AgentTask | None:
         record = _task_store().get_task(task_id)
+        if record is None and queue_store is not None:
+            record = store.get_task(task_id)
         return AgentTask(**record) if record else None
 
     def list(self, limit: int = 50) -> list[AgentTask]:
-        return [AgentTask(**record) for record in _task_store().list_tasks(limit)]
+        records = _task_store().list_tasks(limit)
+        if queue_store is not None:
+            merged = {item["task_id"]: item for item in store.list_tasks(limit)}
+            merged.update({item["task_id"]: item for item in records})
+            records = sorted(
+                merged.values(),
+                key=lambda item: (item["created_at"], item["task_id"]),
+                reverse=True,
+            )[:max(1, min(int(limit), 200))]
+        return [AgentTask(**record) for record in records]
 
 
 agent_runtime = AgentRuntime()
