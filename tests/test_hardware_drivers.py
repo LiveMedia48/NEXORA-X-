@@ -3,24 +3,24 @@ import pytest
 from nexora.hardware import drivers
 
 def test_device_config_validates_domains_protocols_and_tcp_port():
- d=drivers.DeviceConfig.parse({"id":"plc-1","domain":"iot","driver":"modbus-tcp","endpoint":"10.0.0.4","port":502})
+ d=drivers.DeviceConfig.parse({"id":"plc-1","domain":"edge-iot","driver":"modbus-tcp","endpoint":"10.0.0.4","port":502})
  assert d.port==502 and d.unit_id==1
  with pytest.raises(ValueError): drivers.DeviceConfig.parse({"id":"bad","domain":"unknown","driver":"modbus-tcp","endpoint":"x","port":502})
- with pytest.raises(ValueError): drivers.DeviceConfig.parse({"id":"plc","domain":"iot","driver":"modbus-tcp","endpoint":"x"})
+ with pytest.raises(ValueError): drivers.DeviceConfig.parse({"id":"plc","domain":"edge-iot","driver":"modbus-tcp","endpoint":"x"})
 
 def test_configured_devices_reject_duplicate_ids_and_large_configs(monkeypatch):
  monkeypatch.setenv("NEXORA_HARDWARE_DEVICES",json.dumps([
-  {"id":"same","domain":"iot","driver":"serial-json","endpoint":"COM3"},
-  {"id":"same","domain":"lab","driver":"serial-json","endpoint":"COM4"}]))
+  {"id":"same","domain":"edge-iot","driver":"serial-json","endpoint":"COM3"},
+  {"id":"same","domain":"nanotechnology","driver":"serial-json","endpoint":"COM4"}]))
  with pytest.raises(RuntimeError,match="unique"): drivers.configured_devices()
  monkeypatch.setenv("NEXORA_HARDWARE_DEVICES","[]")
  assert drivers.configured_devices()==[]
 
 def test_serial_requires_explicit_device_path():
- with pytest.raises(ValueError): drivers.DeviceConfig.parse({"id":"s","domain":"iot","driver":"serial-json","endpoint":"auto"})
+ with pytest.raises(ValueError): drivers.DeviceConfig.parse({"id":"s","domain":"edge-iot","driver":"serial-json","endpoint":"auto"})
 
 def test_http_device_requires_tls():
- with pytest.raises(ValueError,match="HTTPS"): drivers.DeviceConfig.parse({"id":"edge","domain":"iot","driver":"http-json","endpoint":"http://10.0.0.2"})
+ with pytest.raises(ValueError,match="HTTPS"): drivers.DeviceConfig.parse({"id":"edge","domain":"edge-iot","driver":"http-json","endpoint":"http://10.0.0.2"})
 
 def test_scpi_query_allowlist_and_write_approval(monkeypatch):
  d=drivers.DeviceConfig.parse({"id":"psu","domain":"energy","driver":"scpi-tcp","endpoint":"10.0.0.5","port":5025,"settings":{"allow_writes":True}})
@@ -34,7 +34,7 @@ def test_scpi_query_allowlist_and_write_approval(monkeypatch):
  assert calls==["*IDN?","OUTP ON"]
 
 def test_modbus_writes_require_approval_and_bound_values(monkeypatch):
- d=drivers.DeviceConfig.parse({"id":"plc","domain":"iot","driver":"modbus-tcp","endpoint":"10.0.0.4","port":502})
+ d=drivers.DeviceConfig.parse({"id":"plc","domain":"edge-iot","driver":"modbus-tcp","endpoint":"10.0.0.4","port":502})
  class Reply:
   def isError(self): return False
   registers=[123]
@@ -63,12 +63,12 @@ def test_device_registry_status_does_not_connect(monkeypatch):
  assert drivers.device_status()[0]["connection"]=="not_checked"
 
 def test_get_device_rejects_disabled(monkeypatch):
- monkeypatch.setenv("NEXORA_HARDWARE_DEVICES",json.dumps([{"id":"disabled","domain":"iot","driver":"serial-json","endpoint":"COM3","enabled":False}]))
+ monkeypatch.setenv("NEXORA_HARDWARE_DEVICES",json.dumps([{"id":"disabled","domain":"edge-iot","driver":"serial-json","endpoint":"COM3","enabled":False}]))
  with pytest.raises(KeyError): drivers.get_device("disabled")
 
 def test_device_enabled_flag_must_be_boolean():
  with pytest.raises(ValueError,match="enabled must be boolean"):
-  drivers.DeviceConfig.parse({"id":"bad","domain":"iot","driver":"serial-json","endpoint":"COM3","enabled":"false"})
+  drivers.DeviceConfig.parse({"id":"bad","domain":"edge-iot","driver":"serial-json","endpoint":"COM3","enabled":"false"})
 
 def test_tcp_scheme_is_normalized_to_host():
  d=drivers.DeviceConfig.parse({"id":"meter","domain":"energy","driver":"scpi-tcp","endpoint":"tcp://192.0.2.5:5025"})
@@ -76,4 +76,4 @@ def test_tcp_scheme_is_normalized_to_host():
 
 def test_mqtt_username_requires_password_reference():
  with pytest.raises(ValueError,match="password_env"):
-  drivers.DeviceConfig.parse({"id":"broker","domain":"iot","driver":"mqtt","endpoint":"mqtts://broker.example","settings":{"topic_prefix":"nexora/","username":"device"}})
+  drivers.DeviceConfig.parse({"id":"broker","domain":"edge-iot","driver":"mqtt","endpoint":"mqtts://broker.example","settings":{"topic_prefix":"nexora/","username":"device"}})
