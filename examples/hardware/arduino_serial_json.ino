@@ -4,7 +4,7 @@
  *
  * Host configuration:
  * {"id":"arduino-demo","domain":"edge-iot","driver":"serial-json",
- *  "endpoint":"COM4","settings":{"baudrate":115200,"allow_writes":false}}
+ *  "endpoint":"COM4","settings":{"baudrate":115200,"allow_writes":false,"command_allowlist":["set_led"]}}
  *
  * This example only reads A0 and toggles the built-in LED. Replace the
  * command allow-list with device-specific safe operations and interlocks.

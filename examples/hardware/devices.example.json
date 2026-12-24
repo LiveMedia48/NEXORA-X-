@@ -53,7 +53,7 @@
     "endpoint": "COM4",
     "timeout_seconds": 2,
     "enabled": false,
-    "settings": {"baudrate": 115200, "allow_writes": false}
+    "settings": {"baudrate": 115200, "allow_writes": false, "command_allowlist": ["set_led"]}
   },
   {
     "id": "lab-instrument-api",
@@ -63,5 +63,32 @@
     "timeout_seconds": 5,
     "enabled": true,
     "settings": {"token_env": "NEXORA_DEVICE_API_TOKEN", "allow_writes": false}
+  }  ,
+  {
+    "id": "ble-environment-sensor",
+    "domain": "edge-iot",
+    "driver": "ble-gatt",
+    "endpoint": "AA:BB:CC:DD:EE:FF",
+    "timeout_seconds": 5,
+    "enabled": false,
+    "settings": {
+      "read_characteristics": ["2A19"],
+      "write_characteristics": [],
+      "allow_writes": false
+    }
+  },
+  {
+    "id": "can-controller",
+    "domain": "robotics",
+    "driver": "can-bus",
+    "endpoint": "can0",
+    "timeout_seconds": 2,
+    "enabled": false,
+    "settings": {
+      "interface": "socketcan",
+      "bitrate": 500000,
+      "tx_arbitration_ids": [],
+      "allow_writes": false
+    }
   }
 ]

@@ -12,6 +12,8 @@ NEXORA-X supports operator-configured physical device connections. This framewor
 | `opcua` | Industrial automation, digital twins | Read/write only for explicitly allow-listed node IDs |
 | `serial-json` | Microcontrollers and embedded controllers | Newline-delimited JSON request/response |
 | `http-json` | HTTPS vendor/device gateways | Health, read and approved command API |
+| `ble-gatt` | Bluetooth Low Energy sensors and peripherals | Allow-listed GATT characteristic reads and approved writes; no scanning/pairing |
+| `can-bus` | CAN / SocketCAN / USB-CAN adapters | Bounded frame receive and allow-listed, approved classic-CAN transmit |
 | `plugin` | Manufacturer-specific SDKs | Installed Python entry-point driver |
 
 Install the optional packages with:
@@ -43,7 +45,7 @@ A minimal Modbus TCP entry:
 {"id":"plc-1","domain":"edge-iot","driver":"modbus-tcp","endpoint":"192.0.2.10","port":502,"unit_id":1,"enabled":true,"settings":{"allow_writes":false}}
 ```
 
-For OPC UA, configure exact node IDs in `settings.node_allowlist`. For MQTT, configure a non-empty literal `topic_prefix`; use `password_env: "MQTT_PASSWORD"` with `MQTT_PASSWORD` supplied by Vault or a mounted secret. For HTTPS device APIs, use `token_env: "NEXORA_DEVICE_API_TOKEN"`; never place a token in the JSON device configuration. The API token and MQTT password are supported by the Vault allow-list. Example Modbus range syntax: `"write_register_ranges": [[100, 110]]`; example SCPI safety settings: `"scpi_max_voltage": 24, "scpi_max_current": 5, "allow_output_enable": false`.
+For OPC UA, configure exact node IDs in `settings.node_allowlist`. For MQTT, configure a non-empty literal `topic_prefix`; topic matching is path-segment bounded (for example, `nexora/energy/` does not permit `nexora/energy-evil/`). Use `password_env: "MQTT_PASSWORD"` with `MQTT_PASSWORD` supplied by Vault or a mounted secret. For HTTPS device APIs, use `token_env: "NEXORA_DEVICE_API_TOKEN"`; never place a token in the JSON device configuration. The API token and MQTT password are supported by the Vault allow-list. For serial firmware, list exact command identifiers in `settings.command_allowlist`; the `command` operation rejects every command not on that list and still requires both `allow_writes=true` and per-request approval. Example: `"command_allowlist": ["set_led"]`. Example Modbus range syntax: `"write_register_ranges": [[100, 110]]`; example SCPI safety settings: `"scpi_max_voltage": 24, "scpi_max_current": 5, "allow_output_enable": false`.
 
 ## API and dashboard
 
@@ -52,7 +54,29 @@ For OPC UA, configure exact node IDs in `settings.node_allowlist`. For MQTT, con
 - `POST /api/v1/hardware/devices/{id}/health`: make an explicit connection/health check.
 - `POST /api/v1/hardware/devices/{id}/operations`: invoke one driver operation.
 
-The dashboard includes inventory, health, capabilities and operation controls. All operation calls require an authenticated operator/admin. Every physical write also requires both server-side `settings.allow_writes=true` for that device and `approved=true` in the request. The default is false. Modbus writes additionally require explicit `write_register_ranges` / `write_coil_ranges`; SCPI voltage/current setpoints require `scpi_max_voltage` / `scpi_max_current`, and `OUTP ON` separately requires `allow_output_enable=true`. OPC UA writes require an exact node allow-list; MQTT publish requires a topic prefix. Successful, denied and failed operations are audited.
+The dashboard includes inventory, health, capabilities and operation controls. All operation calls require an authenticated operator/admin. Every physical write also requires both server-side `settings.allow_writes=true` for that device and `approved=true` in the request. The API accepts that approval flag only from an authenticated `admin` principal; an `operator` cannot self-approve a write. The audit event records the approving administrator identity. This is an authenticated single-administrator approval, not a two-person workflow or cryptographic signature. Serial JSON commands additionally require an exact `command_allowlist` match; arbitrary firmware command strings are never passed through. The default is false. Modbus writes additionally require explicit `write_register_ranges` / `write_coil_ranges`; SCPI voltage/current setpoints require `scpi_max_voltage` / `scpi_max_current`, and `OUTP ON` separately requires `allow_output_enable=true`. OPC UA writes require an exact node allow-list; MQTT publish requires a topic prefix. Successful, denied and failed operations are audited.
+
+## Bluetooth LE and CAN host setup
+
+### Bluetooth LE GATT
+
+Configure a known peripheral address/UUID; this driver deliberately does not scan, pair, or guess devices. Put the exact characteristic UUIDs in `read_characteristics` and `write_characteristics`. GATT writes need `allow_writes=true`, an explicit approved operation, and a characteristic in the write allow-list. Use the native Windows runtime with Windows Bluetooth enabled, or Linux with BlueZ running and the service account permitted to access the Bluetooth adapter. A Linux container additionally needs access to the host Bluetooth D-Bus socket; the default Compose deployment does not expose it. The peripheral's GATT profile and characteristic payload format remain vendor-specific.
+
+Example settings:
+
+```json
+{"read_characteristics":["2A19"],"write_characteristics":["12345678-1234-1234-1234-123456789abc"],"allow_writes":false}
+```
+
+### CAN / USB-CAN
+
+On Linux, configure a SocketCAN interface such as `can0` and bring it up using the host's documented CAN bitrate and termination settings. For Windows or other vendor adapters, install the manufacturer's driver and choose the matching python-can interface (for example `pcan`, `vector`, or `kvaser`) and channel. Add only approved transmit arbitration IDs to `tx_arbitration_ids`; all transmit calls require explicit approval. Receive calls have a bounded timeout. The driver supports classic CAN frames up to 8 data bytes, not CAN-FD. Verify bus bitrate, termination, node IDs, and safe bench conditions before connecting to a live vehicle or industrial control network.
+
+Example settings:
+
+```json
+{"interface":"socketcan","bitrate":500000,"tx_arbitration_ids":[291],"allow_writes":false}
+```
 
 ## Vendor SDK extension
 
@@ -67,4 +91,4 @@ The factory must return an object implementing `health(device)`, `capabilities(d
 
 ## Important physical integration boundary
 
-The generic transports are implemented and tested with mocked devices. They do not supply a universal register map or vendor command set. Before enabling writes, match the configuration and driver commands to the exact manufacturer/model/firmware manual, verify electrical and mechanical interlocks, and test on a safe isolated bench. Do not set `allow_writes=true` until the device-specific safety review is complete. A successful HTTP response is not proof of a safe or calibrated physical system.
+The generic transports are implemented and tested with mocked devices. BLE requires an explicitly configured peripheral address and characteristic UUID allow-lists. CAN requires an explicitly configured host interface/channel and transmit arbitration-ID allow-list. Classic CAN payloads are limited to 8 bytes; CAN-FD is not enabled by this driver. They do not supply a universal register map or vendor command set. Before enabling writes, match the configuration and driver commands to the exact manufacturer/model/firmware manual, verify electrical and mechanical interlocks, and test on a safe isolated bench. Do not set `allow_writes=true` until the device-specific safety review is complete. A successful HTTP response is not proof of a safe or calibrated physical system.

@@ -24,7 +24,7 @@ DOMAINS = frozenset({
     "spatial", "digital-twins", "bci", "edge-iot", "nanotechnology",
     "energy", "space", "advanced-computing",
 })
-DRIVERS = frozenset({"modbus-tcp", "mqtt", "opcua", "scpi-tcp", "serial-json", "http-json", "plugin"})
+DRIVERS = frozenset({"modbus-tcp", "mqtt", "opcua", "scpi-tcp", "serial-json", "http-json", "ble-gatt", "can-bus", "plugin"})
 _ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
 _NODE = re.compile(r"^[A-Za-z0-9_:/;.= -]{1,240}$")
 _SCPI_SAFE = frozenset({"*IDN?", "*OPC?", "*STB?", "SYST:ERR?", "MEAS:VOLT?", "MEAS:CURR?", "MEAS:POW?", "OUTP?", "SYST:VERS?"})
@@ -55,7 +55,8 @@ class DeviceConfig:
         device_id, domain, driver, endpoint = (raw.get(k) for k in ("id", "domain", "driver", "endpoint"))
         if not isinstance(device_id, str) or not _ID.fullmatch(device_id):
             raise ValueError("Hardware device id is invalid")
-        if domain not in DOMAINS or driver not in DRIVERS:
+        if (not isinstance(domain, str) or domain not in DOMAINS
+                or not isinstance(driver, str) or driver not in DRIVERS):
             raise ValueError("Hardware domain or driver is unsupported")
         if not isinstance(endpoint, str) or not endpoint or len(endpoint) > 512:
             raise ValueError("Hardware endpoint is required")
@@ -81,6 +82,12 @@ class DeviceConfig:
             raise ValueError("allow_writes must be boolean and defaults to false")
         if "allow_output_enable" in options and not isinstance(options["allow_output_enable"], bool):
             raise ValueError("allow_output_enable must be boolean and defaults to false")
+        command_allowlist = options.get("command_allowlist", [])
+        if (not isinstance(command_allowlist, list) or len(command_allowlist) > 64
+                or any(not isinstance(command, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_.-]{0,47}", command)
+                       for command in command_allowlist)
+                or len(command_allowlist) != len(set(command_allowlist))):
+            raise ValueError("command_allowlist must contain at most 64 unique safe command identifiers")
         for range_key in ("write_register_ranges", "write_coil_ranges"):
             ranges=options.get(range_key, [])
             if not isinstance(ranges,list) or len(ranges)>128:
@@ -130,6 +137,28 @@ class DeviceConfig:
             parsed = urlparse(endpoint)
             if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
                 raise ValueError("Hardware HTTP endpoint must be HTTPS without embedded credentials")
+        if driver == "ble-gatt":
+            if not re.fullmatch(r"(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}|[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}", endpoint):
+                raise ValueError("BLE endpoint must be an explicit Bluetooth MAC address or device UUID")
+            for key in ("read_characteristics", "write_characteristics"):
+                values = options.get(key, [])
+                if (not isinstance(values, list) or len(values) > 128
+                        or any(not isinstance(value, str) or not re.fullmatch(
+                            r"(?:[0-9A-Fa-f]{4}|[0-9A-Fa-f]{8}|[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12})", value)
+                            for value in values)):
+                    raise ValueError(f"{key} must contain at most 128 valid GATT UUIDs")
+        if driver == "can-bus":
+            interface = options.get("interface", "socketcan")
+            if not isinstance(interface, str) or interface not in {"socketcan", "pcan", "vector", "kvaser", "slcan", "virtual", "gs_usb", "usb2can"}:
+                raise ValueError("CAN interface is unsupported")
+            bitrate = options.get("bitrate", 500000)
+            if not isinstance(bitrate, int) or isinstance(bitrate, bool) or not 10000 <= bitrate <= 1000000:
+                raise ValueError("CAN bitrate must be between 10000 and 1000000")
+            ids = options.get("tx_arbitration_ids", [])
+            if (not isinstance(ids, list) or len(ids) > 256
+                    or any(not isinstance(value, int) or isinstance(value, bool) or not 0 <= value <= 0x1FFFFFFF for value in ids)
+                    or len(ids) != len(set(ids))):
+                raise ValueError("tx_arbitration_ids must contain at most 256 unique CAN arbitration IDs")
         return cls(device_id=device_id, domain=domain, driver=driver, endpoint=endpoint,
                    port=port, timeout_seconds=float(timeout), unit_id=unit,
                    enabled=enabled, workspace_id=workspace_id, settings=dict(options))
@@ -190,27 +219,33 @@ class ModbusTcpDriver:
         if operation not in self.capabilities(d)["operations"]:
             raise ValueError("Unsupported Modbus operation")
         address = _bounded_int(payload.get("address"), "address", 0, 65535)
+        count = None
+        values = None
+        coil_value = None
+        if operation in {"read_holding", "read_input", "read_coils"}:
+            count = _bounded_int(payload.get("count", 1), "count", 1, 125 if operation != "read_coils" else 2000)
+        elif operation == "write_registers":
+            _approved(approved, d)
+            values = _bounded_values(payload.get("values"))
+            _address_allowed(d, "write_register_ranges", address, len(values))
+        else:
+            _approved(approved, d)
+            coil_value = payload.get("value")
+            if not isinstance(coil_value, bool):
+                raise ValueError("coil value must be boolean")
+            _address_allowed(d, "write_coil_ranges", address, 1)
         client = self._client(d)
         try:
             if not client.connect():
                 raise HardwareError("Modbus TCP device is unreachable")
             kwargs = {"device_id": d.unit_id}
             if operation in {"read_holding", "read_input", "read_coils"}:
-                count = _bounded_int(payload.get("count", 1), "count", 1, 125 if operation != "read_coils" else 2000)
                 method = {"read_holding": client.read_holding_registers, "read_input": client.read_input_registers, "read_coils": client.read_coils}[operation]
                 result = method(address, count=count, **kwargs)
             elif operation == "write_registers":
-                _approved(approved, d)
-                values = _bounded_values(payload.get("values"))
-                _address_allowed(d, "write_register_ranges", address, len(values))
                 result = client.write_registers(address, values, **kwargs)
             else:
-                _approved(approved, d)
-                value = payload.get("value")
-                if not isinstance(value, bool):
-                    raise ValueError("coil value must be boolean")
-                _address_allowed(d, "write_coil_ranges", address, 1)
-                result = client.write_coil(address, value, **kwargs)
+                result = client.write_coil(address, coil_value, **kwargs)
             if result.isError():
                 raise HardwareError("Modbus device returned an error response")
             data = getattr(result, "registers", getattr(result, "bits", None))
@@ -292,6 +327,10 @@ class SerialJsonDriver:
             raise ValueError("Unsupported serial operation")
         if operation == "command":
             _approved(approved, d)
+            command = payload.get("command")
+            allowed_commands = d.settings.get("command_allowlist", [])
+            if not isinstance(command, str) or command not in allowed_commands:
+                raise PermissionError("Serial command is not in the configured command_allowlist")
         if len(json.dumps(payload)) > 4096:
             raise ValueError("Serial payload is too large")
         return self._exchange(d, {"op": operation, "payload": payload})
@@ -338,9 +377,12 @@ class MqttDriver:
         if operation != "publish": raise ValueError("MQTT driver supports publish only")
         _approved(approved, d)
         topic, body = payload.get("topic"), payload.get("message")
-        prefix = str(d.settings.get("topic_prefix", ""))
-        if not isinstance(topic, str) or not topic.startswith(prefix) or len(topic) > 256 or "+" in topic or "#" in topic:
-            raise ValueError("MQTT topic must be within the configured topic prefix")
+        prefix = str(d.settings.get("topic_prefix", "")).rstrip("/")
+        if (not isinstance(topic, str) or not prefix
+                or not (topic == prefix or topic.startswith(prefix + "/"))
+                or len(topic) > 256 or "+" in topic or "#" in topic
+                or any(not part for part in topic.split("/"))):
+            raise ValueError("MQTT topic must be within a complete path segment of the configured topic prefix")
         if not isinstance(body, dict) or len(json.dumps(body)) > 8192:
             raise ValueError("MQTT message must be a bounded JSON object")
         client = self._connect(d)
@@ -415,6 +457,138 @@ class HttpJsonDriver:
         return {"protocol":"HTTPS JSON device API","operation":operation,"result":data}
 
 
+class BleGattDriver:
+    """Bounded Bluetooth LE GATT access; no pairing or scanning is performed."""
+
+    def _run(self, device: DeviceConfig, operation: str, characteristic: str | None = None,
+             value: bytes | None = None) -> Any:
+        import asyncio
+        try:
+            from bleak import BleakClient
+        except ImportError as exc:
+            raise HardwareError("Install NEXORA-X hardware extras: bleak") from exc
+
+        async def call():
+            async with BleakClient(device.endpoint, timeout=device.timeout_seconds) as client:
+                if not client.is_connected:
+                    raise HardwareError("BLE peripheral is not connected")
+                if operation == "health":
+                    return {"reachable": True, "protocol": "Bluetooth LE GATT"}
+                if operation == "read":
+                    return bytes(await client.read_gatt_char(characteristic)).hex()
+                await client.write_gatt_char(characteristic, value, response=True)
+                return {"written": True, "bytes": len(value or b"")}
+        try:
+            return asyncio.run(call())
+        except HardwareError:
+            raise
+        except Exception as exc:
+            raise HardwareError("Bluetooth LE GATT operation failed") from exc
+
+    def health(self, d):
+        return {"reachable": bool(self._run(d, "health")), "protocol": "Bluetooth LE GATT"}
+
+    def capabilities(self, d):
+        return {"protocol": "Bluetooth LE GATT", "operations": ["read", "write"],
+                "read_characteristics": d.settings.get("read_characteristics", []),
+                "write_characteristics": d.settings.get("write_characteristics", []),
+                "pairing_or_scanning": False}
+
+    def execute(self, d, operation, payload, approved):
+        if operation not in {"read", "write"}:
+            raise ValueError("Unsupported BLE GATT operation")
+        characteristic = payload.get("characteristic")
+        allowed_key = "read_characteristics" if operation == "read" else "write_characteristics"
+        if not isinstance(characteristic, str) or characteristic.lower() not in {
+                value.lower() for value in d.settings.get(allowed_key, [])}:
+            raise PermissionError("BLE characteristic is not in the configured allow-list")
+        if operation == "read":
+            return {"protocol": "Bluetooth LE GATT", "operation": "read",
+                    "characteristic": characteristic, "value_hex": self._run(d, "read", characteristic)}
+        _approved(approved, d)
+        value_hex = payload.get("value_hex")
+        if not isinstance(value_hex, str) or len(value_hex) > 512 or len(value_hex) % 2:
+            raise ValueError("BLE value_hex must be an even-length hex string of at most 256 bytes")
+        try:
+            value = bytes.fromhex(value_hex)
+        except ValueError as exc:
+            raise ValueError("BLE value_hex must contain only hexadecimal characters") from exc
+        return {"protocol": "Bluetooth LE GATT", "operation": "write",
+                "characteristic": characteristic, "result": self._run(d, "write", characteristic, value)}
+
+
+class CanBusDriver:
+    """Short-lived CAN operations with explicit transmit arbitration-ID allow-list."""
+
+    def _bus(self, d):
+        try:
+            import can
+        except ImportError as exc:
+            raise HardwareError("Install NEXORA-X hardware extras: python-can") from exc
+        interface = d.settings.get("interface", "socketcan")
+        options = {"interface": interface, "channel": d.endpoint}
+        # SocketCAN bitrate is configured on the host network interface (ip link);
+        # python-can must not try to set it during Bus construction.
+        if interface not in {"socketcan", "virtual"}:
+            options["bitrate"] = int(d.settings.get("bitrate", 500000))
+        return can.Bus(**options)
+
+    def health(self, d):
+        bus = self._bus(d)
+        try:
+            return {"reachable": True, "protocol": "CAN bus",
+                    "interface": d.settings.get("interface", "socketcan")}
+        finally:
+            bus.shutdown()
+
+    def capabilities(self, d):
+        return {"protocol": "CAN bus", "operations": ["receive", "send"],
+                "interface": d.settings.get("interface", "socketcan"),
+                "bitrate": d.settings.get("bitrate", 500000),
+                "tx_arbitration_ids": d.settings.get("tx_arbitration_ids", []),
+                "max_data_bytes": 8}
+
+    def execute(self, d, operation, payload, approved):
+        if operation not in {"receive", "send"}:
+            raise ValueError("Unsupported CAN operation")
+        if operation == "receive":
+            timeout = payload.get("timeout_seconds", 1.0)
+            if not isinstance(timeout, (int, float)) or isinstance(timeout, bool) or not 0.1 <= timeout <= 5:
+                raise ValueError("CAN receive timeout must be between 0.1 and 5 seconds")
+        else:
+            _approved(approved, d)
+            arbitration_id = _bounded_int(payload.get("arbitration_id"), "arbitration_id", 0, 0x1FFFFFFF)
+            if arbitration_id not in d.settings.get("tx_arbitration_ids", []):
+                raise PermissionError("CAN arbitration ID is not in the configured transmit allow-list")
+            data = payload.get("data")
+            if (not isinstance(data, list) or len(data) > 8
+                    or any(not isinstance(byte, int) or isinstance(byte, bool) or not 0 <= byte <= 255 for byte in data)):
+                raise ValueError("Classic CAN data must contain 0 to 8 byte values")
+        bus = self._bus(d)
+        try:
+            if operation == "receive":
+                message = bus.recv(timeout=float(timeout))
+                if message is None:
+                    return {"protocol": "CAN bus", "received": False}
+                return {"protocol": "CAN bus", "received": True,
+                        "arbitration_id": message.arbitration_id,
+                        "is_extended_id": message.is_extended_id,
+                        "data": list(message.data), "timestamp": message.timestamp}
+            try:
+                import can
+                message = can.Message(arbitration_id=arbitration_id, data=bytes(data),
+                                      is_extended_id=arbitration_id > 0x7FF)
+                bus.send(message, timeout=d.timeout_seconds)
+            except (ValueError, TypeError):
+                raise
+            except Exception as exc:
+                raise HardwareError("CAN frame transmission failed") from exc
+            return {"protocol": "CAN bus", "sent": True, "arbitration_id": arbitration_id,
+                    "data": data, "is_extended_id": message.is_extended_id}
+        finally:
+            bus.shutdown()
+
+
 class PluginDriver:
     """Vendor drivers register via the nexora.hardware.drivers entry-point group."""
     def __init__(self):
@@ -442,7 +616,7 @@ class PluginDriver:
 
 _DRIVER_IMPL={"modbus-tcp":ModbusTcpDriver(),"scpi-tcp":ScpiTcpDriver(),
               "serial-json":SerialJsonDriver(),"mqtt":MqttDriver(),
-              "opcua":OpcUaDriver(),"http-json":HttpJsonDriver(),"plugin":PluginDriver()}
+              "opcua":OpcUaDriver(),"http-json":HttpJsonDriver(),"ble-gatt":BleGattDriver(),"can-bus":CanBusDriver(),"plugin":PluginDriver()}
 
 
 def configured_devices() -> list[DeviceConfig]:
