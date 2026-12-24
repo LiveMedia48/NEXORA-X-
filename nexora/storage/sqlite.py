@@ -1088,6 +1088,10 @@ class SQLiteStore:
 
     def review_hardware_approval(self, approval_id: str, reviewer_id: str,
                                  approve: bool, reason: str) -> dict[str, Any] | None:
+        if not isinstance(reason, str) or not 5 <= len(reason.strip()) <= 500:
+            raise ValueError("Hardware approval review reason must contain 5 to 500 non-whitespace characters")
+        if not isinstance(reviewer_id, str) or not reviewer_id.strip():
+            raise ValueError("Hardware approval reviewer identity is required")
         now = datetime.now(timezone.utc)
         with self._lock, self._db() as db:
             db.execute("BEGIN IMMEDIATE")
