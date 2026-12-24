@@ -16,8 +16,9 @@ model are returned as metadata; API credentials remain server-side.
 Provider configuration:
 
 - OpenAI: `OPENAI_API_KEY`; default model `text-embedding-3-small`.
-- Ollama: configured loopback `OLLAMA_BASE_URL` and `OLLAMA_MODEL`; the
-  configured model must support the Ollama `/api/embed` endpoint.
+- Ollama: configured loopback `OLLAMA_BASE_URL`; defaults to
+  `nomic-embed-text`, which must be installed locally or overridden with a
+  model that supports the Ollama `/api/embed` endpoint.
 - Gemini: `GOOGLE_AI_API_KEY`; default model `gemini-embedding-001`.
 - OpenAI-compatible: `NEXORA_OPENAI_COMPAT_BASE_URL`,
   optional `NEXORA_OPENAI_COMPAT_API_KEY`, and
