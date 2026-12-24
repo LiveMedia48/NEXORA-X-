@@ -145,7 +145,10 @@ def _authorize_hardware_workspace(device_id: str, principal: dict[str, object]) 
         return
     from nexora.hardware.drivers import configured_devices
     workspace_id = str(principal.get("workspace_id", "default"))
-    device = next((item for item in configured_devices() if item.device_id == device_id), None)
+    try:
+        device = next((item for item in configured_devices() if item.device_id == device_id), None)
+    except (ValueError, RuntimeError) as exc:
+        raise HTTPException(status_code=503, detail="Hardware configuration is invalid") from exc
     if device is None or device.workspace_id != workspace_id:
         # Hide devices owned by another workspace.
         raise HTTPException(status_code=404, detail="Hardware device not found")
