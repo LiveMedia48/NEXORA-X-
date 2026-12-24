@@ -66,6 +66,12 @@ Automated regression verification for the hardened provider adapters is pending.
 
 Automated regression verification for the provider probe is pending.
 
+## Added after 0.47.0 — implementation present; automated verification pending
+
+- Added the bounded Crossref/arXiv search connector to the AI tool-agent registry as a read-only, no-approval tool. The schema caps results at five and explicitly marks retrieved abstracts as untrusted source text.
+
+Automated regression verification for this agent-tool integration is pending.
+
 ## Implemented and testable locally
 
 ### Platform foundation

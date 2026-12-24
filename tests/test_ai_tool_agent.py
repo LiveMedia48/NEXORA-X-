@@ -103,3 +103,23 @@ def test_ai_tool_agent_api(monkeypatch):
     catalog = client.get("/api/v1/ai/tools")
     assert catalog.status_code == 200
     assert "energy_balance" not in {item["name"] for item in catalog.json()["items"]}
+
+
+def test_research_publication_search_is_exposed_as_bounded_read_only_tool(monkeypatch):
+    from nexora.research import connectors
+    monkeypatch.setattr(connectors, "search_publications", lambda provider, query, limit: {
+        "provider": provider, "query": query, "count": 1, "items": [
+            {"external_id": "2401.12345", "title": "Test paper",
+             "evidence_text": "Untrusted abstract text."}
+        ],
+    })
+    names = {item["name"] for item in tool_agent.list_safe_tools()}
+    assert "research_publication_search" in names
+    result = tool_agent.tool_registry.execute("research_publication_search", {
+        "provider": "arxiv", "query": "multimodal robotics", "limit": 5
+    })
+    assert result["items"][0]["external_id"] == "2401.12345"
+    with pytest.raises(ValueError):
+        tool_agent.tool_registry.execute("research_publication_search", {
+            "provider": "unknown", "query": "ab", "limit": 100
+        })

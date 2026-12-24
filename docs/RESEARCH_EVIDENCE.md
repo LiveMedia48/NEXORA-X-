@@ -34,3 +34,9 @@ assessment. Requests are bounded to ten results and 2 MiB responses; redirects
 are blocked and query text is never used as a hostname or arbitrary URL.
 Patent-office ingestion remains separate because official data access and
 jurisdiction-specific API terms vary.
+
+
+The bounded research_publication_search read-only agent tool exposes the same
+Crossref/arXiv connectors to multi-provider AI tool-agent runs. It is limited
+to five records per call and inherits the same external-source and human-review
+limitations.
