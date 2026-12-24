@@ -227,3 +227,22 @@ def test_can_frame_payload_and_configuration_are_bounded(monkeypatch):
  monkeypatch.setattr(drivers.CanBusDriver,"_bus",lambda self,dev:FakeBus())
  with pytest.raises(ValueError,match="0 to 8"):
   drivers.CanBusDriver().execute(d,"send",{"arbitration_id":291,"data":[1]*9},True)
+
+
+def test_modbus_denied_write_does_not_open_transport(monkeypatch):
+ d=drivers.DeviceConfig.parse({"id":"plc","domain":"edge-iot","driver":"modbus-tcp","endpoint":"192.0.2.10","port":502})
+ opened=[]
+ monkeypatch.setattr(drivers.ModbusTcpDriver,"_client",lambda self,device:opened.append(device))
+ with pytest.raises(PermissionError):
+  drivers.ModbusTcpDriver().execute(d,"write_registers",{"address":0,"values":[1]},False)
+ assert opened==[]
+
+
+def test_can_denied_transmit_does_not_open_bus(monkeypatch):
+ d=drivers.DeviceConfig.parse({"id":"can","domain":"robotics","driver":"can-bus","endpoint":"can0",
+  "settings":{"interface":"virtual","tx_arbitration_ids":[291],"allow_writes":True}})
+ opened=[]
+ monkeypatch.setattr(drivers.CanBusDriver,"_bus",lambda self,device:opened.append(device))
+ with pytest.raises(PermissionError):
+  drivers.CanBusDriver().execute(d,"send",{"arbitration_id":291,"data":[1]},False)
+ assert opened==[]
