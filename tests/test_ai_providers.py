@@ -60,7 +60,10 @@ def test_gemini_provider_parses_generate_content_response(monkeypatch):
             "content": {"parts": [{"text": "Gemini response"}]}
         }]})
 
-    monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
+    class FakeOpener:
+        def open(self, request, timeout):
+            return fake_urlopen(request, timeout)
+    monkeypatch.setattr("nexora.ai.providers.build_opener", lambda *args, **kwargs: FakeOpener())
     result = GeminiProvider(api_key="test-google-key").generate("hello")
     assert result.provider == "gemini"
     assert result.text == "Gemini response"
@@ -118,13 +121,20 @@ def test_provider_http_client_blocks_redirects_and_bounds_responses(monkeypatch)
     from urllib.error import HTTPError
     from nexora.ai import providers
 
-    class FakeResponse(FakeResponse):
+    class OversizedResponse:
+        def __enter__(self):
+            return self
+        def __exit__(self, *_args):
+            return False
         def read(self, amount=-1):
             return b"x" * (amount + 1)
 
+    captured = {}
     class FakeOpener:
         def open(self, request, timeout):
-            return FakeResponse({})
+            captured["request"] = request
+            captured["timeout"] = timeout
+            return OversizedResponse()
 
     monkeypatch.setattr(providers, "build_opener", lambda *args, **kwargs: FakeOpener())
     with pytest.raises(RuntimeError, match="size limit"):
