@@ -68,7 +68,12 @@ This page describes the actual behavior present in the repository. "Implemented"
 - Each provider exposes an allow-list of operations. Device-affecting operations (robotics/IoT submission, XR sessions, BCI streaming and spacecraft commands) require an explicit approval flag and the normal operator-authenticated API path.
 - Dashboard now includes gateway discovery, per-domain operation input, JSON payload submission and an explicit approval checkbox; the API still enforces operator authentication and operation allow-lists.
 - Remote gateways must provide a bearer token; non-2xx responses, redirects, non-JSON payloads and connection failures are rejected. Invalid optional gateway configuration is reported without taking down the status endpoint.
-- Bridge protocol: JSON POST to `/v1/<operation>` on an operator-managed gateway. A vendor-specific gateway/driver must translate this contract to the real hardware SDK and enforce physical interlocks.
+- Bridge protocol: JSON POST to `/v1/<operation>` on an operator-managed gateway, with `X-NEXORA-Provider` identifying the domain. An authenticated local reference gateway is included for end-to-end protocol testing; it returns explicit simulation-only results and never executes physical operations. Run `nexora-reference-gateway` with `NEXORA_REFERENCE_GATEWAY_TOKEN` set to a random secret of at least 32 characters, then point a loopback bridge URL and matching token at it. Vendor-specific gateways/drivers must still translate the contract to real SDKs and enforce physical interlocks.
+
+### Local reference gateway
+- Authenticated reference gateway service validates provider/operation allow-lists and bearer tokens.
+- All responses explicitly state `mode=simulation`, `hardware_connected=false`, and `executed=false` so test traffic cannot be mistaken for physical execution.
+- End-to-end contract tests cover missing configuration, invalid tokens, provider/operation rejection and simulation semantics.
 
 ## Production integrations still requiring external systems
 
