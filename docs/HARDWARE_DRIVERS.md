@@ -29,7 +29,7 @@ Copy `examples/hardware/devices.example.json` to a protected deployment file and
 A minimal Modbus TCP entry:
 
 ```json
-{"id":"plc-1","domain":"iot","driver":"modbus-tcp","endpoint":"192.0.2.10","port":502,"unit_id":1,"enabled":true,"settings":{"allow_writes":false}}
+{"id":"plc-1","domain":"edge-iot","driver":"modbus-tcp","endpoint":"192.0.2.10","port":502,"unit_id":1,"enabled":true,"settings":{"allow_writes":false}}
 ```
 
 For OPC UA, configure exact node IDs in `settings.node_allowlist`. For MQTT, configure a non-empty literal `topic_prefix`; use `password_env: "MQTT_PASSWORD"` with `MQTT_PASSWORD` supplied by Vault or a mounted secret. For HTTPS device APIs, use `token_env: "NEXORA_DEVICE_API_TOKEN"`; never place a token in the JSON device configuration. The API token and MQTT password are supported by the Vault allow-list.
