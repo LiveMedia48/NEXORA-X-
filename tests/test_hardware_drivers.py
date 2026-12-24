@@ -44,8 +44,8 @@ def test_modbus_writes_require_approval_and_bound_values(monkeypatch):
   def close(self): pass
   def read_holding_registers(self,*a,**k): return Reply()
   def write_registers(self,*a,**k): return Reply()
- monkeypatch.setattr(drivers,"_DRIVER_IMPL",{**drivers._DRIVER_IMPL,"modbus-tcp":type("D",(),{"_client":lambda self,d:Client()})()})
- impl=drivers._DRIVER_IMPL["modbus-tcp"]
+ monkeypatch.setattr(drivers.ModbusTcpDriver,"_client",lambda self,d:Client())
+ impl=drivers.ModbusTcpDriver()
  assert impl.execute(d,"read_holding",{"address":0,"count":1},False)["data"]==[123]
  with pytest.raises(PermissionError): impl.execute(d,"write_registers",{"address":0,"values":[1]},False)
 
