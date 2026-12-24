@@ -416,3 +416,17 @@ def test_sacn_requires_source_cid_and_valid_universes():
   drivers.DeviceConfig.parse({"id":"sacn","domain":"pro-av","driver":"sacn","endpoint":"239.255.0.1","settings":{"universe_allowlist":[1]}})
  with pytest.raises(ValueError,match="universe_allowlist"):
   drivers.DeviceConfig.parse({"id":"sacn","domain":"pro-av","driver":"sacn","endpoint":"239.255.0.1","settings":{"source_cid":"12345678-1234-5678-1234-567812345678","universe_allowlist":[0]}})
+
+
+
+def test_write_classifier_distinguishes_read_and_write_operations(monkeypatch):
+ monkeypatch.setenv("NEXORA_HARDWARE_DEVICES",json.dumps([
+  {"id":"psu","domain":"energy","driver":"scpi-tcp","endpoint":"192.0.2.50","port":5025},
+  {"id":"plc","domain":"edge-iot","driver":"modbus-tcp","endpoint":"192.0.2.51","port":502},
+  {"id":"lighting","domain":"pro-av","driver":"artnet","endpoint":"192.0.2.52","settings":{"universe_allowlist":[1]}}
+ ]))
+ assert drivers.operation_requires_approval("psu","scpi",{"command":"*IDN?"}) is False
+ assert drivers.operation_requires_approval("psu","scpi",{"command":"VOLT 12"}) is True
+ assert drivers.operation_requires_approval("plc","read_holding",{"address":0}) is False
+ assert drivers.operation_requires_approval("plc","write_registers",{"address":0,"values":[1]}) is True
+ assert drivers.operation_requires_approval("lighting","send_dmx",{"universe":1,"values":[0,0]}) is True
