@@ -229,7 +229,7 @@ def _run_brokered(command: list[str], *, payload: dict[str, Any],
                                         "message": "only one hardware approval request is allowed per extension run",
                                     }}
                         encoded = json.dumps(response, allow_nan=False, separators=(",", ":"))
-                        process.stdin.write(encoded + "\\n")
+                        process.stdin.write(encoded + "\n")
                         process.stdin.flush()
                         continue
                 try:
