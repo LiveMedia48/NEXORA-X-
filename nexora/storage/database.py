@@ -4,6 +4,12 @@ from __future__ import annotations
 import sqlite3 as _sqlite_std
 from nexora.config import settings
 
+# CLI backup/restore commands may import this module without the API entry point.
+# Resolve the optional database key from Vault before selecting the DB driver.
+if settings.vault_addr and settings.database_encryption_key is None:
+    from nexora.security.vault import load_vault_secrets
+    load_vault_secrets(settings)
+
 if settings.database_encryption_key:
     try:
         import sqlcipher3 as sqlite3
