@@ -85,6 +85,23 @@ Use `GET /health` for liveness and `GET /ready` for database-backed readiness. T
 
 NEXORA-X exposes Prometheus text-format request counters and latency histograms at `GET /api/v1/metrics`. The endpoint is covered by the same bearer-token authentication and rate limit as other API routes. Configure your Prometheus scraper with an `Authorization: Bearer <API_ACCESS_TOKEN>` header and protect that secret as a deployment credential. Metrics are held in process memory and reset on restart; when running multiple workers or replicas, scrape each process or use an external aggregation layer. API rate limits can be shared across replicas with the optional Redis backend; task queue coordination still uses same-host SQLite and is not multi-host safe. Avoid publishing this endpoint to unauthenticated networks.
 
+## Full 14-domain local gateway simulation stack
+
+The optional Compose overlay starts NEXORA-X and a private authenticated reference gateway, then configures all 14 provider bridge routes to use it. This gives an end-to-end API-to-gateway protocol path without external hardware:
+
+```powershell
+$env:API_ACCESS_TOKEN = (python -c "import secrets; print(secrets.token_urlsafe(48))")
+$env:NEXORA_REFERENCE_GATEWAY_TOKEN = (python -c "import secrets; print(secrets.token_urlsafe(48))")
+docker compose -f docker-compose.yml -f docker-compose.simulation.yml up -d --build
+docker compose -f docker-compose.yml -f docker-compose.simulation.yml ps
+```
+
+The gateway is private to the Compose network and is not published on a host port. Its responses explicitly identify simulation mode and `executed=false`. This validates the application-to-gateway protocol, not real hardware operations. Stop the stack with:
+
+```powershell
+docker compose -f docker-compose.yml -f docker-compose.simulation.yml down
+```
+
 ## Local reference gateway simulator
 
 For end-to-end gateway protocol testing without vendor equipment, start a separate local process:
