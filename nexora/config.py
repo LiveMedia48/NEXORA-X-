@@ -17,6 +17,13 @@ class Settings(BaseSettings):
     ai_model_drift_drop_threshold: float = Field(default=0.1, ge=0.01, le=0.5)
     redis_url: str | None = None
     postgres_queue_url: SecretStr | None = Field(default=None, validation_alias="POSTGRES_QUEUE_URL")
+    vault_addr: str | None = Field(default=None, validation_alias="VAULT_ADDR")
+    vault_token: SecretStr | None = Field(default=None, validation_alias="VAULT_TOKEN")
+    vault_namespace: str | None = Field(default=None, validation_alias="VAULT_NAMESPACE")
+    vault_kv_mount: str = Field(default="secret", validation_alias="VAULT_KV_MOUNT")
+    vault_kv_path: str = Field(default="nexora/production", validation_alias="VAULT_KV_PATH")
+    vault_kv_version: int = Field(default=2, validation_alias="VAULT_KV_VERSION")
+    vault_timeout_seconds: float = Field(default=5.0, ge=1.0, le=30.0, validation_alias="VAULT_TIMEOUT_SECONDS")
     session_ttl_hours: int = Field(default=12, ge=1, le=720)
     trusted_proxy_ips: list[str] = Field(default_factory=list)
     openai_api_key: SecretStr | None = None

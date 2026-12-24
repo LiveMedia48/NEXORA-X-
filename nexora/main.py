@@ -155,6 +155,9 @@ def validate_startup_security() -> None:
             raise RuntimeError("OIDC issuer and redirect URI must use HTTPS in production")
 
 
+from nexora.security.vault import load_vault_secrets
+load_vault_secrets(settings)
+
 validate_startup_security()
 
 from nexora.api.routes import router
