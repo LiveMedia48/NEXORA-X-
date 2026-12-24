@@ -10,7 +10,7 @@ def test_reference_gateway_requires_a_configured_long_token(monkeypatch):
     response = TestClient(app).post(
         "/v1/health",
         headers={"X-NEXORA-Provider": "robotics"},
-        json={"payload": {}},
+        json={},
     )
     assert response.status_code == 503
 
@@ -20,7 +20,7 @@ def test_reference_gateway_rejects_invalid_bearer_token(monkeypatch):
     response = TestClient(app).post(
         "/v1/health",
         headers={"X-NEXORA-Provider": "robotics", "Authorization": "Bearer wrong"},
-        json={"payload": {}},
+        json={},
     )
     assert response.status_code == 401
 
@@ -34,7 +34,7 @@ def test_reference_gateway_simulates_without_claiming_hardware_execution(monkeyp
             "X-NEXORA-Provider": "robotics",
             "Authorization": f"Bearer {token}",
         },
-        json={"payload": {"command": "move_demo"}},
+        json={"command": "move_demo"},
     )
     assert response.status_code == 200
     body = response.json()
