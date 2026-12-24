@@ -6,6 +6,7 @@
 - Added a private Docker Compose simulation overlay that connects all 14 technology gateway domains to an authenticated reference gateway.
 - Added CI validation for both base and simulation Compose configurations.
 - Added a full container-level end-to-end test that invokes every registered gateway domain through the authenticated NEXORA-X API and verifies explicit simulation-only responses.
+- Added an exact-hostname private HTTP allow-list so the isolated Compose gateway can be reached without weakening the default HTTPS requirement for other remote destinations.
 
 ## 0.25.0 — 2026-12-24
 
