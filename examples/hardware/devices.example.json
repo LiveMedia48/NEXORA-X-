@@ -53,7 +53,7 @@
     "endpoint": "COM4",
     "timeout_seconds": 2,
     "enabled": false,
-    "settings": {"baudrate": 115200, "allow_writes": false}
+    "settings": {"baudrate": 115200, "allow_writes": false, "command_allowlist": ["set_led"]}
   },
   {
     "id": "lab-instrument-api",
