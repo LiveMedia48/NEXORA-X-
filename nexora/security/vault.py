@@ -11,6 +11,7 @@ _SECRET_FIELDS = {
  "MFA_ENCRYPTION_KEY":"mfa_encryption_key","SESSION_SECRET":"session_secret",
  "OIDC_CLIENT_SECRET":"oidc_client_secret","SMTP_PASSWORD":"smtp_password",
  "SCIM_TOKEN":"scim_token","POSTGRES_QUEUE_URL":"postgres_queue_url",
+    "DATABASE_ENCRYPTION_KEY":"database_encryption_key",
  "NEXORA_REFERENCE_GATEWAY_TOKEN":"reference_gateway_token",
  **{f"NEXORA_BRIDGE_{n}_TOKEN":f"bridge_{n.lower()}_token" for n in
  ("ROBOTICS","QUANTUM","BCI","XR","IOT","LAB","SPACE","SIEM","CYBERSECURITY",
