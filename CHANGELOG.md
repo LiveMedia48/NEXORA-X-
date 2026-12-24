@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.32.0
+
+- Added optional SQLCipher live database encryption for central identity and workspace SQLite files.
+- Added offline, integrity-checked in-place encryption migration utility and common connection factory for API, worker, backup and restore paths.
+- Docker image now includes the SQLCipher runtime and forwards the same optional encryption key to API/worker processes.
+- Retained unencrypted SQLite as the default when DATABASE_ENCRYPTION_KEY is not set.
+
+# Changelog
+
 ## 0.31.0
 
 - Added operator-configured physical hardware transports: Modbus TCP, SCPI/TCP, MQTT, OPC UA, serial JSON, HTTPS JSON and vendor plugin entry points.
