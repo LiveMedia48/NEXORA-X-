@@ -23,7 +23,7 @@ def test_http_device_requires_tls():
  with pytest.raises(ValueError,match="HTTPS"): drivers.DeviceConfig.parse({"id":"edge","domain":"iot","driver":"http-json","endpoint":"http://10.0.0.2"})
 
 def test_scpi_query_allowlist_and_write_approval(monkeypatch):
- d=drivers.DeviceConfig.parse({"id":"psu","domain":"energy","driver":"scpi-tcp","endpoint":"10.0.0.5","port":5025})
+ d=drivers.DeviceConfig.parse({"id":"psu","domain":"energy","driver":"scpi-tcp","endpoint":"10.0.0.5","port":5025,"settings":{"allow_writes":True}})
  calls=[]
  monkeypatch.setattr(drivers.ScpiTcpDriver,"_exchange",lambda self,dev,cmd: calls.append(cmd) or "OK")
  driver=drivers.ScpiTcpDriver()
@@ -43,6 +43,8 @@ def test_modbus_writes_require_approval_and_bound_values(monkeypatch):
   def connect(self): return True
   def close(self): pass
   def read_holding_registers(self,*a,**k): return Reply()
+  def read_input_registers(self,*a,**k): return Reply()
+  def read_coils(self,*a,**k): return Reply()
   def write_registers(self,*a,**k): return Reply()
  monkeypatch.setattr(drivers.ModbusTcpDriver,"_client",lambda self,d:Client())
  impl=drivers.ModbusTcpDriver()
