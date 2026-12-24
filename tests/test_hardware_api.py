@@ -7,7 +7,7 @@ from nexora.hardware import drivers
 
 def test_hardware_inventory_and_capabilities_are_non_connecting(monkeypatch):
     monkeypatch.setenv("NEXORA_HARDWARE_DEVICES", json.dumps([
-        {"id": "edge-1", "domain": "iot", "driver": "serial-json", "endpoint": "COM5"}
+        {"id": "edge-1", "domain": "edge-iot", "driver": "serial-json", "endpoint": "COM5"}
     ]))
     with TestClient(app) as client:
         inventory = client.get("/api/v1/hardware/devices")
@@ -20,7 +20,7 @@ def test_hardware_inventory_and_capabilities_are_non_connecting(monkeypatch):
 
 def test_hardware_health_endpoint_invokes_only_explicit_probe(monkeypatch):
     monkeypatch.setenv("NEXORA_HARDWARE_DEVICES", json.dumps([
-        {"id": "edge-1", "domain": "iot", "driver": "serial-json", "endpoint": "COM5"}
+        {"id": "edge-1", "domain": "edge-iot", "driver": "serial-json", "endpoint": "COM5"}
     ]))
     monkeypatch.setattr(drivers, "device_health", lambda device_id: {
         "device_id": device_id, "hardware_connected": False,
@@ -58,7 +58,7 @@ def test_saml_login_is_disabled_when_not_configured():
 
 def test_hardware_transport_error_is_reported_as_unavailable(monkeypatch):
     monkeypatch.setenv("NEXORA_HARDWARE_DEVICES", json.dumps([
-        {"id": "edge-1", "domain": "iot", "driver": "serial-json", "endpoint": "COM5"}
+        {"id": "edge-1", "domain": "edge-iot", "driver": "serial-json", "endpoint": "COM5"}
     ]))
     def fail(device_id):
         raise drivers.HardwareError("hardware transport failed")
