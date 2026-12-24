@@ -143,15 +143,6 @@ def invoke_external_bridge(provider: str, payload: BridgeRequest) -> dict[str, o
 def _authorize_hardware_workspace(device_id: str, principal: dict[str, object]) -> None:
     if principal.get("role") == "admin":
         return
-
-
-def _authorize_hardware_write_approval(principal: dict[str, object], requested: bool) -> bool:
-    """Only an authenticated administrator may approve physical write operations."""
-    if not requested:
-        return False
-    if principal.get("role") != "admin":
-        raise HTTPException(status_code=403, detail="Administrator approval is required for physical writes")
-    return True
     from nexora.hardware.drivers import configured_devices
     workspace_id = str(principal.get("workspace_id", "default"))
     try:
@@ -163,6 +154,13 @@ def _authorize_hardware_write_approval(principal: dict[str, object], requested: 
         raise HTTPException(status_code=404, detail="Hardware device not found")
 
 
+def _authorize_hardware_write_approval(principal: dict[str, object], requested: bool) -> bool:
+    """Only an authenticated administrator may approve physical write operations."""
+    if not requested:
+        return False
+    if principal.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Administrator approval is required for physical writes")
+    return True
 class HardwareOperationInput(APIInput):
     operation: str = Field(min_length=1, max_length=48)
     payload: dict[str, object] = Field(default_factory=dict)
