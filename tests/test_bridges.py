@@ -106,3 +106,15 @@ def test_bridge_status_reports_invalid_configuration_without_failing(monkeypatch
     assert quantum["configured"] is False
     assert "bearer token" in quantum["configuration_error"]
     assert len(items) == 14
+
+
+
+def test_bridge_reads_dotenv_backed_settings_when_process_env_is_unset(monkeypatch):
+    monkeypatch.delenv("NEXORA_BRIDGE_ROBOTICS_URL", raising=False)
+    monkeypatch.delenv("NEXORA_BRIDGE_ROBOTICS_TOKEN", raising=False)
+    monkeypatch.setattr(bridges.settings, "bridge_robotics_url", "http://127.0.0.1:9000")
+    monkeypatch.setattr(bridges.settings, "bridge_robotics_token", "settings-token")
+    assert bridges._base_url("robotics") == "http://127.0.0.1:9000"
+    item = next(x for x in bridges.bridge_status() if x["provider"] == "robotics")
+    assert item["configured"] is True
+    assert item["authentication_configured"] is True
