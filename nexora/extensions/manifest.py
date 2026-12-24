@@ -5,7 +5,7 @@ from typing import Any
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 _ID = re.compile(r"^[a-z][a-z0-9-]{2,63}$")
-_VERSION = re.compile(r"^[0-9]+\\.[0-9]+\\.[0-9]+(?:[-+][A-Za-z0-9.-]+)?$")
+_VERSION = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+(?:[-+][A-Za-z0-9.-]+)?$")
 _CAPS = {"read:knowledge", "write:knowledge", "read:hardware", "write:hardware", "read:research", "network:outbound", "ai:inference", "simulation:run"}
 
 def canonical_manifest(manifest: dict[str, Any]) -> bytes:
@@ -20,7 +20,7 @@ def validate_manifest(manifest: dict[str, Any]) -> dict[str, Any]:
     if missing: raise ValueError("missing manifest fields: " + ", ".join(sorted(missing)))
     if not isinstance(manifest["id"], str) or not _ID.fullmatch(manifest["id"]): raise ValueError("invalid extension id")
     if not isinstance(manifest["version"], str) or not _VERSION.fullmatch(manifest["version"]): raise ValueError("version must be semantic major.minor.patch")
-    if manifest["api_version"] != "1": raise ValueError("unsupported extension API version")
+    if not isinstance(entry, str) or not entry or len(entry) > 160 or ".." in entry or entry.startswith(("/", "\\")):
     entry = manifest["entrypoint"]
     if not isinstance(entry, str) or not entry or len(entry) > 160 or ".." in entry or entry.startswith(("/", "\\")):
         raise ValueError("entrypoint must be a safe relative identifier")
