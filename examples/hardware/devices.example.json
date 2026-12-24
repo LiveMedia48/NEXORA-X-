@@ -90,5 +90,38 @@
       "tx_arbitration_ids": [],
       "allow_writes": false
     }
+  },
+  {
+    "id": "foh-console-osc",
+    "domain": "pro-av",
+    "driver": "osc-udp",
+    "endpoint": "udp://192.0.2.40:9000",
+    "enabled": false,
+    "settings": {
+      "allow_writes": false,
+      "address_allowlist": ["/console/mute", "/console/fader"]
+    }
+  },
+  {
+    "id": "stage-artnet-node",
+    "domain": "pro-av",
+    "driver": "artnet",
+    "endpoint": "192.0.2.50",
+    "enabled": false,
+    "settings": {
+      "allow_writes": false,
+      "universe_allowlist": [0, 1]
+    }
+  },
+  {
+    "id": "lighting-midi-out",
+    "domain": "pro-av",
+    "driver": "midi",
+    "endpoint": "USB MIDI Interface",
+    "enabled": false,
+    "settings": {
+      "allow_writes": false,
+      "message_allowlist": ["control_change", "program_change"]
+    }
   }
 ]
