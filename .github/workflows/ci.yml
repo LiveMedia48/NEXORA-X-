@@ -70,7 +70,7 @@ jobs:
       - name: Verify production worker and secret mounts
         run: |
           docker compose --profile workers config --format json | python -c "import json,sys; c=json.load(sys.stdin); s=c['services']; assert s['nexora-worker']['image']=='nexora-x:0.27.0'; assert any(v.get('target')=='/run/secrets' and v.get('read_only') for v in s['nexora']['volumes']); assert any(v.get('target')=='/run/secrets' and v.get('read_only') for v in s['nexora-worker']['volumes']); print('worker image and read-only secret mounts verified')"
-          API_ACCESS_TOKEN=ci-config-token-0123456789-abcdefghijklmnopqrstuvwxyz docker compose --profile workers config --format json | python -c "import json,sys; c=json.load(sys.stdin); assert c['services']['nexora']['environment']['API_ACCESS_TOKEN']=='ci-config-token-0123456789-abcdefghijklmnopqrstuvwxyz'; print('Compose host-secret pass-through verified')"
+          API_ACCESS_TOKEN=ci-config-token-0123456789-abcdefghijklmnopqrstuvwxyz docker compose --profile workers config --format json | python -c "import json,sys; c=json.load(sys.stdin); e=c['services']['nexora']['environment']; assert e['API_ACCESS_TOKEN']=='ci-config-token-0123456789-abcdefghijklmnopqrstuvwxyz'; assert json.loads(e['AI_PROVIDER_ORDER'])==['openai','anthropic','gemini','ollama']; assert json.loads(e['NEXORA_BRIDGE_HTTP_ALLOWLIST'])==[]; print('Compose token forwarding and JSON settings verified')"
       - name: Build production container
         run: docker build --tag nexora-x:ci .
       - name: Smoke-test production container authentication
@@ -105,8 +105,8 @@ jobs:
             sleep 2
           done
           if ! curl --fail --silent --max-time 5 http://127.0.0.1:8000/ready >/dev/null; then
-            docker compose ps
-            docker compose logs --no-color nexora nexora-reference-gateway redis
+            docker compose -f docker-compose.yml -f docker-compose.simulation.yml ps
+            docker compose -f docker-compose.yml -f docker-compose.simulation.yml logs --no-color nexora nexora-reference-gateway redis
             exit 1
           fi
           for provider in robotics quantum bci xr iot lab space siem cybersecurity biotech materials energy digital-twins advanced-computing; do
