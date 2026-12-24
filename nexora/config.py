@@ -102,6 +102,7 @@ class Settings(BaseSettings):
     saml_email_attribute: str = Field(default="email", validation_alias="SAML_EMAIL_ATTRIBUTE")
     saml_email_verified_attribute: str = Field(default="", validation_alias="SAML_EMAIL_VERIFIED_ATTRIBUTE")
     saml_mfa_attribute: str = Field(default="", validation_alias="SAML_MFA_ATTRIBUTE")
+    saml_trust_idp_email_verification: bool = Field(default=False, validation_alias="SAML_TRUST_IDP_EMAIL_VERIFICATION")
     saml_default_workspace_id: str = Field(default="default", validation_alias="SAML_DEFAULT_WORKSPACE_ID")
 
     def scim_role_mapping_data(self) -> dict[str, str]:
