@@ -6,7 +6,7 @@ Created by **Mani Thrissur 48** · GitHub: [@LiveMedia48](https://github.com/Liv
 
 NEXORA-X is a modular platform for researching and integrating emerging technologies: AI, AGI research, autonomous agents, robotics, quantum computing, cybersecurity, biotechnology, spatial computing, digital twins, brain-computer interfaces, edge AI/IoT, advanced materials, future energy, space technology and advanced computing.
 
-> **Version: 0.42.0.** The repository contains a runnable FastAPI backend, browser dashboard, SQLite persistence, durable agent task history, a permission-gated local tool runtime, optional bearer-token API protection, Ollama/OpenAI/Anthropic/Gemini and OpenAI-compatible AI adapters, digital-twin history, dependency-aware agent workflow DAGs with bounded parallel execution, research calculators across multiple technology domains, secure Docker deployment and automated CI tests.
+> **Version: 0.44.0.** The repository contains a runnable FastAPI backend, browser dashboard, SQLite persistence, durable agent task history, a permission-gated local tool runtime, optional bearer-token API protection, Ollama/OpenAI/Anthropic/Gemini and OpenAI-compatible AI adapters, digital-twin history, dependency-aware agent workflow DAGs with bounded parallel execution, research calculators across multiple technology domains, secure Docker deployment and automated CI tests.
 
 ## Current features
 
@@ -372,3 +372,14 @@ validated, or that hardware has been connected.
 - Optional signed extension execution through a constrained Docker/Podman OCI runner; see [extension sandbox](docs/EXTENSION_SANDBOX.md).
 
 **Current verification state:** the 0.38.0–0.42.0 additions have implementation and API/dashboard wiring in the repository, but their automated test pass is pending. See [implementation status](docs/IMPLEMENTATION_STATUS.md) for exact capability boundaries.
+
+
+- Provider-neutral embeddings and semantic vector search through OpenAI, Ollama, Gemini or OpenAI-compatible endpoints.
+- Multi-provider AI tool calling with bounded safe-tool execution across five backend families.
+
+See [embedding provider setup](docs/EMBEDDING_PROVIDERS.md) and
+[implementation status](docs/IMPLEMENTATION_STATUS.md).
+
+**Verification note:** automated tests for the 0.43.0–0.44.0 additions are
+pending; external model connectivity and output behavior have not been
+certified by this code-only implementation pass.

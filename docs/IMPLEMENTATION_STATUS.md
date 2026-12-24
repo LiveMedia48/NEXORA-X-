@@ -1,6 +1,6 @@
 # NEXORA-X implementation status
 
-Last updated: 2026-12-24 · Package version: 0.42.0
+Last updated: 2026-12-24 · Package version: 0.44.0
 
 This page describes the actual behavior present in the repository. "Implemented" means a local function or API exists and is covered by automated tests; it does not imply a live connection to external equipment or a certified engineering model.
 
@@ -21,6 +21,14 @@ The following code and APIs have been added after the last fully documented base
 - Research source detail endpoint returns the stored evidence excerpt to authorized workspace members.
 
 Automated tests for these newest additions are pending. The existence of the code and dashboard controls does not imply that an OCI image, external AI endpoint, embedding model or physical device is configured.
+
+## Added in 0.43.0–0.44.0 — implementation present; automated verification pending
+
+- Provider-neutral text embeddings for OpenAI, Ollama, Gemini and OpenAI-compatible embeddings endpoints. Text ingest and query APIs connect these embeddings to named per-user vector indexes. The default backend remains exact SQLite cosine similarity; this is not an ANN-scale vector database. Provider calls transmit text externally or to the configured local model.
+- Bounded model-driven function calling is now implemented for OpenAI Responses, Anthropic Messages, Gemini, Ollama chat and OpenAI-compatible Chat Completions. The runtime retains the five-call ceiling, allow-listed tools, excludes approval-required physical actions, records audit events, and disables redirects/bounds provider response sizes.
+- Dashboard controls expose multi-provider AI tool-agent runs, safe tool discovery, and provider-backed vector ingest/search.
+
+Automated tests for these newest additions are pending. Provider compatibility, model availability, embedding dimensions and costs still require deployment-level verification.
 
 ## Implemented and testable locally
 
