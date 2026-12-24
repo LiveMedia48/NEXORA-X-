@@ -32,7 +32,7 @@ A minimal Modbus TCP entry:
 {"id":"plc-1","domain":"edge-iot","driver":"modbus-tcp","endpoint":"192.0.2.10","port":502,"unit_id":1,"enabled":true,"settings":{"allow_writes":false}}
 ```
 
-For OPC UA, configure exact node IDs in `settings.node_allowlist`. For MQTT, configure a non-empty literal `topic_prefix`; use `password_env: "MQTT_PASSWORD"` with `MQTT_PASSWORD` supplied by Vault or a mounted secret. For HTTPS device APIs, use `token_env: "NEXORA_DEVICE_API_TOKEN"`; never place a token in the JSON device configuration. The API token and MQTT password are supported by the Vault allow-list.
+For OPC UA, configure exact node IDs in `settings.node_allowlist`. For MQTT, configure a non-empty literal `topic_prefix`; use `password_env: "MQTT_PASSWORD"` with `MQTT_PASSWORD` supplied by Vault or a mounted secret. For HTTPS device APIs, use `token_env: "NEXORA_DEVICE_API_TOKEN"`; never place a token in the JSON device configuration. The API token and MQTT password are supported by the Vault allow-list. Example Modbus range syntax: `"write_register_ranges": [[100, 110]]`; example SCPI safety settings: `"scpi_max_voltage": 24, "scpi_max_current": 5, "allow_output_enable": false`.
 
 ## API and dashboard
 
@@ -41,7 +41,7 @@ For OPC UA, configure exact node IDs in `settings.node_allowlist`. For MQTT, con
 - `POST /api/v1/hardware/devices/{id}/health`: make an explicit connection/health check.
 - `POST /api/v1/hardware/devices/{id}/operations`: invoke one driver operation.
 
-The dashboard includes inventory, health, capabilities and operation controls. All operation calls require an authenticated operator/admin. Every physical write also requires both server-side `settings.allow_writes=true` for that device and `approved=true` in the request. The default is false. Successful, denied and failed operations are audited.
+The dashboard includes inventory, health, capabilities and operation controls. All operation calls require an authenticated operator/admin. Every physical write also requires both server-side `settings.allow_writes=true` for that device and `approved=true` in the request. The default is false. Modbus writes additionally require explicit `write_register_ranges` / `write_coil_ranges`; SCPI voltage/current setpoints require `scpi_max_voltage` / `scpi_max_current`, and `OUTP ON` separately requires `allow_output_enable=true`. OPC UA writes require an exact node allow-list; MQTT publish requires a topic prefix. Successful, denied and failed operations are audited.
 
 ## Vendor SDK extension
 
