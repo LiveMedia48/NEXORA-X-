@@ -72,6 +72,7 @@ This page describes the actual behavior present in the repository. "Implemented"
 
 ### Local reference gateway
 - Authenticated reference gateway service validates provider/operation allow-lists and bearer tokens.
+- An optional Docker Compose overlay connects all 14 provider domains to the reference gateway over a private container network; CI validates both base and simulation Compose configurations.
 - All responses explicitly state `mode=simulation`, `hardware_connected=false`, and `executed=false` so test traffic cannot be mistaken for physical execution.
 - End-to-end contract tests cover missing configuration, invalid tokens, provider/operation rejection and simulation semantics.
 
