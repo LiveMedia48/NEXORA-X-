@@ -17,7 +17,7 @@ NEXORA-X is a modular platform for researching and integrating emerging technolo
 - Dependency-aware agent workflow DAGs (up to 10 steps), bounded parallel execution, persisted workflow history, cycle/dependency validation and per-tool approval enforcement.
 - Agent tools for DNA analysis, EEG band-power, IoT telemetry, 3D transforms, circular orbit calculation, XRD d-spacing, LIF neurons and quantum statevector simulation and static source auditing; robot and energy simulations require approval.
 - Allow-listed local agent tools; energy simulation requires explicit approval.
-- **14 configurable external technology gateways** for robotics, quantum, BCI, XR, IoT, laboratory systems, space, SIEM/cybersecurity, biotechnology, materials, energy, digital twins and advanced computing. The dashboard can inspect and invoke configured gateways; remote endpoints require HTTPS and bearer tokens, while device-affecting operations require explicit operator approval. See [gateway configuration](.env.example) and [implementation status](docs/IMPLEMENTATION_STATUS.md).
+- **14 configurable external technology gateways** for robotics, quantum, BCI, XR, IoT, laboratory systems, space, SIEM/cybersecurity, biotechnology, materials, energy, digital twins and advanced computing. The dashboard can inspect and invoke configured gateways; remote endpoints require HTTPS and bearer tokens, while device-affecting operations require explicit operator approval. An authenticated local reference gateway is included for protocol testing; it is simulation-only and never controls hardware. See [gateway configuration](.env.example) and [implementation status](docs/IMPLEMENTATION_STATUS.md).
 - Multi-user identity with one-time administrator bootstrap, PBKDF2 password hashing, expiring/revocable bearer sessions, admin user provisioning, account disable and viewer/operator/admin role enforcement.
 - Workspace isolation with a separate SQLite application database per tenant, workspace-scoped user administration and a worker that processes all tenants.
 - Full-workspace backup/restore covering central identities and all existing tenant databases.
@@ -48,6 +48,17 @@ The AI agent endpoint can execute only registered tools that do not require expl
 AI and AGI research · Agent orchestration · Robotics and Physical AI · Quantum computing · Defensive cybersecurity · Biotechnology and Bio-AI · Spatial computing/XR · Digital twins · Brain-computer interfaces · Edge AI and IoT · Nanotechnology and advanced materials · Future energy · Space technology · Neuromorphic and photonic computing.
 
 A domain appearing in the catalog does not mean its physical hardware, cloud provider, laboratory system or specialist software is already integrated. See [implementation status](docs/IMPLEMENTATION_STATUS.md) for the exact boundary.
+
+## Local gateway protocol simulator
+
+Install NEXORA-X, set a strong local gateway token, and start the simulator in a separate terminal:
+
+```powershell
+$env:NEXORA_REFERENCE_GATEWAY_TOKEN = (python -c "import secrets; print(secrets.token_urlsafe(48))")
+nexora-reference-gateway
+```
+
+In the NEXORA-X API environment, set `NEXORA_BRIDGE_ROBOTICS_URL=http://127.0.0.1:9000` and `NEXORA_BRIDGE_ROBOTICS_TOKEN` to the same token, then restart the API. Repeat for other providers as needed. The simulator validates the same provider/operation contract and returns explicit `simulation` / `executed=false` results; it is not a hardware driver.
 
 ## Requirements
 
