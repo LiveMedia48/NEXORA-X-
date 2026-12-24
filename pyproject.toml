@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "nexora-x"
-version = "0.27.0"
+version = "0.28.0"
 description = "A modular future-technology research and development ecosystem."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -25,6 +25,7 @@ dependencies = [
 nexora-db = "nexora.storage.maintenance:main"
 nexora-worker = "nexora.agents.worker:main"
 nexora-reference-gateway = "nexora.integrations.reference_gateway:main"
+nexora-load-test = "nexora.diagnostics.load_test:main"
 
 [project.optional-dependencies]
 dev = ["pytest>=9.0.3,<10.0", "httpx>=0.27,<1.0"]

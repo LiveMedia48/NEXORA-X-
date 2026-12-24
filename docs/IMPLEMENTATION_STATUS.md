@@ -27,7 +27,7 @@ This page describes the actual behavior present in the repository. "Implemented"
 - Production mode disables Swagger UI, ReDoc and the OpenAPI schema endpoints; startup validation enforces the API token before serving traffic.
 - Authenticated Prometheus-compatible HTTP request counters and latency histograms, labelled by route template to avoid exposing path identifiers.
 - `/ready` readiness endpoint runs SQLite quick-integrity and foreign-key checks and returns HTTP 503 when the database is unhealthy; `/health` remains a lightweight liveness check. Metrics are process-local; aggregate collection across multiple workers requires an external metrics backend or scraping each worker.
-- Windows PowerShell setup, run and test scripts.
+- Windows PowerShell setup, run and test scripts. A bounded read-only HTTP load-test CLI validates HTTP(S) targets, caps request/concurrency/timeout values, reports status and latency percentiles, and never sends mutating methods.
 - Docker image runs as a non-root user; Compose binds to localhost, uses a persistent database volume and requires a production API token. API and worker containers use read-only root filesystems, drop all Linux capabilities, prohibit privilege escalation and enforce CPU, memory and PID limits; the worker explicitly runs as UID/GID 10001. Redis also has bounded CPU, memory and PID resources.
 
 ### AI and agent execution

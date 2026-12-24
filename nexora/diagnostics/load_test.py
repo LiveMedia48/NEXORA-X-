@@ -68,6 +68,7 @@ def run_load_test(
         except (URLError, TimeoutError, OSError) as exc:
             return 0, perf_counter() - started, type(exc).__name__
 
+    wall_started = perf_counter()
     durations: list[float] = []
     statuses: Counter[str] = Counter()
     errors: Counter[str] = Counter()
@@ -83,7 +84,7 @@ def run_load_test(
 
     successful = sum(count for status, count in statuses.items() if status.startswith("2"))
     failed = requests - successful
-    total_seconds = sum(durations)
+    elapsed_seconds = perf_counter() - wall_started
     return {
         "target": target,
         "method": "GET",
@@ -100,7 +101,7 @@ def run_load_test(
             "p95": round(_percentile(durations, 95) * 1000, 2),
             "max": round(max(durations, default=0) * 1000, 2),
         },
-        "elapsed_seconds": round(total_seconds, 3),
+        "elapsed_seconds": round(elapsed_seconds, 3),
         "note": "Read-only GET requests; results are a smoke/load signal, not a capacity certification.",
     }
 

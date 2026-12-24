@@ -6,6 +6,7 @@
 - Dropped all Linux capabilities from API, worker and Redis containers and retained no-new-privileges enforcement.
 - Made the worker explicitly run as the unprivileged image account (UID/GID 10001), with an init process and read-only root filesystem.
 - Added CI assertions that validate the production worker's effective Compose security and resource configuration.
+- Added a bounded, read-only HTTP load-test CLI with request limits, status accounting, transport-error reporting and latency percentiles.
 
 
 ## 0.27.0 — 2026-12-24

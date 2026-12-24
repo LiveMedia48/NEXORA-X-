@@ -111,3 +111,15 @@ Before each release:
 ## 9. Capability and safety boundary
 
 The included robotics, quantum, EEG/BCI, IoT, spatial/XR, biotechnology, materials, photonics and orbital components are local research calculations or simulators as documented. They do not operate physical devices, diagnose medical conditions, perform certified engineering, or provide mission-grade control. Production connections require authorized vendor SDKs, hardware, credentials, safety interlocks and domain validation. Multi-host worker coordination, centralized secrets, live database encryption-at-rest, external SIEM/EDR, and independent security certification are not supplied by this repository.
+
+
+## Bounded HTTP load test
+
+Install the project, then run a read-only GET test against an endpoint you own:
+
+```powershell
+$env:API_ACCESS_TOKEN = "[your operator token]"
+nexora-load-test --url http://127.0.0.1:8000/health --requests 1000 --concurrency 20 --timeout 5
+```
+
+The default target is the unauthenticated liveness endpoint. For authenticated routes, the tool reads the bearer token from the environment variable named by `--token-env` (default: `API_ACCESS_TOKEN`). It only issues GET requests and limits runs to 100,000 requests, 128 concurrent workers and a 60-second per-request timeout. Treat results as an initial load signal, not a capacity certification; run against a staging deployment and monitor server, database and Redis resources.
