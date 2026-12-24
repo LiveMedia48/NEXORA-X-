@@ -81,8 +81,9 @@ def test_mqtt_username_requires_password_reference():
  with pytest.raises(ValueError,match="password_env"):
   drivers.DeviceConfig.parse({"id":"broker","domain":"edge-iot","driver":"mqtt","endpoint":"mqtts://broker.example","settings":{"topic_prefix":"nexora/","username":"device"}})
 
-def test_hardware_domain_allowlist_matches_all_fourteen_catalog_domains():
- assert drivers.DOMAINS == {item["id"] for item in list_capabilities()}
+def test_hardware_domain_allowlist_matches_catalog_and_pro_av_extension():
+ assert drivers.DOMAINS - {"pro-av"} == {item["id"] for item in list_capabilities()}
+ assert "pro-av" in drivers.DOMAINS
  for domain in drivers.DOMAINS:
   cfg=drivers.DeviceConfig.parse({"id":"device-"+domain,"domain":domain,"driver":"serial-json","endpoint":"COM3"})
   assert cfg.domain==domain
@@ -246,3 +247,71 @@ def test_can_denied_transmit_does_not_open_bus(monkeypatch):
  with pytest.raises(PermissionError):
   drivers.CanBusDriver().execute(d,"send",{"arbitration_id":291,"data":[1]},False)
  assert opened==[]
+
+
+
+def test_osc_udp_config_and_allowlist(monkeypatch):
+ d = drivers.DeviceConfig.parse({
+  "id":"osc-console","domain":"pro-av","driver":"osc-udp",
+  "endpoint":"udp://192.0.2.20:9000",
+  "settings":{"allow_writes":True,"address_allowlist":["/console/mute","/console/fader"]}
+ })
+ assert d.endpoint == "192.0.2.20" and d.port == 9000
+ impl = drivers.OscUdpDriver()
+ with pytest.raises(PermissionError, match="allow-list"):
+  impl.execute(d,"send",{"address":"/system/shutdown","args":[]},True)
+ with pytest.raises(PermissionError, match="approval"):
+  impl.execute(d,"send",{"address":"/console/mute","args":[1]},False)
+
+
+def test_artnet_packet_format_and_universe_allowlist(monkeypatch):
+ d = drivers.DeviceConfig.parse({
+  "id":"lighting-node","domain":"pro-av","driver":"artnet","endpoint":"192.0.2.30",
+  "settings":{"allow_writes":True,"universe_allowlist":[0,1]}
+ })
+ assert d.port == 6454
+ sent = {}
+ class FakeSocket:
+  def __enter__(self): return self
+  def __exit__(self,*args): return False
+  def settimeout(self,value): pass
+  def sendto(self,packet,address):
+   sent["packet"],sent["address"]=packet,address
+   return len(packet)
+ monkeypatch.setattr("socket.socket",lambda *args,**kwargs:FakeSocket())
+ result=drivers.ArtNetDriver().execute(d,"send_dmx",{"universe":1,"values":[0,255]},True)
+ assert result["delivery"]=="unconfirmed_udp_send"
+ assert sent["packet"].startswith(b"Art-Net\\x00")
+ assert sent["packet"][8:10] == (0x5000).to_bytes(2,"little")
+ assert sent["address"] == ("192.0.2.30",6454)
+ with pytest.raises(PermissionError,match="universe"):
+  drivers.ArtNetDriver().execute(d,"send_dmx",{"universe":2,"values":[0,0]},True)
+
+
+def test_midi_requires_allowlisted_message_and_explicit_approval(monkeypatch):
+ d=drivers.DeviceConfig.parse({
+  "id":"midi-out","domain":"pro-av","driver":"midi","endpoint":"USB MIDI Interface",
+  "settings":{"allow_writes":True,"message_allowlist":["control_change"]}
+ })
+ with pytest.raises(PermissionError,match="message type"):
+  drivers.MidiDriver().execute(d,"send",{"type":"note_on","note":60,"velocity":100},True)
+ with pytest.raises(PermissionError,match="approval"):
+  drivers.MidiDriver().execute(d,"send",{"type":"control_change","control":7,"value":100},False)
+
+
+def test_av_udp_delivery_is_never_reported_as_confirmed(monkeypatch):
+ d=drivers.DeviceConfig.parse({
+  "id":"lighting-node","domain":"pro-av","driver":"artnet","endpoint":"192.0.2.30",
+  "settings":{"allow_writes":True,"universe_allowlist":[1]}
+ })
+ class FakeSocket:
+  def __enter__(self): return self
+  def __exit__(self,*args): return False
+  def settimeout(self,value): pass
+  def sendto(self,packet,address): return len(packet)
+ monkeypatch.setattr("socket.socket",lambda *args,**kwargs:FakeSocket())
+ monkeypatch.setattr(drivers,"get_device",lambda device_id:d)
+ result=drivers.execute_device("lighting-node","send_dmx",{"universe":1,"values":[0,0]},True)
+ assert result["executed"] is True
+ assert result["hardware_connected"] is False
+ assert result["delivery_confirmed"] is False
