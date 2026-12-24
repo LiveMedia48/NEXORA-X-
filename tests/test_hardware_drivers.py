@@ -1,0 +1,65 @@
+import json
+import pytest
+from nexora.hardware import drivers
+
+def test_device_config_validates_domains_protocols_and_tcp_port():
+ d=drivers.DeviceConfig.parse({"id":"plc-1","domain":"iot","driver":"modbus-tcp","endpoint":"10.0.0.4","port":502})
+ assert d.port==502 and d.unit_id==1
+ with pytest.raises(ValueError): drivers.DeviceConfig.parse({"id":"bad","domain":"unknown","driver":"modbus-tcp","endpoint":"x","port":502})
+ with pytest.raises(ValueError): drivers.DeviceConfig.parse({"id":"plc","domain":"iot","driver":"modbus-tcp","endpoint":"x"})
+
+def test_configured_devices_reject_duplicate_ids_and_large_configs(monkeypatch):
+ monkeypatch.setenv("NEXORA_HARDWARE_DEVICES",json.dumps([
+  {"id":"same","domain":"iot","driver":"serial-json","endpoint":"COM3"},
+  {"id":"same","domain":"lab","driver":"serial-json","endpoint":"COM4"}]))
+ with pytest.raises(RuntimeError,match="unique"): drivers.configured_devices()
+ monkeypatch.setenv("NEXORA_HARDWARE_DEVICES","[]")
+ assert drivers.configured_devices()==[]
+
+def test_serial_requires_explicit_device_path():
+ with pytest.raises(ValueError): drivers.DeviceConfig.parse({"id":"s","domain":"iot","driver":"serial-json","endpoint":"auto"})
+
+def test_http_device_requires_tls():
+ with pytest.raises(ValueError,match="HTTPS"): drivers.DeviceConfig.parse({"id":"edge","domain":"iot","driver":"http-json","endpoint":"http://10.0.0.2"})
+
+def test_scpi_query_allowlist_and_write_approval(monkeypatch):
+ d=drivers.DeviceConfig.parse({"id":"psu","domain":"energy","driver":"scpi-tcp","endpoint":"10.0.0.5","port":5025})
+ calls=[]
+ monkeypatch.setattr(drivers.ScpiTcpDriver,"_exchange",lambda self,dev,cmd: calls.append(cmd) or "OK")
+ driver=drivers.ScpiTcpDriver()
+ assert driver.execute(d,"scpi",{"command":"*IDN?"},False)["response"]=="OK"
+ with pytest.raises(ValueError,match="allow-listed"): driver.execute(d,"scpi",{"command":"SYST:REMOTE"},True)
+ with pytest.raises(PermissionError): driver.execute(d,"scpi",{"command":"OUTP ON"},False)
+ assert driver.execute(d,"scpi",{"command":"OUTP ON"},True)["response"]=="OK"
+ assert calls==["*IDN?","OUTP ON"]
+
+def test_modbus_writes_require_approval_and_bound_values(monkeypatch):
+ d=drivers.DeviceConfig.parse({"id":"plc","domain":"iot","driver":"modbus-tcp","endpoint":"10.0.0.4","port":502})
+ class Reply:
+  def isError(self): return False
+  registers=[123]
+ class Client:
+  def __init__(self,*a,**k): pass
+  def connect(self): return True
+  def close(self): pass
+  def read_holding_registers(self,*a,**k): return Reply()
+  def write_registers(self,*a,**k): return Reply()
+ monkeypatch.setattr(drivers,"_DRIVER_IMPL",{**drivers._DRIVER_IMPL,"modbus-tcp":type("D",(),{"_client":lambda self,d:Client()})()})
+ impl=drivers._DRIVER_IMPL["modbus-tcp"]
+ assert impl.execute(d,"read_holding",{"address":0,"count":1},False)["data"]==[123]
+ with pytest.raises(PermissionError): impl.execute(d,"write_registers",{"address":0,"values":[1]},False)
+
+def test_opcua_node_allowlist_and_approval():
+ d=drivers.DeviceConfig.parse({"id":"plc","domain":"energy","driver":"opcua","endpoint":"opc.tcp://10.0.0.3:4840","settings":{"node_allowlist":["ns=2;s=Pump.Speed"]}})
+ impl=drivers.OpcUaDriver()
+ with pytest.raises(PermissionError): impl.execute(d,"read",{"node_id":"ns=2;s=Pump.Other"},False)
+ with pytest.raises(PermissionError): impl.execute(d,"write",{"node_id":"ns=2;s=Pump.Speed","value":3},False)
+
+def test_device_registry_status_does_not_connect(monkeypatch):
+ monkeypatch.setenv("NEXORA_HARDWARE_DEVICES",json.dumps([{"id":"robot","domain":"robotics","driver":"serial-json","endpoint":"COM4"}]))
+ monkeypatch.setattr(drivers.SerialJsonDriver,"health",lambda *a: (_ for _ in ()).throw(AssertionError("must not connect")))
+ assert drivers.device_status()[0]["connection"]=="not_checked"
+
+def test_get_device_rejects_disabled(monkeypatch):
+ monkeypatch.setenv("NEXORA_HARDWARE_DEVICES",json.dumps([{"id":"disabled","domain":"iot","driver":"serial-json","endpoint":"COM3","enabled":False}]))
+ with pytest.raises(KeyError): drivers.get_device("disabled")
