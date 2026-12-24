@@ -1,0 +1,410 @@
+"""Operator-configured physical-device transports.
+
+No discovery scans or device commands occur at import/startup. Device endpoints and
+allow-lists come only from NEXORA_HARDWARE_DEVICES (operator-controlled config).
+"""
+from __future__ import annotations
+
+import importlib.metadata
+import json
+import math
+import os
+import re
+import socket
+import threading
+import time
+from dataclasses import dataclass, field
+from typing import Any, Protocol
+from urllib.parse import urlparse
+
+from nexora.config import settings
+
+DOMAINS = frozenset({
+    "robotics", "quantum", "bci", "xr", "iot", "lab", "space", "siem",
+    "cybersecurity", "biotech", "materials", "energy", "digital-twins",
+    "advanced-computing",
+})
+DRIVERS = frozenset({"modbus-tcp", "mqtt", "opcua", "scpi-tcp", "serial-json", "http-json", "plugin"})
+_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
+_NODE = re.compile(r"^[A-Za-z0-9_:/;.= -]{1,240}$")
+_SCPI_SAFE = frozenset({"*IDN?", "*OPC?", "*STB?", "SYST:ERR?", "MEAS:VOLT?", "MEAS:CURR?", "MEAS:POW?", "OUTP?", "SYST:VERS?"})
+_SCPI_WRITE = re.compile(r"^(?:OUTP (?:ON|OFF)|VOLT(?:age)? [0-9]{1,5}(?:\.[0-9]{1,4})?|CURR(?:ent)? [0-9]{1,5}(?:\.[0-9]{1,4})?)$", re.I)
+
+
+class HardwareError(RuntimeError):
+    """Safe, sanitized device error."""
+
+
+@dataclass(frozen=True)
+class DeviceConfig:
+    device_id: str
+    domain: str
+    driver: str
+    endpoint: str
+    port: int | None = None
+    timeout_seconds: float = 3.0
+    unit_id: int = 1
+    enabled: bool = True
+    settings: dict[str, Any] = field(default_factory=dict)
+
+    @classmethod
+    def parse(cls, raw: Any) -> "DeviceConfig":
+        if not isinstance(raw, dict):
+            raise ValueError("Each hardware device must be an object")
+        device_id, domain, driver, endpoint = (raw.get(k) for k in ("id", "domain", "driver", "endpoint"))
+        if not isinstance(device_id, str) or not _ID.fullmatch(device_id):
+            raise ValueError("Hardware device id is invalid")
+        if domain not in DOMAINS or driver not in DRIVERS:
+            raise ValueError("Hardware domain or driver is unsupported")
+        if not isinstance(endpoint, str) or not endpoint or len(endpoint) > 512:
+            raise ValueError("Hardware endpoint is required")
+        port = raw.get("port")
+        if port is not None and (not isinstance(port, int) or isinstance(port, bool) or not 1 <= port <= 65535):
+            raise ValueError("Hardware port must be between 1 and 65535")
+        timeout = raw.get("timeout_seconds", 3.0)
+        if not isinstance(timeout, (int, float)) or isinstance(timeout, bool) or not 0.2 <= timeout <= 15:
+            raise ValueError("Hardware timeout must be between 0.2 and 15 seconds")
+        unit = raw.get("unit_id", 1)
+        if not isinstance(unit, int) or isinstance(unit, bool) or not 0 <= unit <= 247:
+            raise ValueError("Modbus unit_id must be between 0 and 247")
+        options = raw.get("settings", {})
+        if not isinstance(options, dict) or len(json.dumps(options)) > 8192:
+            raise ValueError("Hardware settings must be a small JSON object")
+        if driver in {"modbus-tcp", "scpi-tcp"}:
+            parsed = urlparse("tcp://" + endpoint if "://" not in endpoint else endpoint)
+            if parsed.scheme != "tcp" or not parsed.hostname or parsed.username or parsed.password or parsed.path not in ("", "/"):
+                raise ValueError("TCP hardware endpoint must be a host name or IP address")
+            if port is None:
+                port = parsed.port
+            if port is None:
+                raise ValueError("TCP hardware port is required")
+        if driver == "serial-json" and not endpoint.startswith(("/dev/", "COM")):
+            raise ValueError("Serial endpoint must be an explicit /dev path or COM port")
+        if driver == "http-json":
+            parsed = urlparse(endpoint)
+            if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
+                raise ValueError("Hardware HTTP endpoint must be HTTPS without embedded credentials")
+        return cls(device_id, domain, driver, endpoint, port, float(timeout), unit,
+                   bool(raw.get("enabled", True)), dict(options))
+
+
+class DeviceDriver(Protocol):
+    def health(self, device: DeviceConfig) -> dict[str, Any]: ...
+    def capabilities(self, device: DeviceConfig) -> dict[str, Any]: ...
+    def execute(self, device: DeviceConfig, operation: str, payload: dict[str, Any], approved: bool) -> dict[str, Any]: ...
+
+
+def _bounded_int(value: Any, name: str, minimum: int, maximum: int) -> int:
+    if not isinstance(value, int) or isinstance(value, bool) or not minimum <= value <= maximum:
+        raise ValueError(f"{name} must be an integer from {minimum} to {maximum}")
+    return value
+
+
+def _bounded_values(value: Any, max_count: int = 125) -> list[int]:
+    if not isinstance(value, list) or not 1 <= len(value) <= max_count:
+        raise ValueError(f"values must contain 1 to {max_count} integers")
+    return [_bounded_int(item, "register value", 0, 65535) for item in value]
+
+
+def _approved(approved: bool) -> None:
+    if not approved:
+        raise PermissionError("Physical device writes require explicit operator approval")
+
+
+class ModbusTcpDriver:
+    def _client(self, d: DeviceConfig):
+        try:
+            from pymodbus.client import ModbusTcpClient
+        except ImportError as exc:
+            raise HardwareError("Install NEXORA-X hardware extras: modbus") from exc
+        return ModbusTcpClient(d.endpoint, port=d.port, timeout=d.timeout_seconds)
+
+    def health(self, d):
+        client = self._client(d)
+        try:
+            ok = client.connect()
+            return {"reachable": bool(ok), "protocol": "Modbus TCP"}
+        finally:
+            client.close()
+
+    def capabilities(self, d):
+        return {"protocol": "Modbus TCP", "operations": ["read_holding", "read_input", "read_coils", "write_registers", "write_coil"], "unit_id": d.unit_id}
+
+    def execute(self, d, operation, payload, approved):
+        if operation not in self.capabilities(d)["operations"]:
+            raise ValueError("Unsupported Modbus operation")
+        address = _bounded_int(payload.get("address"), "address", 0, 65535)
+        client = self._client(d)
+        try:
+            if not client.connect():
+                raise HardwareError("Modbus TCP device is unreachable")
+            kwargs = {"device_id": d.unit_id}
+            if operation in {"read_holding", "read_input", "read_coils"}:
+                count = _bounded_int(payload.get("count", 1), "count", 1, 125 if operation != "read_coils" else 2000)
+                method = {"read_holding": client.read_holding_registers, "read_input": client.read_input_registers, "read_coils": client.read_coils}[operation]
+                result = method(address, count=count, **kwargs)
+            elif operation == "write_registers":
+                _approved(approved)
+                values = _bounded_values(payload.get("values"))
+                result = client.write_registers(address, values, **kwargs)
+            else:
+                _approved(approved)
+                value = payload.get("value")
+                if not isinstance(value, bool):
+                    raise ValueError("coil value must be boolean")
+                result = client.write_coil(address, value, **kwargs)
+            if result.isError():
+                raise HardwareError("Modbus device returned an error response")
+            data = getattr(result, "registers", getattr(result, "bits", None))
+            return {"protocol": "Modbus TCP", "operation": operation, "address": address, "data": data}
+        finally:
+            client.close()
+
+
+class ScpiTcpDriver:
+    def _exchange(self, d: DeviceConfig, command: str) -> str:
+        with socket.create_connection((d.endpoint, int(d.port)), timeout=d.timeout_seconds) as sock:
+            sock.settimeout(d.timeout_seconds)
+            sock.sendall((command + "\n").encode("ascii"))
+            data = bytearray()
+            while len(data) < 4096:
+                chunk = sock.recv(1024)
+                if not chunk:
+                    break
+                data.extend(chunk)
+                if b"\n" in chunk:
+                    break
+            return data.decode("ascii", errors="strict").strip()
+
+    def health(self, d):
+        return {"reachable": bool(self._exchange(d, "*IDN?")), "protocol": "SCPI over TCP"}
+    def capabilities(self, d):
+        return {"protocol": "SCPI over TCP", "query_allowlist": sorted(_SCPI_SAFE), "write_pattern": "OUTP ON/OFF, VOLT, CURR (explicit approval required)"}
+    def execute(self, d, operation, payload, approved):
+        if operation != "scpi":
+            raise ValueError("SCPI driver supports only scpi operation")
+        command = payload.get("command")
+        if not isinstance(command, str) or len(command) > 80 or any(ord(ch) < 32 for ch in command):
+            raise ValueError("SCPI command is invalid")
+        command = command.strip().upper()
+        if command not in _SCPI_SAFE:
+            if not _SCPI_WRITE.fullmatch(command):
+                raise ValueError("SCPI command is not allow-listed")
+            _approved(approved)
+        return {"protocol": "SCPI over TCP", "command": command, "response": self._exchange(d, command)}
+
+
+class SerialJsonDriver:
+    def _exchange(self, d: DeviceConfig, payload: dict[str, Any]) -> dict[str, Any]:
+        try:
+            import serial
+        except ImportError as exc:
+            raise HardwareError("Install NEXORA-X hardware extras: serial") from exc
+        with serial.Serial(d.endpoint, baudrate=int(d.settings.get("baudrate", 115200)),
+                           timeout=d.timeout_seconds, write_timeout=d.timeout_seconds) as port:
+            port.write((json.dumps(payload, separators=(",", ":")) + "\n").encode())
+            line = port.readline(8193)
+        if not line or len(line) > 8192:
+            raise HardwareError("Serial device did not return a bounded response")
+        try:
+            response = json.loads(line)
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise HardwareError("Serial device returned invalid JSON") from exc
+        if not isinstance(response, dict):
+            raise HardwareError("Serial device response must be a JSON object")
+        return response
+    def health(self, d):
+        return {"reachable": self._exchange(d, {"op": "health"}).get("ok") is True, "protocol": "serial newline-delimited JSON"}
+    def capabilities(self, d):
+        return {"protocol": "serial newline-delimited JSON", "operations": ["health", "capabilities", "read", "command"], "device_contract": "JSON line request/response; vendor firmware must implement this contract"}
+    def execute(self, d, operation, payload, approved):
+        if operation not in {"health", "capabilities", "read", "command"}:
+            raise ValueError("Unsupported serial operation")
+        if operation == "command":
+            _approved(approved)
+        if len(json.dumps(payload)) > 4096:
+            raise ValueError("Serial payload is too large")
+        return self._exchange(d, {"op": operation, "payload": payload})
+
+
+class MqttDriver:
+    def _client(self, d):
+        try:
+            import paho.mqtt.client as mqtt
+        except ImportError as exc:
+            raise HardwareError("Install NEXORA-X hardware extras: mqtt") from exc
+        client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
+        username = d.settings.get("username")
+        password_env = d.settings.get("password_env")
+        if username:
+            password = os.getenv(str(password_env), "") if password_env else ""
+            client.username_pw_set(username, password)
+        if d.endpoint.startswith("mqtts://"):
+            client.tls_set()
+        return client
+    def _connect(self, d):
+        parsed = urlparse(d.endpoint)
+        if parsed.scheme not in {"mqtt", "mqtts"} or not parsed.hostname:
+            raise ValueError("MQTT endpoint must use mqtt:// or mqtts://")
+        client = self._client(d)
+        client.connect(parsed.hostname, parsed.port or (8883 if parsed.scheme == "mqtts" else 1883), int(d.timeout_seconds))
+        client.loop_start()
+        return client
+    def health(self, d):
+        client = self._connect(d)
+        try: return {"reachable": client.is_connected(), "protocol": "MQTT"}
+        finally: client.loop_stop(); client.disconnect()
+    def capabilities(self, d):
+        return {"protocol": "MQTT", "operations": ["publish"], "topic_prefix": d.settings.get("topic_prefix", "")}
+    def execute(self, d, operation, payload, approved):
+        if operation != "publish": raise ValueError("MQTT driver supports publish only")
+        _approved(approved)
+        topic, body = payload.get("topic"), payload.get("message")
+        prefix = str(d.settings.get("topic_prefix", ""))
+        if not isinstance(topic, str) or not topic.startswith(prefix) or len(topic) > 256 or "+" in topic or "#" in topic:
+            raise ValueError("MQTT topic must be within the configured topic prefix")
+        if not isinstance(body, dict) or len(json.dumps(body)) > 8192:
+            raise ValueError("MQTT message must be a bounded JSON object")
+        client = self._connect(d)
+        try:
+            info = client.publish(topic, json.dumps(body), qos=1, retain=False)
+            info.wait_for_publish(timeout=d.timeout_seconds)
+            if not info.is_published(): raise HardwareError("MQTT publish was not acknowledged")
+            return {"protocol": "MQTT", "topic": topic, "published": True}
+        finally: client.loop_stop(); client.disconnect()
+
+
+class OpcUaDriver:
+    def _client(self, d):
+        try:
+            from asyncua.sync import Client
+        except ImportError as exc:
+            raise HardwareError("Install NEXORA-X hardware extras: opcua") from exc
+        return Client(d.endpoint, timeout=d.timeout_seconds)
+    def health(self, d):
+        client=self._client(d)
+        try:
+            client.connect()
+            return {"reachable": True, "protocol": "OPC UA"}
+        finally:
+            try: client.disconnect()
+            except Exception: pass
+    def capabilities(self, d):
+        return {"protocol":"OPC UA","operations":["read","write"],"node_allowlist":d.settings.get("node_allowlist",[])}
+    def execute(self,d,operation,payload,approved):
+        if operation not in {"read","write"}: raise ValueError("Unsupported OPC UA operation")
+        node_id=payload.get("node_id")
+        allowed=d.settings.get("node_allowlist",[])
+        if not isinstance(node_id,str) or node_id not in allowed or not _NODE.fullmatch(node_id):
+            raise PermissionError("OPC UA node is not in the configured allow-list")
+        client=self._client(d)
+        try:
+            client.connect()
+            node=client.get_node(node_id)
+            if operation=="read": value=node.read_value()
+            else:
+                _approved(approved)
+                value=payload.get("value")
+                if not isinstance(value,(str,int,float,bool)) or isinstance(value,float) and not math.isfinite(value):
+                    raise ValueError("OPC UA write value must be a finite scalar")
+                node.write_value(value)
+            return {"protocol":"OPC UA","operation":operation,"node_id":node_id,"value":value}
+        finally:
+            try: client.disconnect()
+            except Exception: pass
+
+
+class HttpJsonDriver:
+    def health(self,d):
+        return self.execute(d,"health",{},False)
+    def capabilities(self,d):
+        return {"protocol":"HTTPS JSON device API","operations":["health","read","command"]}
+    def execute(self,d,operation,payload,approved):
+        import httpx
+        if operation not in {"health","read","command"}: raise ValueError("Unsupported HTTP device operation")
+        if operation=="command": _approved(approved)
+        token_env=d.settings.get("token_env")
+        token=os.getenv(str(token_env),"") if token_env else ""
+        if not token: raise HardwareError("HTTP device API token is not configured")
+        with httpx.Client(timeout=d.timeout_seconds,verify=True,follow_redirects=False,trust_env=False) as client:
+            response=client.post(d.endpoint.rstrip("/")+"/v1/"+operation,json=payload,
+                                 headers={"Authorization":"Bearer "+token,"Accept":"application/json"})
+        if not 200<=response.status_code<300: raise HardwareError(f"HTTP device API returned {response.status_code}")
+        data=response.json()
+        if not isinstance(data,dict): raise HardwareError("HTTP device response must be a JSON object")
+        return {"protocol":"HTTPS JSON device API","operation":operation,"result":data}
+
+
+class PluginDriver:
+    """Vendor drivers register via the nexora.hardware.drivers entry-point group."""
+    def __init__(self):
+        self._plugins={}
+        for entry in importlib.metadata.entry_points(group="nexora.hardware.drivers"):
+            if entry.name in self._plugins: raise RuntimeError("Duplicate hardware driver plugin")
+            factory=entry.load()
+            self._plugins[entry.name]=factory()
+    def _get(self,d):
+        name=str(d.settings.get("plugin",""))
+        if name not in self._plugins: raise HardwareError("Configured vendor hardware plugin is not installed")
+        return self._plugins[name]
+    def health(self,d): return self._get(d).health(d)
+    def capabilities(self,d): return self._get(d).capabilities(d)
+    def execute(self,d,operation,payload,approved): return self._get(d).execute(d,operation,payload,approved)
+
+
+_DRIVER_IMPL={"modbus-tcp":ModbusTcpDriver(),"scpi-tcp":ScpiTcpDriver(),
+              "serial-json":SerialJsonDriver(),"mqtt":MqttDriver(),
+              "opcua":OpcUaDriver(),"http-json":HttpJsonDriver(),"plugin":PluginDriver()}
+
+
+def configured_devices() -> list[DeviceConfig]:
+    raw=os.getenv("NEXORA_HARDWARE_DEVICES")
+    if raw is None: raw=getattr(settings,"hardware_devices_json","[]")
+    try: items=json.loads(raw or "[]")
+    except json.JSONDecodeError as exc: raise RuntimeError("NEXORA_HARDWARE_DEVICES must be valid JSON") from exc
+    if not isinstance(items,list) or len(items)>128: raise RuntimeError("Hardware configuration must be an array of at most 128 devices")
+    devices=[DeviceConfig.parse(item) for item in items]
+    ids=[d.device_id for d in devices]
+    if len(ids)!=len(set(ids)): raise RuntimeError("Hardware device ids must be unique")
+    return devices
+
+
+def device_status() -> list[dict[str,Any]]:
+    return [{"device_id":d.device_id,"domain":d.domain,"driver":d.driver,
+             "configured":True,"enabled":d.enabled,"connection":"not_checked"}
+            for d in configured_devices()]
+
+
+def get_device(device_id: str) -> DeviceConfig:
+    for d in configured_devices():
+        if d.device_id==device_id and d.enabled: return d
+    raise KeyError("Hardware device not found or disabled")
+
+
+def device_health(device_id: str) -> dict[str,Any]:
+    d=get_device(device_id)
+    try: result=_DRIVER_IMPL[d.driver].health(d)
+    except (HardwareError,ValueError,PermissionError): raise
+    except Exception as exc: raise HardwareError("Hardware health check failed") from exc
+    return {"device_id":d.device_id,"domain":d.domain,"driver":d.driver,
+            "hardware_connected":bool(result.get("reachable")),"result":result}
+
+
+def device_capabilities(device_id: str) -> dict[str,Any]:
+    d=get_device(device_id)
+    return {"device_id":d.device_id,"domain":d.domain,"driver":d.driver,
+            "hardware_connected":"not_checked","capabilities":_DRIVER_IMPL[d.driver].capabilities(d)}
+
+
+def execute_device(device_id: str, operation: str, payload: dict[str,Any], approved: bool=False) -> dict[str,Any]:
+    d=get_device(device_id)
+    if not isinstance(payload,dict) or len(json.dumps(payload))>16384: raise ValueError("Device payload must be a JSON object under 16 KiB")
+    started=time.monotonic()
+    try:
+        result=_DRIVER_IMPL[d.driver].execute(d,operation,payload,approved)
+    except (HardwareError,ValueError,PermissionError): raise
+    except (OSError,TimeoutError,ConnectionError) as exc: raise HardwareError("Hardware transport failed") from exc
+    except Exception as exc: raise HardwareError("Hardware driver operation failed") from exc
+    return {"device_id":d.device_id,"domain":d.domain,"driver":d.driver,
+            "operation":operation,"hardware_connected":True,"executed":True,
+            "duration_ms":round((time.monotonic()-started)*1000,2),"result":result}
