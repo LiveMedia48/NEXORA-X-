@@ -24,6 +24,7 @@ dependencies = [
 [project.scripts]
 nexora-db = "nexora.storage.maintenance:main"
 nexora-worker = "nexora.agents.worker:main"
+nexora-reference-gateway = "nexora.integrations.reference_gateway:main"
 
 [project.optional-dependencies]
 dev = ["pytest>=9.0.3,<10.0", "httpx>=0.27,<1.0"]
