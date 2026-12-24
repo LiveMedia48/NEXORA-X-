@@ -3,7 +3,7 @@ from fastapi.testclient import TestClient
 
 from nexora.main import app
 from nexora.hardware import drivers
-from nexora.api.routes import _authorize_hardware_workspace
+from nexora.api.routes import _authorize_hardware_workspace, _authorize_hardware_write_approval
 from fastapi import HTTPException
 
 
@@ -80,3 +80,14 @@ def test_hardware_workspace_access_isolation(monkeypatch):
         assert False, "cross-workspace device access must be denied"
     except HTTPException as exc:
         assert exc.status_code == 404
+
+
+
+def test_only_admin_can_approve_physical_hardware_writes():
+    assert _authorize_hardware_write_approval({"role": "admin", "user_id": "admin-1"}, True) is True
+    assert _authorize_hardware_write_approval({"role": "operator", "user_id": "operator-1"}, False) is False
+    try:
+        _authorize_hardware_write_approval({"role": "operator", "user_id": "operator-1"}, True)
+        assert False, "operators must not approve their own physical write operations"
+    except HTTPException as exc:
+        assert exc.status_code == 403
