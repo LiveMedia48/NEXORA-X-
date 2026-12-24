@@ -1,3 +1,13 @@
+## [0.48.0] - 2026-12-24
+
+- Added Crossref and arXiv publication discovery with bounded HTTPS requests, redirect blocking, DTD/entity rejection and normalized metadata.
+- Added explicit import of selected publications into the workspace evidence registry with connector provenance.
+- Exposed bounded scholarly search as a read-only AI tool-agent capability.
+- Hardened native OpenAI, Anthropic, Gemini and Ollama generation adapters with bounded responses, disabled redirects and sanitized errors.
+- Added administrator-only minimal AI provider connectivity probes and dashboard controls.
+- Added deterministic regression coverage for publication discovery, AI provider transport, Qdrant adapter contracts and tool-agent integration.
+- Corrected the AI provider registry test contract to include the OpenAI-compatible provider.
+
 ## [0.47.0] - 2026-12-24
 
 - Added optional Qdrant vector backend for persistent scalable vector storage, retaining SQLite as the default.

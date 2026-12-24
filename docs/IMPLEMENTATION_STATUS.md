@@ -1,6 +1,6 @@
 # NEXORA-X implementation status
 
-Last updated: 2026-12-24 · Package version: 0.47.0
+Last updated: 2026-12-24 · Package version: 0.48.0
 
 This page describes the actual behavior present in the repository. "Implemented" means a local function or API exists and is covered by automated tests; it does not imply a live connection to external equipment or a certified engineering model.
 
@@ -54,23 +54,15 @@ Automated dashboard and API regression tests for the newest additions are pendin
 
 Automated tests for this discovery connector and its dashboard integration remain pending.
 
-## Added after 0.47.0 — implementation present; automated verification pending
+## Added in 0.48.0 — implementation present; verification status
 
-- Hardened native OpenAI, Anthropic, Gemini and Ollama generation adapters with a shared JSON HTTP client, disabled redirects, bounded response bodies, explicit timeouts, strict prompt/model validation and sanitized provider errors.
+- Crossref and arXiv discovery use fixed HTTPS endpoints, disabled redirects, 2 MiB response caps, bounded query/result limits and normalized source metadata. XML DTD/entity declarations are rejected.
+- Selected search results can be imported into the workspace evidence registry with Crossref/arXiv provenance. AI tool agents can invoke the same connectors through a read-only tool capped at five results; inputs are validated again inside the tool handler.
+- Native OpenAI, Anthropic, Gemini and Ollama generation requests use a shared bounded HTTP client with redirects disabled, explicit timeouts, prompt/model validation and sanitized errors.
+- Administrator-only provider probes make one fixed minimal generation request, record latency/error class and do not return generated output. Provider probes may incur API usage charges.
+- Added deterministic tests for Crossref/arXiv normalization and parsing, Qdrant request contracts, provider transport and AI tool-agent publication search.
 
-Automated regression verification for the hardened provider adapters is pending.
-
-## Added after 0.47.0 — implementation present; automated verification pending
-
-- Added an administrator-only explicit AI provider probe endpoint and dashboard control. It sends one fixed minimal prompt, records latency/error class, and reports reachability without returning generated content. Probes can incur provider usage charges.
-
-Automated regression verification for the provider probe is pending.
-
-## Added after 0.47.0 — implementation present; automated verification pending
-
-- Added the bounded Crossref/arXiv search connector to the AI tool-agent registry as a read-only, no-approval tool. The schema caps results at five and explicitly marks retrieved abstracts as untrusted source text.
-
-Automated regression verification for this agent-tool integration is pending.
+The latest automated CI run must be checked before treating this release as verified. Live Crossref/arXiv service reachability, provider credentials/model access and live Qdrant availability remain deployment checks.
 
 ## Implemented and testable locally
 
