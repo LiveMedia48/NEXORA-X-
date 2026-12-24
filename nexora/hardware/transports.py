@@ -20,6 +20,7 @@ class TcpJsonDriver:
     def capabilities(self, d: DeviceConfig) -> dict[str, Any]:
         return {"protocol": "TCP/IP JSON", "operations": ["request"],
                 "command_allowlist": d.settings.get("command_allowlist", []),
+                "read_only_commands": d.settings.get("read_only_commands", []),
                 "framing": "newline-delimited JSON"}
 
     def execute(self, d: DeviceConfig, operation: str, payload: dict[str, Any], approved: bool):
@@ -107,7 +108,8 @@ class BluetoothRfcommDriver:
 
     def capabilities(self, d):
         return {"protocol": "Bluetooth Classic RFCOMM", "operations": ["request"],
-                "channel": d.port, "command_allowlist": d.settings.get("command_allowlist", [])}
+                "channel": d.port, "command_allowlist": d.settings.get("command_allowlist", []),
+                "read_only_commands": d.settings.get("read_only_commands", [])}
 
     def execute(self, d, operation, payload, approved):
         if operation != "request":
@@ -168,7 +170,8 @@ class UsbHidDriver:
 
     def capabilities(self, d):
         return {"protocol": "USB HID", "operations": ["read_report", "write_report"],
-                "vendor_product_id": d.endpoint, "writes_require_approval": True}
+                "vendor_product_id": d.endpoint, "write_report_ids": d.settings.get("write_report_ids", []),
+                "writes_require_approval": True}
 
     def execute(self, d, operation, payload, approved):
         report_id = None
