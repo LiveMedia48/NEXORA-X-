@@ -49,37 +49,37 @@ class Settings(BaseSettings):
 
     # Outbound technology gateway settings are read from the same .env file
     # as the rest of the application. Tokens remain SecretStr values.
-    bridge_robotics_url: str | None = None
-    bridge_robotics_token: SecretStr | None = None
-    bridge_quantum_url: str | None = None
-    bridge_quantum_token: SecretStr | None = None
-    bridge_bci_url: str | None = None
-    bridge_bci_token: SecretStr | None = None
-    bridge_xr_url: str | None = None
-    bridge_xr_token: SecretStr | None = None
-    bridge_iot_url: str | None = None
-    bridge_iot_token: SecretStr | None = None
-    bridge_lab_url: str | None = None
-    bridge_lab_token: SecretStr | None = None
-    bridge_space_url: str | None = None
-    bridge_space_token: SecretStr | None = None
-    bridge_siem_url: str | None = None
-    bridge_siem_token: SecretStr | None = None
-    bridge_cybersecurity_url: str | None = None
-    bridge_cybersecurity_token: SecretStr | None = None
-    bridge_biotech_url: str | None = None
-    bridge_biotech_token: SecretStr | None = None
-    bridge_materials_url: str | None = None
-    bridge_materials_token: SecretStr | None = None
-    bridge_energy_url: str | None = None
-    bridge_energy_token: SecretStr | None = None
-    bridge_digital_twins_url: str | None = None
-    bridge_digital_twins_token: SecretStr | None = None
-    bridge_advanced_computing_url: str | None = None
-    bridge_advanced_computing_token: SecretStr | None = None
-    reference_gateway_token: SecretStr | None = None
-    reference_gateway_host: str = "127.0.0.1"
-    reference_gateway_port: int = Field(default=9000, ge=1, le=65535)
+    bridge_robotics_url: str | None = Field(default=None, validation_alias="NEXORA_BRIDGE_ROBOTICS_URL")
+    bridge_robotics_token: SecretStr | None = Field(default=None, validation_alias="NEXORA_BRIDGE_ROBOTICS_TOKEN")
+    bridge_quantum_url: str | None = Field(default=None, validation_alias="NEXORA_BRIDGE_QUANTUM_URL")
+    bridge_quantum_token: SecretStr | None = Field(default=None, validation_alias="NEXORA_BRIDGE_QUANTUM_TOKEN")
+    bridge_bci_url: str | None = Field(default=None, validation_alias="NEXORA_BRIDGE_BCI_URL")
+    bridge_bci_token: SecretStr | None = Field(default=None, validation_alias="NEXORA_BRIDGE_BCI_TOKEN")
+    bridge_xr_url: str | None = Field(default=None, validation_alias="NEXORA_BRIDGE_XR_URL")
+    bridge_xr_token: SecretStr | None = Field(default=None, validation_alias="NEXORA_BRIDGE_XR_TOKEN")
+    bridge_iot_url: str | None = Field(default=None, validation_alias="NEXORA_BRIDGE_IOT_URL")
+    bridge_iot_token: SecretStr | None = Field(default=None, validation_alias="NEXORA_BRIDGE_IOT_TOKEN")
+    bridge_lab_url: str | None = Field(default=None, validation_alias="NEXORA_BRIDGE_LAB_URL")
+    bridge_lab_token: SecretStr | None = Field(default=None, validation_alias="NEXORA_BRIDGE_LAB_TOKEN")
+    bridge_space_url: str | None = Field(default=None, validation_alias="NEXORA_BRIDGE_SPACE_URL")
+    bridge_space_token: SecretStr | None = Field(default=None, validation_alias="NEXORA_BRIDGE_SPACE_TOKEN")
+    bridge_siem_url: str | None = Field(default=None, validation_alias="NEXORA_BRIDGE_SIEM_URL")
+    bridge_siem_token: SecretStr | None = Field(default=None, validation_alias="NEXORA_BRIDGE_SIEM_TOKEN")
+    bridge_cybersecurity_url: str | None = Field(default=None, validation_alias="NEXORA_BRIDGE_CYBERSECURITY_URL")
+    bridge_cybersecurity_token: SecretStr | None = Field(default=None, validation_alias="NEXORA_BRIDGE_CYBERSECURITY_TOKEN")
+    bridge_biotech_url: str | None = Field(default=None, validation_alias="NEXORA_BRIDGE_BIOTECH_URL")
+    bridge_biotech_token: SecretStr | None = Field(default=None, validation_alias="NEXORA_BRIDGE_BIOTECH_TOKEN")
+    bridge_materials_url: str | None = Field(default=None, validation_alias="NEXORA_BRIDGE_MATERIALS_URL")
+    bridge_materials_token: SecretStr | None = Field(default=None, validation_alias="NEXORA_BRIDGE_MATERIALS_TOKEN")
+    bridge_energy_url: str | None = Field(default=None, validation_alias="NEXORA_BRIDGE_ENERGY_URL")
+    bridge_energy_token: SecretStr | None = Field(default=None, validation_alias="NEXORA_BRIDGE_ENERGY_TOKEN")
+    bridge_digital_twins_url: str | None = Field(default=None, validation_alias="NEXORA_BRIDGE_DIGITAL_TWINS_URL")
+    bridge_digital_twins_token: SecretStr | None = Field(default=None, validation_alias="NEXORA_BRIDGE_DIGITAL_TWINS_TOKEN")
+    bridge_advanced_computing_url: str | None = Field(default=None, validation_alias="NEXORA_BRIDGE_ADVANCED_COMPUTING_URL")
+    bridge_advanced_computing_token: SecretStr | None = Field(default=None, validation_alias="NEXORA_BRIDGE_ADVANCED_COMPUTING_TOKEN")
+    reference_gateway_token: SecretStr | None = Field(default=None, validation_alias="NEXORA_REFERENCE_GATEWAY_TOKEN")
+    reference_gateway_host: str = Field(default="127.0.0.1", validation_alias="NEXORA_REFERENCE_GATEWAY_HOST")
+    reference_gateway_port: int = Field(default=9000, ge=1, le=65535, validation_alias="NEXORA_REFERENCE_GATEWAY_PORT")
 
     def scim_role_mapping_data(self) -> dict[str, str]:
         raw = self.scim_role_mapping.strip()
