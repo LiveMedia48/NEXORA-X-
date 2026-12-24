@@ -1883,3 +1883,23 @@ def scim_delete_group(group_id: str) -> Response:
         raise HTTPException(status_code=404, detail="SCIM group not found")
     return Response(status_code=204)
 
+
+# General-purpose state-space simulation; execution is numerical only.
+class StateSpaceSimulationInput(APIInput):
+    A: list[list[float]] = Field(min_length=1, max_length=32)
+    B: list[list[float]] = Field(min_length=1, max_length=32)
+    C: list[list[float]] = Field(min_length=1, max_length=32)
+    D: list[list[float]] = Field(min_length=1, max_length=32)
+    initial_state: list[float] = Field(min_length=1, max_length=32)
+    input_vector: list[float] = Field(min_length=1, max_length=32)
+    input_sequence: list[list[float]] | None = Field(default=None, max_length=5000)
+    dt: float = Field(gt=0, le=10)
+    steps: int = Field(ge=1, le=5000)
+
+@router.post("/simulation/state-space", tags=["simulation"])
+def run_state_space_simulation(payload: StateSpaceSimulationInput) -> dict[str, object]:
+    from nexora.simulation.state_space import simulate_state_space
+    try:
+        return simulate_state_space(**payload.model_dump())
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
