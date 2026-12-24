@@ -142,6 +142,8 @@ def validate_startup_security() -> None:
         raise RuntimeError("SCIM_ROLE_MAPPING roles must be viewer, operator or admin")
     if settings.session_secret and len(settings.session_secret.get_secret_value()) < 32:
         raise RuntimeError("SESSION_SECRET must contain at least 32 characters")
+    if settings.database_encryption_key and len(settings.database_encryption_key.get_secret_value()) < 32:
+        raise RuntimeError("DATABASE_ENCRYPTION_KEY must contain at least 32 characters")
     saml_values = (settings.saml_idp_entity_id, settings.saml_idp_sso_url,
                    settings.saml_idp_x509_cert, settings.saml_sp_entity_id,
                    settings.saml_acs_url)
