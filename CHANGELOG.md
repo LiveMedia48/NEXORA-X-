@@ -5,7 +5,8 @@
 - Added an authenticated local reference gateway for end-to-end testing of all 14 external technology bridge domains.
 - Added explicit provider identity to bridge requests using the `X-NEXORA-Provider` header.
 - Reference gateway responses clearly identify simulation mode and confirm that no physical hardware is connected or executed.
-- Added tests for gateway authentication, provider and operation allow-lists, simulation-only semantics and all registered provider health operations.
+- Added tests for gateway authentication, readiness, provider and operation allow-lists, simulation-only semantics and all registered provider health operations.
+- Configured branch-scoped workflow concurrency so superseded queued CI runs are cancelled instead of consuming the runner queue.
 - Added the `nexora-reference-gateway` command and deployment documentation.
 
 ## 0.24.0 — 2026-12-23
