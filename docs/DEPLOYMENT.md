@@ -167,3 +167,20 @@ docker compose --profile distributed --profile workers up -d --scale nexora-work
 The API and worker load POSTGRES_QUEUE_URL from the read-only `/run/secrets/postgres_queue_url` file. PostgreSQL uses a persistent `postgres_queue_data` volume and is not published to the host network. Restrict host file permissions and back up the PostgreSQL volume using PostgreSQL-aware backup procedures.
 
 **Storage boundary:** PostgreSQL centralizes queue delivery and task state only. User identities, workspace registries, schedules, research data, digital twins, audit records and other tenant application records remain in SQLite. This is not a complete multi-host application-storage migration; do not run multiple API replicas against independent local SQLite volumes and assume tenant data or identity is shared. The default SQLite mode remains available when POSTGRES_QUEUE_URL is unset.
+
+
+## Optional physical hardware transports
+
+Install the protocol packages on the host/worker that has the required network or serial access:
+
+```powershell
+python -m pip install -e ".[hardware]"
+```
+
+Configure `NEXORA_HARDWARE_DEVICES` as a JSON array in the server environment. Example for an operator-owned Modbus TCP endpoint:
+
+```json
+[{"id":"plc-1","domain":"iot","driver":"modbus-tcp","endpoint":"192.0.2.10","port":502,"unit_id":1,"enabled":true}]
+```
+
+Supported drivers: `modbus-tcp`, `scpi-tcp`, `mqtt`, `opcua`, `serial-json`, `http-json`, and separately installed `plugin` drivers. Do not expose device networks directly to public clients. Restrict network egress, use VPN/private network segmentation, and set exact node/topic/register allow-lists. Device write calls require an authenticated admin/operator and explicit approval. Read/write semantics and safe limits must be confirmed against the manufacturer's documentation before use. No device discovery or connection occurs until the operator invokes a health or operation endpoint.
