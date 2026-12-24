@@ -36,3 +36,9 @@ def test_http_error():
  def handler(r): return httpx.Response(403,json={"errors":["denied"]})
  with pytest.raises(httpx.HTTPStatusError): load_vault_secrets(cfg(),transport=httpx.MockTransport(handler))
 def test_disabled_without_address(): assert load_vault_secrets(Settings(vault_token=SecretStr("v"*32)))==0
+
+def test_api_access_token_keeps_string_type():
+ def handler(r): return httpx.Response(200,json={"data":{"data":{"API_ACCESS_TOKEN":"x"*40}}})
+ s=cfg()
+ assert load_vault_secrets(s,transport=httpx.MockTransport(handler))==1
+ assert isinstance(s.api_access_token,str) and s.api_access_token=="x"*40
