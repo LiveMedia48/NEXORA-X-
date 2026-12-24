@@ -23,6 +23,20 @@ def _owner(owner_id: str) -> str:
     return owner_id.strip()
 
 
+def _safe_metadata(metadata: dict[str, Any]) -> dict[str, Any]:
+    forbidden = ("password", "secret", "token", "api_key", "credential", "private_key")
+    def inspect(value: Any) -> bool:
+        if isinstance(value, dict):
+            return any(any(term in str(key).casefold() for term in forbidden) or inspect(item)
+                       for key, item in value.items())
+        if isinstance(value, list):
+            return any(inspect(item) for item in value)
+        return False
+    if inspect(metadata):
+        raise ValueError("metadata must not contain credentials or secret values")
+    return metadata
+
+
 def _vector(value: list[float], *, expected_dimensions: int | None = None) -> list[float]:
     if not isinstance(value, list) or not 1 <= len(value) <= _MAX_DIMENSIONS:
         raise ValueError("vector must contain 1 to 4096 numeric dimensions")
@@ -48,6 +62,7 @@ def add_document(document_id: str, content: str, vector: list[float], *,
     metadata = metadata or {}
     if not isinstance(metadata, dict) or len(metadata) > 30:
         raise ValueError("metadata must be an object with at most 30 keys")
+    metadata = _safe_metadata(metadata)
     encoded_metadata = json.dumps(metadata, ensure_ascii=False, allow_nan=False)
     if len(encoded_metadata.encode("utf-8")) > 8192:
         raise ValueError("metadata must not exceed 8 KiB")

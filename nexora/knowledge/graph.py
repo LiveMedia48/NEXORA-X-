@@ -20,6 +20,20 @@ def _owner(owner_id: str) -> str:
     return owner_id.strip()
 
 
+def _safe_metadata(metadata: dict[str, Any]) -> dict[str, Any]:
+    forbidden = ("password", "secret", "token", "api_key", "credential", "private_key")
+    def inspect(value: Any) -> bool:
+        if isinstance(value, dict):
+            return any(any(term in str(key).casefold() for term in forbidden) or inspect(item)
+                       for key, item in value.items())
+        if isinstance(value, list):
+            return any(inspect(item) for item in value)
+        return False
+    if inspect(metadata):
+        raise ValueError("metadata must not contain credentials or secret values")
+    return metadata
+
+
 def _notes(owner_id: str, tag: str) -> list[dict[str, Any]]:
     result = []
     for note in store.list_notes():
@@ -46,6 +60,7 @@ def create_entity(name: str, entity_type: str, *, owner_id: str,
     metadata = metadata or {}
     if not isinstance(metadata, dict) or len(metadata) > 30:
         raise ValueError("metadata must be an object with at most 30 keys")
+    metadata = _safe_metadata(metadata)
     encoded = json.dumps(metadata, ensure_ascii=False, allow_nan=False)
     if len(encoded.encode("utf-8")) > 8192:
         raise ValueError("metadata must not exceed 8 KiB")
@@ -117,7 +132,8 @@ def list_relations(*, owner_id: str, entity_id: str | None = None,
 
 def get_subgraph(entity_id: str, *, owner_id: str, limit: int = 100) -> dict[str, Any] | None:
     owner = _owner(owner_id)
-    entities = {item["entity_id"]: item for item in list_entities(owner_id=owner, limit=500)}
+    entities = {item["payload"]["entity_id"]: item["payload"]
+                for item in _notes(owner, _ENTITY_TAG)}
     entity = entities.get(entity_id)
     if entity is None:
         return None
