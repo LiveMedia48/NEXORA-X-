@@ -1,3 +1,11 @@
+## [0.42.0] - 2026-12-24
+
+- Added optional signed-extension execution through a digest-pinned Docker/Podman sandbox with no network, read-only filesystems, dropped capabilities and bounded resources.
+- Added dashboard panels for knowledge graph, research evidence, vector retrieval and state-space simulation.
+- Added source evidence detail retrieval and completed OpenAI-compatible provider support in model registration/evaluation APIs.
+- Updated implementation status and documented security boundaries.
+- Automated tests and full integration verification for the newest additions remain pending.
+
 ## [0.41.0] - 2026-12-24
 
 - Added configurable OpenAI-compatible chat-completions adapter for local inference servers and hosted gateways, with HTTPS/loopback policy, redirect blocking and bounded responses.
