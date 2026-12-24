@@ -1927,3 +1927,46 @@ def simulate_digital_twin(twin_id: str, payload: StateSpaceSimulationInput) -> d
         "simulation": result,
         "state_persisted": False,
     }
+
+
+class AIProviderProbeInput(APIInput):
+    provider: str = Field(pattern="^(ollama|openai|anthropic|gemini|openai-compatible)$")
+
+
+@router.post("/ai/providers/probe", tags=["ai"])
+def probe_ai_provider(payload: AIProviderProbeInput, request: Request) -> dict[str, object]:
+    """Perform one explicit minimal generation request to verify provider reachability."""
+    from time import perf_counter
+    from datetime import datetime, timezone
+    from nexora.ai.providers import get_provider
+    from nexora.security.audit import audit_log
+    from nexora.ai.governance import _record_runtime_event
+
+    actor = getattr(request.state, "principal", {}).get("user_id", "unknown")
+    started = perf_counter()
+    model = "unknown"
+    try:
+        provider = get_provider(payload.provider)
+        model = str(getattr(provider, "model", "configured"))
+        result = provider.generate("Reply with exactly: NEXORA_PROVIDER_READY")
+        elapsed = round((perf_counter() - started) * 1000, 2)
+        matches = result.text.strip() == "NEXORA_PROVIDER_READY"
+        _record_runtime_event(payload.provider, result.model or model, "success", elapsed)
+        audit_log.record(actor, "ai_provider_probe", payload.provider,
+                         details={"model": result.model, "matched_probe": matches})
+        return {
+            "provider": payload.provider, "model": result.model,
+            "status": "reachable", "latency_ms": elapsed,
+            "probe_response_matched": matches,
+            "checked_at": datetime.now(timezone.utc).isoformat(),
+            "note": "A minimal provider request completed. This does not certify model quality.",
+        }
+    except Exception as exc:
+        elapsed = round((perf_counter() - started) * 1000, 2)
+        _record_runtime_event(payload.provider, model, "failed", elapsed, type(exc).__name__)
+        audit_log.record(actor, "ai_provider_probe", payload.provider,
+                         outcome="failed", details={"error_type": type(exc).__name__})
+        raise HTTPException(status_code=503, detail={
+            "message": "AI provider probe failed", "error_type": type(exc).__name__,
+            "provider": payload.provider, "latency_ms": elapsed,
+        }) from None

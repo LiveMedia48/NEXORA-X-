@@ -289,7 +289,8 @@ async def protect_api(request: Request, call_next):
 
             request.state.principal = principal
             role = principal["role"]
-            if (path.startswith("/api/v1/auth/users")
+            if ((path == "/api/v1/ai/providers/probe" and request.method == "POST")
+                    or path.startswith("/api/v1/auth/users")
                     or (path == "/api/v1/workspaces" and request.method == "POST")
                     or (path == "/api/v1/ai/models" and request.method == "POST")
                     or (path.startswith("/api/v1/ai/models/") and request.method == "PATCH")

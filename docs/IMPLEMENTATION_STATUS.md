@@ -60,6 +60,12 @@ Automated tests for this discovery connector and its dashboard integration remai
 
 Automated regression verification for the hardened provider adapters is pending.
 
+## Added after 0.47.0 — implementation present; automated verification pending
+
+- Added an administrator-only explicit AI provider probe endpoint and dashboard control. It sends one fixed minimal prompt, records latency/error class, and reports reachability without returning generated content. Probes can incur provider usage charges.
+
+Automated regression verification for the provider probe is pending.
+
 ## Implemented and testable locally
 
 ### Platform foundation
