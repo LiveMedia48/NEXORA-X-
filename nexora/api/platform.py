@@ -125,6 +125,8 @@ def vector_add_document(payload: VectorDocumentInput, request: Request) -> dict:
             index_name=payload.index_name, metadata=payload.metadata)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 @router.post("/vector-memory/search")
 def vector_search(payload: VectorSearchInput, request: Request) -> dict:
@@ -132,12 +134,18 @@ def vector_search(payload: VectorSearchInput, request: Request) -> dict:
         items = search_vectors(payload.vector,
             owner_id=str(_principal(request).get("user_id", "")),
             index_name=payload.index_name, limit=payload.limit)
+        info = index_info(owner_id=str(_principal(request).get("user_id", "")),
+                          index_name=payload.index_name, dimensions=len(payload.vector))
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
     return {"count": len(items), "items": items,
-            "retrieval": "exact_cosine_similarity",
-            "limitations": ["Caller must supply embeddings; no embedding model is bundled.",
-                            "SQLite exact search is intended for small indexes, not ANN-scale workloads."]}
+            "retrieval": info["backend"] + "_cosine_similarity",
+            "limitations": (["Caller must supply embeddings; no embedding model is bundled.",
+                             "SQLite exact search is intended for small indexes, not ANN-scale workloads."]
+                            if info["backend"] == "sqlite" else
+                            ["Qdrant is an external service; configure authentication, backups and availability."])}
 
 class ResearchSourceInput(BaseModel):
     title: str = Field(min_length=1, max_length=300)
@@ -249,18 +257,20 @@ def vector_search_text(payload: VectorSearchTextInput, request: Request) -> dict
     try:
         embedded = embed_text(payload.query, provider=payload.provider, model=payload.model)
         info = index_info(owner_id=str(_principal(request).get("user_id", "")),
-                          index_name=payload.index_name)
+                          index_name=payload.index_name, dimensions=len(embedded["vector"]),
+                          embedding_provider=embedded["provider"], embedding_model=embedded["model"])
         expected = (embedded["provider"], embedded["model"])
         registered = {(item["provider"], item["model"]) for item in info["embedding_models"]}
         if info["document_count"] and (info["has_unlabelled_vectors"] or registered != {expected}):
             raise ValueError("query embedding provider/model must match every document in this named index")
         items = search_vectors(embedded["vector"],
             owner_id=str(_principal(request).get("user_id", "")),
-            index_name=payload.index_name, limit=payload.limit)
+            index_name=payload.index_name, limit=payload.limit,
+            embedding_provider=embedded["provider"], embedding_model=embedded["model"])
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     return {"count": len(items), "items": items,
             "embedding_provider": embedded["provider"], "embedding_model": embedded["model"],
-            "retrieval": "provider_embedding_plus_exact_cosine_similarity"}
+            "retrieval": "provider_embedding_plus_" + info["backend"] + "_cosine"}
