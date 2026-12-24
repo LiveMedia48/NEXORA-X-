@@ -7,7 +7,7 @@ import json
 import os
 import re
 import shutil
-import sqlite3
+from nexora.storage.database import sqlite3, connect
 import stat
 import tempfile
 import zipfile
@@ -31,7 +31,7 @@ def workspace_database_path(central_path: str | Path, workspace_id: str) -> Path
 
 
 def workspace_ids(central_path: str | Path) -> list[str]:
-    with closing(sqlite3.connect(str(Path(central_path).expanduser().resolve()))) as db:
+    with closing(connect(str(Path(central_path).expanduser().resolve()))) as db:
         exists = db.execute(
             "SELECT 1 FROM sqlite_master WHERE type='table' AND name='workspaces'"
         ).fetchone()
