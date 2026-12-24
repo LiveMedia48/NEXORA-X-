@@ -19,32 +19,34 @@ def encrypt_database_file(path: Path, key: str) -> dict[str, object]:
     try: import sqlcipher3
     except ImportError as exc: raise RuntimeError("Install SQLCipher with pip install -e '.[sqlcipher]'") from exc
     temporary=path.with_name(f".{path.name}.{uuid4().hex}.sqlcipher")
-    source=None; target=None
+    source=None
     try:
-        source=plain_sqlite.connect(str(path),timeout=5)
-        target=sqlcipher3.connect(str(temporary),timeout=5)
-        target.execute(f"PRAGMA key = \"x'{key.encode('utf-8').hex()}'\"")
-        target.execute("PRAGMA cipher_memory_security = ON")
-        source.backup(target)
-        target.commit()
-        check=target.execute("PRAGMA integrity_check").fetchone()
-        if not check or check[0]!="ok": raise RuntimeError(f"SQLCipher verification failed for {path.name}")
-        target.close(); target=None
+        # Open the legacy plaintext database through SQLCipher's empty-key mode,
+        # then export into a separately keyed attached database. Python's stdlib
+        # sqlite3 backup API rejects SQLCipher connection objects.
+        source=sqlcipher3.connect(str(path),timeout=5)
+        source.execute("PRAGMA key = ''")
+        source.execute("SELECT count(*) FROM sqlite_master").fetchone()
+        source.execute("PRAGMA cipher_memory_security = ON")
+        escaped_path=str(temporary).replace("'","''")
+        hex_key=key.encode("utf-8").hex()
+        source.execute(f"ATTACH DATABASE '{escaped_path}' AS encrypted KEY \"x'{hex_key}'\"")
+        source.execute("SELECT sqlcipher_export('encrypted')")
+        source.execute("DETACH DATABASE encrypted")
         source.close(); source=None
-        # Re-open using SQLCipher to verify that the configured key can read the result.
         verify=sqlcipher3.connect(str(temporary))
         try:
-            verify.execute(f"PRAGMA key = \"x'{key.encode('utf-8').hex()}'\"")
+            verify.execute(f"PRAGMA key = \"x'{hex_key}'\"")
+            check=verify.execute("PRAGMA integrity_check").fetchone()
+            if not check or check[0]!="ok": raise RuntimeError(f"SQLCipher verification failed for {path.name}")
             verify.execute("SELECT count(*) FROM sqlite_master").fetchone()
         finally: verify.close()
         os.replace(temporary,path)
         return {"path":str(path),"encrypted":True,"size_bytes":path.stat().st_size}
     except Exception:
-        if target is not None: target.close()
         if source is not None: source.close()
         temporary.unlink(missing_ok=True)
         raise
-
 
 def encrypt_all_databases(database_path: str, key: str) -> list[dict[str, object]]:
     central=Path(database_path).expanduser().resolve()
