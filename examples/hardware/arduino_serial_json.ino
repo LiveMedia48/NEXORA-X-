@@ -3,7 +3,7 @@
  * Install ArduinoJson (6.x/7.x) from the Library Manager.
  *
  * Host configuration:
- * {"id":"arduino-demo","domain":"iot","driver":"serial-json",
+ * {"id":"arduino-demo","domain":"edge-iot","driver":"serial-json",
  *  "endpoint":"COM4","settings":{"baudrate":115200,"allow_writes":false}}
  *
  * This example only reads A0 and toggles the built-in LED. Replace the
