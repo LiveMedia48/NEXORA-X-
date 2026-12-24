@@ -1,4 +1,5 @@
 import pytest
+from nexora.config import Settings
 
 from nexora.integrations import bridges
 
@@ -118,3 +119,16 @@ def test_bridge_reads_dotenv_backed_settings_when_process_env_is_unset(monkeypat
     item = next(x for x in bridges.bridge_status() if x["provider"] == "robotics")
     assert item["configured"] is True
     assert item["authentication_configured"] is True
+
+
+
+def test_gateway_settings_accept_documented_env_aliases():
+    configured = Settings(
+        _env_file=None,
+        NEXORA_BRIDGE_ROBOTICS_URL="http://127.0.0.1:9000",
+        NEXORA_BRIDGE_ROBOTICS_TOKEN="bridge-secret",
+        NEXORA_REFERENCE_GATEWAY_TOKEN="reference-secret",
+    )
+    assert configured.bridge_robotics_url == "http://127.0.0.1:9000"
+    assert configured.bridge_robotics_token.get_secret_value() == "bridge-secret"
+    assert configured.reference_gateway_token.get_secret_value() == "reference-secret"
