@@ -22,12 +22,16 @@ def encrypt_database_file(path: Path, key: str) -> dict[str, object]:
     source=None; target=None
     try:
         source=plain_sqlite.connect(str(path),timeout=5)
+        checkpoint=source.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
+        if checkpoint and int(checkpoint[0]) != 0:
+            raise RuntimeError("Database WAL is busy; stop all NEXORA-X processes before encryption")
         target=sqlcipher3.connect(str(temporary),timeout=5)
         hex_key=key.encode("utf-8").hex()
         target.execute('PRAGMA key = "x\'' + hex_key + '\'"')
         target.execute("PRAGMA cipher_memory_security = ON")
         # Use sqlite3.iterdump: backup() rejects connections from different C extensions.
-        target.executescript("\n".join(source.iterdump()))
+        for statement in source.iterdump():
+            target.execute(statement)
         user_version=int(source.execute("PRAGMA user_version").fetchone()[0])
         application_id=int(source.execute("PRAGMA application_id").fetchone()[0])
         target.execute(f"PRAGMA user_version = {user_version}")
@@ -38,6 +42,9 @@ def encrypt_database_file(path: Path, key: str) -> dict[str, object]:
         if not check or check[0]!="ok" or violations: raise RuntimeError("SQLCipher integrity validation failed")
         target.close(); target=None
         source.close(); source=None
+        # Remove only checkpointed sidecars after the source handle is closed.
+        for suffix in ("-wal", "-shm"):
+            Path(str(path)+suffix).unlink(missing_ok=True)
         verify=sqlcipher3.connect(str(temporary))
         try:
             verify.execute('PRAGMA key = "x\'' + hex_key + '\'"')
