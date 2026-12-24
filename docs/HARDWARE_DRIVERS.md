@@ -136,6 +136,28 @@ Configure an explicit destination and universe allow-list. ArtDMX output is limi
 
 Operation: `send_dmx`, payload example: `{"universe":1,"values":[0,255,0,0]}`.
 
+### sACN E1.31 output
+
+Configure a fixed IPv4 destination (commonly an E1.31 multicast address), a stable unique source CID UUID, and an explicit universe allow-list. Priority is bounded to 0–200 and DMX data to 512 slots. sACN UDP data packets have no delivery acknowledgement in this implementation.
+
+```json
+{
+  "id": "stage-sacn-node",
+  "domain": "pro-av",
+  "driver": "sacn",
+  "endpoint": "239.255.0.1",
+  "settings": {
+    "allow_writes": false,
+    "source_cid": "12345678-1234-5678-1234-567812345678",
+    "source_name": "NEXORA-X",
+    "priority": 100,
+    "universe_allowlist": [1, 2]
+  }
+}
+```
+
+Operation: `send_dmx`, payload example: `{"universe":1,"values":[0,255,0,0]}`.
+
 ### MIDI output
 
 Configure the exact OS MIDI output port name. NEXORA-X does not auto-select a port. Only message types listed in `message_allowlist` can be sent.
@@ -155,4 +177,4 @@ Configure the exact OS MIDI output port name. NEXORA-X does not auto-select a po
 
 Operation: `send`, payload example: `{"type":"control_change","channel":0,"control":7,"value":100}`.
 
-Install the additional libraries through the existing `.[hardware]` extra. OSC, Art-Net and MIDI output all require device-side configuration and an administrator-approved write. UDP transports report `delivery_confirmed=false`; MIDI reports local port delivery only. No adapter claims that a remote console, fixture, or instrument applied a command unless the underlying protocol supplies an acknowledgement.
+Install the additional libraries through the existing `.[hardware]` extra. OSC, Art-Net, sACN and MIDI output all require device-side configuration and an administrator-approved write. UDP transports report `delivery_confirmed=false`; MIDI reports local port delivery only. No adapter claims that a remote console, fixture, or instrument applied a command unless the underlying protocol supplies an acknowledgement.
