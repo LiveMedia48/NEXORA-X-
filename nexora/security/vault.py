@@ -14,6 +14,7 @@ _SECRET_FIELDS = {
     "DATABASE_ENCRYPTION_KEY":"database_encryption_key",
     "MQTT_PASSWORD":"mqtt_password",
     "NEXORA_DEVICE_API_TOKEN":"device_api_token",
+    "OTEL_EXPORTER_OTLP_HEADERS":"otel_exporter_otlp_headers",
  "NEXORA_REFERENCE_GATEWAY_TOKEN":"reference_gateway_token",
  **{f"NEXORA_BRIDGE_{n}_TOKEN":f"bridge_{n.lower()}_token" for n in
  ("ROBOTICS","QUANTUM","BCI","XR","IOT","LAB","SPACE","SIEM","CYBERSECURITY",
