@@ -169,4 +169,7 @@ def get_provider(name: str = "local") -> AIProvider:
         return AnthropicProvider()
     if name in {"gemini", "google"}:
         return GeminiProvider()
+    if name in {"openai-compatible", "openai_compatible"}:
+        from nexora.ai.compat import OpenAICompatibleProvider
+        return OpenAICompatibleProvider()
     raise ValueError(f"Unsupported AI provider: {name}")

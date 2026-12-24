@@ -12,7 +12,7 @@ from nexora.ai.governance import EvaluationCase, evaluate_provider
 from nexora.storage.sqlite import store
 
 
-_PROVIDERS = {"openai", "anthropic", "gemini", "ollama"}
+_PROVIDERS = {"openai", "anthropic", "gemini", "ollama", "openai-compatible"}
 _MODEL_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,119}$")
 _VERSION = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$")
 
