@@ -70,6 +70,7 @@ jobs:
       - name: Verify production worker and secret mounts
         run: |
           docker compose --profile workers config --format json | python -c "import json,sys; c=json.load(sys.stdin); s=c['services']; assert s['nexora-worker']['image']=='nexora-x:0.27.0'; assert any(v.get('target')=='/run/secrets' and v.get('read_only') for v in s['nexora']['volumes']); assert any(v.get('target')=='/run/secrets' and v.get('read_only') for v in s['nexora-worker']['volumes']); print('worker image and read-only secret mounts verified')"
+          API_ACCESS_TOKEN=ci-config-token-0123456789-abcdefghijklmnopqrstuvwxyz docker compose --profile workers config --format json | python -c "import json,sys; c=json.load(sys.stdin); assert c['services']['nexora']['environment']['API_ACCESS_TOKEN']=='ci-config-token-0123456789-abcdefghijklmnopqrstuvwxyz'; print('Compose host-secret pass-through verified')"
       - name: Build production container
         run: docker build --tag nexora-x:ci .
       - name: Smoke-test production container authentication
@@ -100,12 +101,16 @@ jobs:
         run: |
           docker compose -f docker-compose.yml -f docker-compose.simulation.yml up -d --build
           for attempt in $(seq 1 45); do
-            if curl --fail --silent http://127.0.0.1:8000/ready >/dev/null; then break; fi
+            if curl --fail --silent --max-time 3 http://127.0.0.1:8000/ready >/dev/null; then break; fi
             sleep 2
           done
-          curl --fail --silent http://127.0.0.1:8000/ready >/dev/null
+          if ! curl --fail --silent --max-time 5 http://127.0.0.1:8000/ready >/dev/null; then
+            docker compose ps
+            docker compose logs --no-color nexora nexora-reference-gateway redis
+            exit 1
+          fi
           for provider in robotics quantum bci xr iot lab space siem cybersecurity biotech materials energy digital-twins advanced-computing; do
-            result=$(curl --fail --silent --show-error \
+            result=$(curl --fail --silent --show-error --max-time 12 \
               -H "Authorization: Bearer $API_ACCESS_TOKEN" \
               -H "Content-Type: application/json" \
               -d '{"operation":"health","payload":{},"approved":false}' \
@@ -117,7 +122,7 @@ jobs:
             provider="${item%%:*}"
             operation="${item##*:}"
             printf -v request_body '{"operation":"%s","payload":{}}' "$operation"
-            status=$(curl --silent --output /dev/null --write-out "%{http_code}" \
+            status=$(curl --silent --max-time 12 --output /dev/null --write-out "%{http_code}" \
               -H "Authorization: Bearer $API_ACCESS_TOKEN" \
               -H "Content-Type: application/json" \
               -d "$request_body" \
@@ -125,7 +130,7 @@ jobs:
             echo "approval-required check $provider:$operation returned HTTP $status"
             test "$status" = "403"
             printf -v approved_body '{"operation":"%s","payload":{},"approved":true}' "$operation"
-            result=$(curl --fail --silent --show-error \
+            result=$(curl --fail --silent --show-error --max-time 12 \
               -H "Authorization: Bearer $API_ACCESS_TOKEN" \
               -H "Content-Type: application/json" \
               -d "$approved_body" \
