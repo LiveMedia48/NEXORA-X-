@@ -361,3 +361,12 @@ def dashboard() -> FileResponse:
 def dashboard_script() -> FileResponse:
     script = Path(__file__).parent / "dashboard" / "dashboard.js"
     return FileResponse(script, media_type="text/javascript")
+
+from nexora.observability_otel import configure_otel, shutdown_otel
+
+_otel_providers = configure_otel(app)
+
+
+@app.on_event("shutdown")
+def _shutdown_telemetry() -> None:
+    shutdown_otel(_otel_providers)
