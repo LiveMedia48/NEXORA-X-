@@ -230,7 +230,7 @@ async def protect_api(request: Request, call_next):
             return _security_headers(response)
 
         path = request.url.path
-        public_auth = path in {"/api/v1/auth/bootstrap", "/api/v1/auth/login", "/api/v1/auth/password-reset/request", "/api/v1/auth/password-reset/confirm", "/api/v1/auth/email-verification/request", "/api/v1/auth/email-verification/confirm", "/api/v1/auth/oidc/login", "/api/v1/auth/oidc/callback"}
+        public_auth = path in {"/api/v1/auth/bootstrap", "/api/v1/auth/login", "/api/v1/auth/password-reset/request", "/api/v1/auth/password-reset/confirm", "/api/v1/auth/email-verification/request", "/api/v1/auth/email-verification/confirm", "/api/v1/auth/oidc/login", "/api/v1/auth/oidc/callback", "/api/v1/auth/saml/login", "/api/v1/auth/saml/acs", "/api/v1/auth/saml/metadata"}
         principal = None
         scim_path = path.startswith("/api/v1/scim/v2/")
         if scim_path:
