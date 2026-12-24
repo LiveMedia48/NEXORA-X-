@@ -46,6 +46,14 @@ Automated tests for these newest additions remain pending.
 
 Automated dashboard and API regression tests for the newest additions are pending.
 
+## Added after 0.47.0 — implementation present; automated verification pending
+
+- Added bounded Crossref and arXiv publication discovery through fixed HTTPS API endpoints, with redirect blocking, response-size limits, normalized bibliographic metadata and abstracts.
+- Added explicit import of a selected publication into the workspace-scoped research evidence registry, preserving connector provenance.
+- Added dashboard search/import controls. Search results remain unverified references until human review; no claim is automatically marked scientifically valid.
+
+Automated tests for this discovery connector and its dashboard integration remain pending.
+
 ## Implemented and testable locally
 
 ### Platform foundation

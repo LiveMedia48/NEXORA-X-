@@ -35,7 +35,8 @@ def _records(owner: str, tag: str) -> list[dict[str, Any]]:
 
 def register_source(*, owner_id: str, title: str, url: str, publisher: str,
                     source_type: str, evidence_text: str,
-                    published_at: str | None = None) -> dict[str, Any]:
+                    published_at: str | None = None,
+                    provenance: str = "user_supplied_source_record") -> dict[str, Any]:
     owner = _owner(owner_id)
     if not isinstance(title, str) or not title.strip() or len(title) > 300:
         raise ValueError("title must contain 1 to 300 characters")
@@ -56,6 +57,8 @@ def register_source(*, owner_id: str, title: str, url: str, publisher: str,
             datetime.fromisoformat(published_at.replace("Z", "+00:00"))
         except (ValueError, AttributeError):
             raise ValueError("published_at must be an ISO-8601 timestamp") from None
+    if provenance not in {"user_supplied_source_record", "crossref_api", "arxiv_api"}:
+        raise ValueError("unsupported research source provenance")
     digest = hashlib.sha256(evidence_text.strip().encode("utf-8")).hexdigest()
     if any(item.get("content_sha256") == digest for item in _records(owner, _SOURCE_TAG)):
         raise ValueError("identical evidence content is already registered for this user")
@@ -65,7 +68,7 @@ def register_source(*, owner_id: str, title: str, url: str, publisher: str,
         "published_at": published_at,
         "accessed_at": datetime.now(timezone.utc).isoformat(),
         "content_sha256": digest, "evidence_text": evidence_text.strip(),
-        "provenance": "user_supplied_source_record",
+        "provenance": provenance,
     }
     store.create_note(
         "Research source: " + record["title"],
