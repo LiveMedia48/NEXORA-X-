@@ -334,7 +334,9 @@ def run_extension(manifest: dict[str, Any], artifact_root: str | Path,
     if grants:
         staged_root = Path(temp_context.name) / "artifact"
         try:
-            shutil.copytree(root, staged_root)
+            shutil.copytree(root, staged_root, symlinks=True)
+            if artifact_digest(staged_root) != normalized["artifact_sha256"]:
+                raise PermissionError("staged extension artifact does not match its signed manifest")
             sdk_path = staged_root / "nexora_sdk.py"
             if sdk_path.exists():
                 raise ValueError("nexora_sdk.py is a reserved extension artifact filename")
