@@ -46,6 +46,7 @@ NEXORA-X is a modular, self-hosted research and orchestration platform. The repo
 
 - `nexora.simulation`: deterministic energy-balance calculator.
 - `nexora.hardware.simulators`: bounded software robot-motion simulator and ideal pure-Python quantum statevector simulator (up to 12 qubits).
+- `nexora.hardware.drivers`: opt-in Modbus TCP, SCPI/TCP, MQTT, OPC UA, serial JSON and HTTPS JSON transports plus a Python vendor-driver entry-point; device configs are operator-controlled and no auto-discovery occurs.
 - `nexora.digital_twin`: timestamped software-state snapshots and history.
 - `nexora.biotech`: DNA sequence statistics and reverse complement, not clinical interpretation.
 - `nexora.bci`: offline EEG frequency-band estimator, not a live headset connection or medical interpretation.
@@ -76,7 +77,7 @@ NEXORA-X is a modular, self-hosted research and orchestration platform. The repo
 
 ## External integrations that require operator systems
 
-Real robotics, quantum hardware, BCI acquisition, XR headsets, edge/IoT devices, biotech/materials laboratory instruments, spacecraft telemetry, SIEM/endpoint monitoring and identity-provider production tenants require authorized vendor SDKs, credentials, device-specific safety interlocks, network access and validation. The current repository supplies local calculations/simulators or generic identity/API adapters where stated; it does not claim those external systems are live.
+Real robotics, quantum hardware, BCI acquisition, XR headsets, edge/IoT devices, biotech/materials laboratory instruments, spacecraft telemetry, SIEM/endpoint monitoring and identity-provider production tenants require authorized vendor SDKs, credentials, device-specific safety interlocks, network access and validation. Generic transport drivers now exist for common industrial protocols, but each physical model still requires its verified register map, node identifiers, serial firmware contract, SCPI command set or vendor plugin. The current repository supplies local calculations/simulators or generic identity/API adapters where stated; it does not claim those external systems are live.
 
 ## Verification
 
