@@ -55,3 +55,14 @@ def test_saml_login_is_disabled_when_not_configured():
     with TestClient(app) as client:
         response = client.get("/api/v1/auth/saml/login")
         assert response.status_code == 503
+
+def test_hardware_transport_error_is_reported_as_unavailable(monkeypatch):
+    monkeypatch.setenv("NEXORA_HARDWARE_DEVICES", json.dumps([
+        {"id": "edge-1", "domain": "iot", "driver": "serial-json", "endpoint": "COM5"}
+    ]))
+    def fail(device_id):
+        raise drivers.HardwareError("hardware transport failed")
+    monkeypatch.setattr(drivers, "device_health", fail)
+    with TestClient(app) as client:
+        response = client.post("/api/v1/hardware/devices/edge-1/health")
+        assert response.status_code == 503
