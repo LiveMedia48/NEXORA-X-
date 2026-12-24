@@ -44,7 +44,7 @@ def _plain_text(value: str, maximum: int = 20000) -> str:
 def _get_json(url: str) -> dict[str, Any]:
     request = Request(url, headers={
         "Accept": "application/json",
-        "User-Agent": "NEXORA-X/0.48 (research discovery; contact: support@live-media.example)",
+        "User-Agent": "NEXORA-X/0.48 (research discovery)",
     }, method="GET")
 
     class _NoRedirect(HTTPRedirectHandler):
@@ -88,6 +88,8 @@ def _get_xml(url: str) -> ET.Element:
         raise RuntimeError("arXiv discovery service is unavailable") from None
     if len(raw) > _MAX_RESPONSE:
         raise RuntimeError("arXiv response exceeds 2 MiB")
+    if b"<!DOCTYPE" in raw.upper() or b"<!ENTITY" in raw.upper():
+        raise RuntimeError("arXiv XML must not contain DTD or entity declarations")
     try:
         return ET.fromstring(raw)
     except ET.ParseError:
