@@ -87,3 +87,6 @@ async function runStateSpaceForTwin(){try{const id=encodeURIComponent(document.g
 
 async function ingestVectorText(){try{show('vectorResult',await call('/platform/vector-memory/ingest-text',JSON.parse(document.getElementById('vectorTextIngest').value)))}catch(e){err(e)}}
 async function searchVectorText(){try{show('vectorResult',await call('/platform/vector-memory/search-text',JSON.parse(document.getElementById('vectorTextSearch').value)))}catch(e){err(e)}}
+
+async function runAIToolAgent(){try{const provider=document.getElementById('aiToolAgentProvider').value;const prompt=document.getElementById('aiToolAgentPrompt').value;const max_tool_calls=Number(document.getElementById('aiToolAgentLimit').value);if(!Number.isInteger(max_tool_calls)||max_tool_calls<1||max_tool_calls>5)throw Error('Maximum tool calls must be 1 to 5');show('aiToolAgentResult',await call('/ai/agent-run',{provider,prompt,max_tool_calls}))}catch(e){err(e)}}
+async function loadAITools(){try{show('aiToolAgentResult',await call('/ai/tools'))}catch(e){err(e)}}
