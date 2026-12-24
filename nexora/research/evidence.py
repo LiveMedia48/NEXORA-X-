@@ -176,3 +176,10 @@ def list_claims(*, owner_id: str, limit: int = 100) -> list[dict[str, Any]]:
                        "assessment_status": assessment["status"] if assessment else "unreviewed",
                        "latest_assessment": assessment})
     return result
+
+def get_source(source_id: str, *, owner_id: str) -> dict[str, Any] | None:
+    owner = _owner(owner_id)
+    for item in _records(owner, _SOURCE_TAG):
+        if item.get("source_id") == source_id:
+            return item
+    return None

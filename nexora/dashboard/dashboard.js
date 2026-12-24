@@ -80,3 +80,5 @@ async function assessResearchClaim(){try{const id=encodeURIComponent(document.ge
 async function addVectorDocument(){try{show('vectorResult',await call('/platform/vector-memory/documents',JSON.parse(document.getElementById('vectorDocument').value)))}catch(e){err(e)}}
 async function searchVectorMemory(){try{show('vectorResult',await call('/platform/vector-memory/search',JSON.parse(document.getElementById('vectorQuery').value)))}catch(e){err(e)}}
 async function runStateSpace(){try{show('stateSpaceResult',await call('/simulation/state-space',JSON.parse(document.getElementById('stateSpaceInput').value)))}catch(e){err(e)}}
+
+async function loadResearchSourceDetail(){try{const id=encodeURIComponent(document.getElementById('researchSourceId').value.trim());if(!id)throw Error('Enter a source ID');show('researchSourcesResult',await call('/platform/research/sources/'+id))}catch(e){err(e)}}
