@@ -75,7 +75,9 @@ class AgentRuntime:
         queued = store.enqueue_due_schedules(limit=limit)
         if queue_store is not None:
             for item in queued:
-                queue_store.enqueue_task(item, max_attempts=int(item.get('max_attempts', 3)))
+                scheduled_task = store.get_task(str(item['task_id']))
+                if scheduled_task is not None:
+                    queue_store.enqueue_task(scheduled_task, max_attempts=int(scheduled_task.get('max_attempts', 3)))
         for item in queued:
             audit_log.record(
                 str(item["agent_name"]), "scheduled_agent_task_queued", str(item["job_id"]),

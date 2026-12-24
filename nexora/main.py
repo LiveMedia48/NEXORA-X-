@@ -19,6 +19,7 @@ from nexora import __version__
 from nexora.config import settings
 from nexora.technology_catalog import list_capabilities
 from nexora.storage.sqlite import store
+from nexora.agents.runtime import queue_store
 from nexora.security.identity import identity_store
 from nexora.storage.tenancy import set_current_workspace, reset_current_workspace
 
@@ -324,6 +325,10 @@ def health() -> dict[str, str]:
 def readiness() -> JSONResponse:
     """Report readiness only when the persistent database passes integrity checks."""
     result = store.health_check()
+    if queue_store is not None:
+        result["queue"] = queue_store.health_check()
+        if result["queue"]["status"] != "ready":
+            result["status"] = "unavailable"
     status_code = 200 if result["status"] == "ready" else 503
     return JSONResponse(status_code=status_code, content=result)
 
