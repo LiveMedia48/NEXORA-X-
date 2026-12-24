@@ -5,7 +5,7 @@ import hashlib
 import hmac
 import re
 import secrets
-import sqlite3
+from nexora.storage.database import sqlite3, connect
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -50,7 +50,7 @@ class IdentityStore:
         self._uri = path == ":memory:"
         self.path = f"file:nexora_identity_{uuid4().hex}?mode=memory&cache=shared" if self._uri else path
         self._lock = RLock()
-        self._anchor = sqlite3.connect(self.path, uri=True, check_same_thread=False) if self._uri else None
+        self._anchor = connect(self.path, uri=True, check_same_thread=False) if self._uri else None
         if not self._uri:
             Path(path).parent.mkdir(parents=True, exist_ok=True)
         with self._db() as db:
@@ -163,7 +163,7 @@ class IdentityStore:
             db.execute("CREATE INDEX IF NOT EXISTS idx_scim_group_members_user ON scim_group_members(workspace_id,scim_id)")
 
     def _connect(self) -> sqlite3.Connection:
-        db = sqlite3.connect(self.path, uri=self._uri, check_same_thread=False, timeout=10)
+        db = connect(self.path, uri=self._uri, check_same_thread=False, timeout=10)
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA foreign_keys=ON")
         db.execute("PRAGMA busy_timeout=10000")
