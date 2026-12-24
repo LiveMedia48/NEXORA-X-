@@ -1,6 +1,6 @@
 # NEXORA-X implementation status
 
-Last updated: 2026-12-24 · Package version: 0.30.0
+Last updated: 2026-12-24 · Package version: 0.31.0
 
 This page describes the actual behavior present in the repository. "Implemented" means a local function or API exists and is covered by automated tests; it does not imply a live connection to external equipment or a certified engineering model.
 
@@ -61,6 +61,15 @@ This page describes the actual behavior present in the repository. "Implemented"
 - Bragg-law XRD d-spacing calculator; no materials database or laboratory integration.
 - Defensive configuration baseline checks over supplied values; not a vulnerability scanner or penetration test.
 - Digital-twin state snapshots and history; no live industrial sensor connection.
+
+### Physical hardware transport and vendor-driver framework
+- Added operator-configured device registry for all 14 technology domains; startup and device listing do not scan, probe or connect to equipment.
+- Added transport drivers for Modbus TCP, SCPI over TCP, MQTT, OPC UA, serial newline-delimited JSON and HTTPS JSON device APIs.
+- Added vendor extension-point loading through the `nexora.hardware.drivers` Python entry-point group.
+- Added device inventory, capabilities, explicit health-check and operation APIs. Physical writes require admin/operator role and explicit approval; Modbus/OPC UA/SCPI/MQTT/serial write paths have bounded values and allow-lists.
+- Device endpoints and device lists are operator configuration only; API callers cannot register arbitrary destinations. Remote HTTP device APIs require HTTPS and out-of-band tokens. MQTT/OPC UA/serial protocols require device-specific network and firmware setup.
+- Optional hardware dependencies are installed with `pip install -e '.[hardware]'`. The vendor extension point allows manufacturer SDK adapters to be packaged separately.
+- This is a tested transport framework, not proof of compatibility with a specific manufacturer/model. Device-specific register maps, OPC UA node IDs, SCPI command sets, serial firmware contract and safety interlocks must be supplied and validated for each actual unit.
 
 ### Configurable external technology bridge layer
 - Added a server-side outbound bridge registry for robotics, quantum, BCI, XR, IoT, laboratory instruments, space telemetry, SIEM/cybersecurity, biotechnology, advanced materials, energy systems, digital twins and advanced computing (14 domain gateways).
