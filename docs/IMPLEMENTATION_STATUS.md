@@ -1,6 +1,6 @@
 # NEXORA-X implementation status
 
-Last updated: 2026-12-24 · Package version: 0.41.0
+Last updated: 2026-12-24 · Package version: 0.42.0
 
 This page describes the actual behavior present in the repository. "Implemented" means a local function or API exists and is covered by automated tests; it does not imply a live connection to external equipment or a certified engineering model.
 
@@ -13,6 +13,14 @@ The following code and APIs have been added after the last fully documented base
 - SQLite-backed vector retrieval using caller-supplied embeddings and exact cosine similarity, bounded to 5,000 indexed records per search. No embedding model or approximate-nearest-neighbour engine is bundled.
 - Continuous-time linear state-space simulator using explicit Euler integration, bounded dimensions and steps. It is a numerical model primitive, not a validated solver or safety-critical controller.
 - Workspace-scoped research source records with URL/publisher provenance, SHA-256 content fingerprints, claims linked to evidence, and append-only administrator assessments. URLs are recorded but not crawled; assessments are human review records, not automated fact verification.
+
+## Added in 0.42.0 — implementation present; automated verification pending
+
+- Optional `nexora-extension-run` CLI for signed extensions in Docker/Podman containers with a digest-pinned preloaded image, no network, read-only mounts, dropped Linux capabilities, no-new-privileges, unprivileged UID, CPU/memory/PID/time limits and bounded JSON I/O. OCI runtime and host kernel remain trusted; extension capability labels are not yet enforced by a broker; in-process vendor drivers are not sandboxed by this runner.
+- Dashboard panels are wired to the authenticated APIs for knowledge graph, research sources/claims, vector retrieval and state-space simulation. OpenAI-compatible gateway is selectable in the AI panel.
+- Research source detail endpoint returns the stored evidence excerpt to authorized workspace members.
+
+Automated tests for these newest additions are pending. The existence of the code and dashboard controls does not imply that an OCI image, external AI endpoint, embedding model or physical device is configured.
 
 ## Implemented and testable locally
 
