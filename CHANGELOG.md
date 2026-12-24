@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.28.0 — 2026-12-24
+
+- Hardened API, worker and Redis Compose services with bounded CPU, memory and PID resources.
+- Dropped all Linux capabilities from API, worker and Redis containers and retained no-new-privileges enforcement.
+- Made the worker explicitly run as the unprivileged image account (UID/GID 10001), with an init process and read-only root filesystem.
+- Added CI assertions that validate the production worker's effective Compose security and resource configuration.
+
+
 ## 0.27.0 — 2026-12-24
 
 - Added Pydantic file-backed secret loading from `/run/secrets` for Docker deployments; existing environment variables retain higher precedence.

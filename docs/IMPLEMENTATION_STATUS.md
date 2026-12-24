@@ -1,6 +1,6 @@
 # NEXORA-X implementation status
 
-Last updated: 2026-12-23 · Package version: 0.27.0
+Last updated: 2026-12-23 · Package version: 0.28.0
 
 This page describes the actual behavior present in the repository. "Implemented" means a local function or API exists and is covered by automated tests; it does not imply a live connection to external equipment or a certified engineering model.
 
@@ -28,7 +28,7 @@ This page describes the actual behavior present in the repository. "Implemented"
 - Authenticated Prometheus-compatible HTTP request counters and latency histograms, labelled by route template to avoid exposing path identifiers.
 - `/ready` readiness endpoint runs SQLite quick-integrity and foreign-key checks and returns HTTP 503 when the database is unhealthy; `/health` remains a lightweight liveness check. Metrics are process-local; aggregate collection across multiple workers requires an external metrics backend or scraping each worker.
 - Windows PowerShell setup, run and test scripts.
-- Docker image runs as a non-root user; Compose binds to localhost, uses a persistent database volume and requires a production API token.
+- Docker image runs as a non-root user; Compose binds to localhost, uses a persistent database volume and requires a production API token. API and worker containers use read-only root filesystems, drop all Linux capabilities, prohibit privilege escalation and enforce CPU, memory and PID limits; the worker explicitly runs as UID/GID 10001. Redis also has bounded CPU, memory and PID resources.
 
 ### AI and agent execution
 - Local echo provider for connectivity tests (not a language model).
@@ -80,7 +80,7 @@ This page describes the actual behavior present in the repository. "Implemented"
 ## Production integrations still requiring external systems
 
 - SAML SSO and production validation with a real identity provider. SCIM group-to-role mapping is supported through an operator-managed allow-list, not arbitrary IdP claims. Generic OIDC SSO and SCIM Users provisioning are implemented but require operator-supplied IdP and SCIM credentials.
-- Multi-host worker coordination and hardened OS/container-level worker isolation. Multiple worker threads/containers can coordinate on a same-host local SQLite volume; network filesystems and multi-host SQLite are not supported. Multi-host deployment requires a server database/queue backend such as PostgreSQL plus a deployment-specific worker topology.
+- Multi-host worker coordination and OS-level sandboxing for untrusted third-party task code. The built-in tool registry does not execute arbitrary code, and Compose workers are container-hardened with resource limits and dropped capabilities; a server database/queue backend such as PostgreSQL is still required for multi-host coordination.
 - External standardized benchmark compatibility, statistically powered quality baselines, centralized telemetry aggregation and full production model monitoring/alert delivery. Current health signals are local to each workspace database and are not statistically powered. The built-in `nexora_core_smoke_v1` suite is a small internal smoke benchmark, not a broad standardized benchmark.
 - Vendor-specific physical robotics drivers, certified safety interlocks and hardware validation; the new bridge is a transport contract, not a certified driver.
 - Quantum hardware accounts/providers and hardware-noise models; connect them through an operator-managed quantum gateway.
