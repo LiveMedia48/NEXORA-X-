@@ -37,7 +37,7 @@ class Settings(BaseSettings):
     openai_api_key: SecretStr | None = None
     anthropic_api_key: SecretStr | None = None
     google_ai_api_key: SecretStr | None = None
-    ai_provider_order: list[str] = Field(default_factory=lambda: ["openai", "anthropic", "gemini", "ollama"])
+    ai_provider_order: list[str] = Field(default_factory=lambda: ["openai", "anthropic", "gemini", "ollama", "openai-compatible"])
     mfa_encryption_key: SecretStr | None = None
     smtp_host: str | None = None
     smtp_port: int = Field(default=587, ge=1, le=65535)

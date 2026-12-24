@@ -80,3 +80,11 @@ integration_registry.register(Integration(
     credential_env_vars=("OLLAMA_BASE_URL", "OLLAMA_MODEL"),
     documentation_url="https://ollama.com/",
 ))
+
+integration_registry.register(Integration(
+    provider_id="openai-compatible", display_name="OpenAI-compatible Gateway", category="ai",
+    enabled=False, requires_credentials=False,
+    credential_env_vars=("NEXORA_OPENAI_COMPAT_BASE_URL", "NEXORA_OPENAI_COMPAT_MODEL",
+                         "NEXORA_OPENAI_COMPAT_API_KEY"),
+    documentation_url="https://platform.openai.com/docs/api-reference/chat",
+))

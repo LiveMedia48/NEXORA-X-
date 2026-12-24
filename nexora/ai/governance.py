@@ -48,7 +48,7 @@ def provider_registry() -> list[dict[str, Any]]:
         "provider": name,
         "model": models[name],
         "configured": configured[name],
-        "kind": "demo" if name == "local" else ("local" if name == "ollama" else "cloud"),
+        "kind": "demo" if name == "local" else ("local" if name in {"ollama", "openai-compatible"} else "cloud"),
         "credential_source": "none" if name == "local" else (
             "local service configuration" if name == "ollama" else "server environment"
         ),

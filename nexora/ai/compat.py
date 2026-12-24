@@ -49,7 +49,10 @@ class OpenAICompatibleProvider:
         request = Request(endpoint, data=payload, headers=headers, method="POST")
         try:
             with urlopen(request, timeout=90) as response:
-                data = json.loads(response.read(8 * 1024 * 1024 + 1).decode("utf-8"))
+                body = response.read(8 * 1024 * 1024 + 1)
+                if len(body) > 8 * 1024 * 1024:
+                    raise ValueError("OpenAI-compatible response exceeds 8 MiB")
+                data = json.loads(body.decode("utf-8"))
         except HTTPError as exc:
             # Do not expose response bodies, which may contain provider diagnostics or secrets.
             raise RuntimeError(f"OpenAI-compatible endpoint returned HTTP {exc.code}") from None
