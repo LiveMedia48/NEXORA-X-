@@ -220,13 +220,13 @@ def test_brokered_runtime_jsonl_handshake_and_sdk_contract(monkeypatch):
                 output.put(json.dumps({
                     "type": "capability_request", "id": "request-1",
                     "method": "simulation.state_space", "params": {},
-                }) + "\\n")
+                }) + "\n")
             elif message["type"] == "capability_response":
                 assert message["id"] == "request-1"
                 assert message["ok"] is True
                 output.put(json.dumps({
                     "type": "result", "result": {"final_state": [42.0]}
-                }) + "\\n")
+                }) + "\n")
                 output.put(None)
                 finished.set()
             return len(line)
