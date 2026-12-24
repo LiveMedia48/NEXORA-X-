@@ -97,3 +97,10 @@ def test_reference_gateway_accepts_health_for_every_registered_provider(monkeypa
         assert response.status_code == 200, provider
         assert response.json()["provider"] == provider
         assert response.json()["executed"] is False
+
+
+
+def test_reference_gateway_health_is_not_ready_without_token(monkeypatch):
+    monkeypatch.delenv("NEXORA_REFERENCE_GATEWAY_TOKEN", raising=False)
+    response = TestClient(app).get("/health")
+    assert response.status_code == 503
