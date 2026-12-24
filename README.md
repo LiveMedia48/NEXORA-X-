@@ -49,6 +49,19 @@ AI and AGI research · Agent orchestration · Robotics and Physical AI · Quantu
 
 A domain appearing in the catalog does not mean its physical hardware, cloud provider, laboratory system or specialist software is already integrated. See [implementation status](docs/IMPLEMENTATION_STATUS.md) for the exact boundary.
 
+## Full local technology gateway simulation stack
+
+To run NEXORA-X together with an authenticated reference gateway for all 14 integration domains, generate a token and launch the simulation Compose overlay:
+
+```powershell
+$env:API_ACCESS_TOKEN = (python -c "import secrets; print(secrets.token_urlsafe(48))")
+$env:NEXORA_REFERENCE_GATEWAY_TOKEN = (python -c "import secrets; print(secrets.token_urlsafe(48))")
+docker compose -f docker-compose.yml -f docker-compose.simulation.yml up -d --build
+docker compose -f docker-compose.yml -f docker-compose.simulation.yml ps
+```
+
+The overlay connects all 14 bridge domains to the local reference gateway over the private Compose network. It validates authentication and protocol routing only; all responses explicitly state that no physical hardware was connected or executed. To stop this stack, run the same `docker compose -f ... -f ... down` command. Never use the simulator as a substitute for a vendor driver, hardware-in-the-loop test or safety certification.
+
 ## Local gateway protocol simulator
 
 Install NEXORA-X, set a strong local gateway token, and start the simulator in a separate terminal:
