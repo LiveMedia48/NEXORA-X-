@@ -90,7 +90,7 @@ Set-ExecutionPolicy -Scope Process Bypass
 .\scripts\run.ps1
 ```
 
-Run the test suite with `.\scripts\test.ps1`. The setup script creates the virtual environment, installs dependencies and copies `.env.example` to `.env` if needed. Create a verified full-workspace backup with `scripts/backup.ps1`; it includes the identity database, every existing tenant database and a manifest. Restore a backup directory while the server is stopped with `scripts/restore.ps1 -BackupPath "backups\\nexora_YYYYMMDD_HHMMSS"`. The restore command requires typing `RESTORE`, validates every database and schema before restoring, then atomically replaces each destination database.
+Run the test suite with `.\scripts\test.ps1`. The setup script creates the virtual environment, installs dependencies and copies `.env.example` to `.env` if needed. For a bounded read-only HTTP load check, run `nexora-load-test --url http://127.0.0.1:8000/health --requests 1000 --concurrency 20`; set `API_ACCESS_TOKEN` in the environment when testing an authenticated endpoint. Create a verified full-workspace backup with `scripts/backup.ps1`; it includes the identity database, every existing tenant database and a manifest. Restore a backup directory while the server is stopped with `scripts/restore.ps1 -BackupPath "backups\\nexora_YYYYMMDD_HHMMSS"`. The restore command requires typing `RESTORE`, validates every database and schema before restoring, then atomically replaces each destination database.
 
 Open the dashboard at `http://127.0.0.1:8000/dashboard`.
 

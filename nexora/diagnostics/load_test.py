@@ -49,7 +49,7 @@ def run_load_test(
         raise ValueError("concurrency must be between 1 and 128")
     if not 0.1 <= timeout <= 60:
         raise ValueError("timeout must be between 0.1 and 60 seconds")
-    if token is not None and (not token.strip() or len(token) > 4096):
+    if token is not None and (not token.strip() or len(token) > 4096 or "\\r" in token or "\\n" in token):
         raise ValueError("token must be non-empty and at most 4096 characters")
 
     def one_request(_: int) -> tuple[int, float, str | None]:

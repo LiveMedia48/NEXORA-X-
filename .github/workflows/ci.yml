@@ -124,7 +124,7 @@ jobs:
           API_ACCESS_TOKEN: ci-test-token-0123456789-abcdefghijklmnopqrstuvwxyz
           NEXORA_REFERENCE_GATEWAY_TOKEN: ci-reference-gateway-token-0123456789-abcdefghijklmnopqrstuvwxyz
         run: |
-          docker compose -f docker-compose.yml -f docker-compose.simulation.yml up -d --build
+          docker compose -f docker-compose.yml -f docker-compose.simulation.yml up -d --build || { docker compose -f docker-compose.yml -f docker-compose.simulation.yml ps; docker compose -f docker-compose.yml -f docker-compose.simulation.yml logs --no-color redis nexora-reference-gateway nexora; exit 1; }
           for attempt in $(seq 1 45); do
             if curl --fail --silent --max-time 3 http://127.0.0.1:8000/ready >/dev/null; then break; fi
             sleep 2
