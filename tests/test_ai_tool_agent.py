@@ -121,5 +121,13 @@ def test_research_publication_search_is_exposed_as_bounded_read_only_tool(monkey
     assert result["items"][0]["external_id"] == "2401.12345"
     with pytest.raises(ValueError):
         tool_agent.tool_registry.execute("research_publication_search", {
-            "provider": "unknown", "query": "ab", "limit": 100
+            "provider": "unknown", "query": "multimodal robotics", "limit": 5
+        })
+    with pytest.raises(ValueError):
+        tool_agent.tool_registry.execute("research_publication_search", {
+            "provider": "arxiv", "query": "ab", "limit": 5
+        })
+    with pytest.raises(ValueError):
+        tool_agent.tool_registry.execute("research_publication_search", {
+            "provider": "arxiv", "query": "multimodal robotics", "limit": 100
         })
