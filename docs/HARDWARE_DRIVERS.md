@@ -22,6 +22,17 @@ python -m pip install -e ".[hardware]"
 
 The production Docker image includes the hardware, SAML and SQLCipher extras. Serial equipment still requires the appropriate operating-system device mapping and user permissions.
 
+For a Linux USB/serial device, use the optional `docker-compose.hardware.yml` override after the device is connected and its host path is known:
+
+```powershell
+$env:NEXORA_SERIAL_DEVICE = "/dev/ttyUSB0"
+$env:NEXORA_SERIAL_GID = "20"
+docker compose -f docker-compose.yml -f docker-compose.hardware.yml up -d
+```
+
+Configure the container-side serial endpoint as `/dev/nexora-serial`. The override maps only the explicitly supplied device. On Windows, direct COM ports are supported when running NEXORA-X natively; Docker Desktop does not automatically expose a Windows COM port as a Linux serial device. For WSL2, attach the USB device to WSL first, then use its `/dev/ttyUSB*` path.
+
+
 ## Configure devices
 
 Copy `examples/hardware/devices.example.json` to a protected deployment file and set its JSON content as `NEXORA_HARDWARE_DEVICES`. The value is an array of device objects with unique IDs, one of the 14 domain names, a driver, operator-owned endpoint, timeout and optional settings.
