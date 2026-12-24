@@ -45,7 +45,8 @@ if (verificationTokenFromUrl) {
 }
 
 async function loginWithOidc(){window.location.href=api+'/auth/oidc/login'}
-const oidcAccessToken = new URLSearchParams(window.location.hash.slice(1)).get('oidc_access_token');
+const ssoHash = new URLSearchParams(window.location.hash.slice(1));
+const oidcAccessToken = ssoHash.get('oidc_access_token') || ssoHash.get('saml_access_token');
 if (oidcAccessToken) {
   document.getElementById('apiToken').value = oidcAccessToken;
   window.history.replaceState(null, '', window.location.pathname);
