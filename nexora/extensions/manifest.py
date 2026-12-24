@@ -63,7 +63,7 @@ def validate_manifest(manifest: dict[str, Any]) -> dict[str, Any]:
         "capabilities": capabilities,
         "artifact_sha256": digest,
         "signature_present": bool(manifest.get("signature")),
-        "execution": "disabled_by_design",
+        "execution": "requires_signed_manifest_and_configured_oci_runtime",
         "sandboxed": False,
     }
 
