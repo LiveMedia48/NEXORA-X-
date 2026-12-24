@@ -1,3 +1,12 @@
+## [0.44.0] - 2026-12-24
+
+- Added provider-neutral text embeddings for OpenAI, Ollama, Gemini and OpenAI-compatible endpoints.
+- Added text-to-vector ingest and semantic query APIs with named indexes to isolate embedding dimensions.
+- Added Ollama and OpenAI-compatible function calling to the bounded AI tool-agent runtime.
+- Added dashboard controls for the multi-provider AI tool agent.
+- Hardened AI tool-agent HTTP requests by disabling redirects and bounding response sizes.
+- Automated tests for the newest embedding and tool-agent integrations remain pending.
+
 ## [0.42.0] - 2026-12-24
 
 - Added optional signed-extension execution through a digest-pinned Docker/Podman sandbox with no network, read-only filesystems, dropped capabilities and bounded resources.
