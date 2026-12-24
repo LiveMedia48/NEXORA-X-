@@ -3,6 +3,8 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 from nexora.evolution.governance import create_candidate, get_candidate, list_candidates, transition_candidate
 from nexora.knowledge.memory import list_memories, recall, remember
+from nexora.knowledge.graph import create_entity, create_relation, get_subgraph, list_entities, list_relations
+from nexora.knowledge.vector import add_document, search as search_vectors
 router = APIRouter(prefix="/api/v1/platform", tags=["platform"])
 class MemoryInput(BaseModel):
     title: str = Field(default="Memory", min_length=1, max_length=200)
@@ -53,3 +55,80 @@ def move_candidate(candidate_id: str, payload: TransitionInput, request: Request
     except KeyError as exc: raise HTTPException(status_code=404, detail=str(exc)) from exc
     except PermissionError as exc: raise HTTPException(status_code=403, detail=str(exc)) from exc
     except ValueError as exc: raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+# Knowledge graph and vector retrieval are explicitly owner-scoped to the authenticated user.
+class GraphEntityInput(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    entity_type: str = Field(min_length=1, max_length=80)
+    description: str = Field(default="", max_length=4000)
+    metadata: dict[str, object] = Field(default_factory=dict)
+
+class GraphRelationInput(BaseModel):
+    subject_id: str = Field(min_length=1, max_length=120)
+    predicate: str = Field(min_length=1, max_length=120)
+    object_id: str = Field(min_length=1, max_length=120)
+    confidence: float = Field(default=1.0, ge=0.0, le=1.0)
+    evidence: list[str] = Field(default_factory=list, max_length=20)
+
+class VectorDocumentInput(BaseModel):
+    document_id: str = Field(min_length=1, max_length=160)
+    content: str = Field(min_length=1, max_length=20000)
+    vector: list[float] = Field(min_length=1, max_length=4096)
+    metadata: dict[str, object] = Field(default_factory=dict)
+
+class VectorSearchInput(BaseModel):
+    vector: list[float] = Field(min_length=1, max_length=4096)
+    limit: int = Field(default=10, ge=1, le=50)
+
+@router.post("/knowledge-graph/entities", status_code=201)
+def graph_create_entity(payload: GraphEntityInput, request: Request) -> dict:
+    try:
+        return create_entity(payload.name, payload.entity_type,
+            owner_id=str(_principal(request).get("user_id", "")),
+            description=payload.description, metadata=payload.metadata)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+@router.get("/knowledge-graph/entities")
+def graph_list_entities(request: Request, limit: int = Query(default=100, ge=1, le=500)) -> dict:
+    items = list_entities(owner_id=str(_principal(request).get("user_id", "")), limit=limit)
+    return {"count": len(items), "items": items}
+
+@router.post("/knowledge-graph/relations", status_code=201)
+def graph_create_relation(payload: GraphRelationInput, request: Request) -> dict:
+    try:
+        return create_relation(payload.subject_id, payload.predicate, payload.object_id,
+            owner_id=str(_principal(request).get("user_id", "")),
+            confidence=payload.confidence, evidence=payload.evidence)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+@router.get("/knowledge-graph/entities/{entity_id}/subgraph")
+def graph_subgraph(entity_id: str, request: Request,
+                   limit: int = Query(default=100, ge=1, le=500)) -> dict:
+    item = get_subgraph(entity_id, owner_id=str(_principal(request).get("user_id", "")), limit=limit)
+    if item is None:
+        raise HTTPException(status_code=404, detail="Graph entity not found")
+    return item
+
+@router.post("/vector-memory/documents", status_code=201)
+def vector_add_document(payload: VectorDocumentInput, request: Request) -> dict:
+    try:
+        return add_document(payload.document_id, payload.content, payload.vector,
+            owner_id=str(_principal(request).get("user_id", "")), metadata=payload.metadata)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+@router.post("/vector-memory/search")
+def vector_search(payload: VectorSearchInput, request: Request) -> dict:
+    try:
+        items = search_vectors(payload.vector,
+            owner_id=str(_principal(request).get("user_id", "")), limit=payload.limit)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {"count": len(items), "items": items,
+            "retrieval": "exact_cosine_similarity",
+            "limitations": ["Caller must supply embeddings; no embedding model is bundled.",
+                            "SQLite exact search is intended for small indexes, not ANN-scale workloads."]}

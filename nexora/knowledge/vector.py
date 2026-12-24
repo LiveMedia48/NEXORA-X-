@@ -1,0 +1,131 @@
+"""Owner-scoped cosine vector retrieval with pluggable external embeddings.
+
+This module stores caller-supplied vectors. It does not pretend to generate
+embeddings: connect an embedding model separately and pass its vectors here.
+"""
+from __future__ import annotations
+
+import json
+import math
+from datetime import datetime, timezone
+from typing import Any
+
+from nexora.storage.sqlite import store
+
+_TAG = "nexora-vector-document"
+_MAX_DIMENSIONS = 4096
+_MAX_DOCUMENTS_SCANNED = 5000
+
+
+def _owner(owner_id: str) -> str:
+    if not isinstance(owner_id, str) or not owner_id.strip() or len(owner_id) > 160:
+        raise ValueError("owner_id must contain 1 to 160 characters")
+    return owner_id.strip()
+
+
+def _safe_metadata(metadata: dict[str, Any]) -> dict[str, Any]:
+    forbidden = ("password", "secret", "token", "api_key", "credential", "private_key")
+    def inspect(value: Any) -> bool:
+        if isinstance(value, dict):
+            return any(any(term in str(key).casefold() for term in forbidden) or inspect(item)
+                       for key, item in value.items())
+        if isinstance(value, list):
+            return any(inspect(item) for item in value)
+        return False
+    if inspect(metadata):
+        raise ValueError("metadata must not contain credentials or secret values")
+    return metadata
+
+
+def _vector(value: list[float], *, expected_dimensions: int | None = None) -> list[float]:
+    if not isinstance(value, list) or not 1 <= len(value) <= _MAX_DIMENSIONS:
+        raise ValueError("vector must contain 1 to 4096 numeric dimensions")
+    if expected_dimensions is not None and len(value) != expected_dimensions:
+        raise ValueError("query vector dimensions do not match indexed documents")
+    result = []
+    for item in value:
+        if isinstance(item, bool) or not isinstance(item, (int, float)) or not math.isfinite(item):
+            raise ValueError("vector values must be finite numbers")
+        result.append(float(item))
+    if math.sqrt(sum(item * item for item in result)) == 0.0:
+        raise ValueError("zero vectors cannot be indexed or searched")
+    return result
+
+
+def add_document(document_id: str, content: str, vector: list[float], *,
+                 owner_id: str, metadata: dict[str, Any] | None = None) -> dict[str, Any]:
+    owner = _owner(owner_id)
+    if not isinstance(document_id, str) or not document_id.strip() or len(document_id) > 160:
+        raise ValueError("document_id must contain 1 to 160 characters")
+    if not isinstance(content, str) or not content.strip() or len(content) > 20000:
+        raise ValueError("content must contain 1 to 20000 characters")
+    metadata = metadata or {}
+    if not isinstance(metadata, dict) or len(metadata) > 30:
+        raise ValueError("metadata must be an object with at most 30 keys")
+    metadata = _safe_metadata(metadata)
+    encoded_metadata = json.dumps(metadata, ensure_ascii=False, allow_nan=False)
+    if len(encoded_metadata.encode("utf-8")) > 8192:
+        raise ValueError("metadata must not exceed 8 KiB")
+    values = _vector(vector)
+    for note in store.list_notes():
+        if _TAG not in note.get("tags", []) or f"owner:{owner}" not in note.get("tags", []):
+            continue
+        try:
+            old = json.loads(note["body"])
+        except (ValueError, TypeError, KeyError):
+            continue
+        if old.get("document_id") == document_id:
+            raise ValueError("document_id already exists; vector documents are immutable")
+        if len(old.get("vector", [])) != len(values):
+            raise ValueError("all vectors in one owner index must use the same dimensions")
+    record = {
+        "document_id": document_id.strip(), "content": content.strip(),
+        "vector": values, "dimensions": len(values), "metadata": metadata,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    store.create_note(
+        "Vector document: " + record["document_id"],
+        json.dumps(record, ensure_ascii=False, allow_nan=False),
+        [_TAG, f"owner:{owner}"], record["created_at"],
+    )
+    return {key: value for key, value in record.items() if key != "vector"} | {
+        "storage": "sqlite_exact_cosine"
+    }
+
+
+def search(query_vector: list[float], *, owner_id: str, limit: int = 10) -> list[dict[str, Any]]:
+    owner = _owner(owner_id)
+    bounded = max(1, min(int(limit), 50))
+    candidates = []
+    dimensions = None
+    for note in store.list_notes():
+        tags = note.get("tags", [])
+        if _TAG not in tags or f"owner:{owner}" not in tags:
+            continue
+        try:
+            record = json.loads(note["body"])
+            vector = _vector(record.get("vector", []))
+        except (ValueError, TypeError, KeyError):
+            continue
+        if dimensions is None:
+            dimensions = len(vector)
+        if len(vector) != dimensions:
+            continue
+        candidates.append((record, vector))
+        if len(candidates) >= _MAX_DOCUMENTS_SCANNED:
+            break
+    if not candidates:
+        return []
+    query = _vector(query_vector, expected_dimensions=dimensions)
+    query_norm = math.sqrt(sum(item * item for item in query))
+    results = []
+    for record, vector in candidates:
+        norm = math.sqrt(sum(item * item for item in vector))
+        score = sum(a * b for a, b in zip(query, vector)) / (query_norm * norm)
+        results.append({
+            "document_id": record["document_id"], "content": record["content"],
+            "metadata": record.get("metadata", {}), "created_at": record["created_at"],
+            "score": round(max(-1.0, min(1.0, score)), 8),
+        })
+    results.sort(key=lambda item: (item["score"], item["created_at"]), reverse=True)
+    return results[:bounded]
