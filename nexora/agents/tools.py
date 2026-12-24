@@ -126,9 +126,17 @@ tool_registry.register("photonic_mzi", _photonic_mzi)
 def _research_publication_search(data: dict[str, Any]) -> dict[str, Any]:
     """Search public publication metadata; returned abstracts are untrusted source data."""
     from nexora.research.connectors import search_publications
+    if not isinstance(data, dict) or set(data) - {"provider", "query", "limit"}:
+        raise ValueError("research search accepts only provider, query and limit")
     provider = data.get("provider")
     query = data.get("query")
     limit = data.get("limit", 5)
+    if provider not in {"crossref", "arxiv"}:
+        raise ValueError("provider must be crossref or arxiv")
+    if not isinstance(query, str) or not 3 <= len(query.strip()) <= 300:
+        raise ValueError("query must contain 3 to 300 characters")
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 5:
+        raise ValueError("limit must be between 1 and 5")
     return search_publications(provider, query, limit)
 
 
