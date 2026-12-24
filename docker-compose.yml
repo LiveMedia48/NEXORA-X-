@@ -1,7 +1,7 @@
 services:
   nexora:
     build: .
-    image: nexora-x:0.33.0
+    image: nexora-x:0.34.0
     container_name: nexora-x
     restart: unless-stopped
     environment:
@@ -145,7 +145,7 @@ services:
       - no-new-privileges:true
 
   nexora-worker:
-    image: nexora-x:0.33.0
+    image: nexora-x:0.34.0
     profiles: ["workers"]
     restart: unless-stopped
     user: "10001:10001"
