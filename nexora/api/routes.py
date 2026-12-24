@@ -143,6 +143,15 @@ def invoke_external_bridge(provider: str, payload: BridgeRequest) -> dict[str, o
 def _authorize_hardware_workspace(device_id: str, principal: dict[str, object]) -> None:
     if principal.get("role") == "admin":
         return
+
+
+def _authorize_hardware_write_approval(principal: dict[str, object], requested: bool) -> bool:
+    """Only an authenticated administrator may approve physical write operations."""
+    if not requested:
+        return False
+    if principal.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Administrator approval is required for physical writes")
+    return True
     from nexora.hardware.drivers import configured_devices
     workspace_id = str(principal.get("workspace_id", "default"))
     try:
@@ -214,15 +223,21 @@ def execute_hardware_operation(device_id: str, payload: HardwareOperationInput,
         raise HTTPException(status_code=403, detail="operator role required")
     _authorize_hardware_workspace(device_id, principal)
     try:
+        approved = _authorize_hardware_write_approval(principal, payload.approved)
         result = execute_device(device_id, payload.operation, payload.payload,
-                                approved=payload.approved)
+                                approved=approved)
         audit_log.record(principal.get("email", "operator"), "hardware_operation",
                          device_id, outcome="success",
-                         details={"operation": payload.operation, "driver": result["driver"]})
+                         details={"operation": payload.operation, "driver": result["driver"],
+                                  "approved": approved,
+                                  "approver": principal.get("user_id") if approved else None})
         return result
     except PermissionError as exc:
         audit_log.record(principal.get("email", "operator"), "hardware_operation_denied",
-                         device_id, outcome="denied", details={"operation": payload.operation})
+                         device_id, outcome="denied",
+                         details={"operation": payload.operation,
+                                  "approval_requested": payload.approved,
+                                  "principal_role": principal.get("role")})
         raise HTTPException(status_code=403, detail=str(exc)) from exc
     except KeyError as exc:
         raise HTTPException(status_code=404, detail="Hardware device not found or disabled") from exc
