@@ -81,6 +81,12 @@ class DeviceConfig:
             raise ValueError("allow_writes must be boolean and defaults to false")
         if "allow_output_enable" in options and not isinstance(options["allow_output_enable"], bool):
             raise ValueError("allow_output_enable must be boolean and defaults to false")
+        command_allowlist = options.get("command_allowlist", [])
+        if (not isinstance(command_allowlist, list) or len(command_allowlist) > 64
+                or any(not isinstance(command, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_.-]{0,47}", command)
+                       for command in command_allowlist)
+                or len(command_allowlist) != len(set(command_allowlist))):
+            raise ValueError("command_allowlist must contain at most 64 unique safe command identifiers")
         for range_key in ("write_register_ranges", "write_coil_ranges"):
             ranges=options.get(range_key, [])
             if not isinstance(ranges,list) or len(ranges)>128:
@@ -292,6 +298,10 @@ class SerialJsonDriver:
             raise ValueError("Unsupported serial operation")
         if operation == "command":
             _approved(approved, d)
+            command = payload.get("command")
+            allowed_commands = d.settings.get("command_allowlist", [])
+            if not isinstance(command, str) or command not in allowed_commands:
+                raise PermissionError("Serial command is not in the configured command_allowlist")
         if len(json.dumps(payload)) > 4096:
             raise ValueError("Serial payload is too large")
         return self._exchange(d, {"op": operation, "payload": payload})
@@ -338,9 +348,12 @@ class MqttDriver:
         if operation != "publish": raise ValueError("MQTT driver supports publish only")
         _approved(approved, d)
         topic, body = payload.get("topic"), payload.get("message")
-        prefix = str(d.settings.get("topic_prefix", ""))
-        if not isinstance(topic, str) or not topic.startswith(prefix) or len(topic) > 256 or "+" in topic or "#" in topic:
-            raise ValueError("MQTT topic must be within the configured topic prefix")
+        prefix = str(d.settings.get("topic_prefix", "")).rstrip("/")
+        if (not isinstance(topic, str) or not prefix
+                or not (topic == prefix or topic.startswith(prefix + "/"))
+                or len(topic) > 256 or "+" in topic or "#" in topic
+                or any(not part for part in topic.split("/"))):
+            raise ValueError("MQTT topic must be within a complete path segment of the configured topic prefix")
         if not isinstance(body, dict) or len(json.dumps(body)) > 8192:
             raise ValueError("MQTT message must be a bounded JSON object")
         client = self._connect(d)
