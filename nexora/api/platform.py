@@ -164,7 +164,7 @@ def research_register_source(payload: ResearchSourceInput, request: Request) -> 
 
 @router.get("/research/sources")
 def research_sources(request: Request, limit: int = Query(default=100, ge=1, le=500)) -> dict:
-    items = list_sources(owner_id=str(_principal(request).get("user_id", "")), limit=limit)
+    items = list_sources(owner_id=str(_principal(request).get("workspace_id", "")), limit=limit)
     return {"count": len(items), "items": items}
 
 @router.post("/research/claims", status_code=201)
@@ -181,7 +181,7 @@ def research_create_claim(payload: ResearchClaimInput, request: Request) -> dict
 
 @router.get("/research/claims")
 def research_claims(request: Request, limit: int = Query(default=100, ge=1, le=500)) -> dict:
-    items = list_claims(owner_id=str(_principal(request).get("user_id", "")), limit=limit)
+    items = list_claims(owner_id=str(_principal(request).get("workspace_id", "")), limit=limit)
     return {"count": len(items), "items": items}
 
 @router.post("/research/claims/{claim_id}/assess")
