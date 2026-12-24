@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.25.0 — 2026-12-24
+
+- Added an authenticated local reference gateway for end-to-end testing of all 14 external technology bridge domains.
+- Added explicit provider identity to bridge requests using the `X-NEXORA-Provider` header.
+- Reference gateway responses clearly identify simulation mode and confirm that no physical hardware is connected or executed.
+- Added tests for gateway authentication, provider and operation allow-lists, simulation-only semantics and all registered provider health operations.
+- Added the `nexora-reference-gateway` command and deployment documentation.
+
 ## 0.24.0 — 2026-12-23
 
 - Added optional AES-256-GCM authenticated encryption for full-workspace backup archives, using PBKDF2-HMAC-SHA256 key derivation with a random salt and nonce.
