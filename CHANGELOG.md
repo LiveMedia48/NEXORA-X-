@@ -1,3 +1,9 @@
+## [0.37.0] - 2026-12-24
+
+- Add workspace-scoped explicit memory storage and lexical recall with provenance.
+- Add evidence-gated technology evolution lifecycle with append-only event history and proposer/reviewer separation.
+- Add declarative extension manifest validation and Ed25519 signature verification; extension execution remains disabled.
+
 # Changelog
 
 ## 0.36.0
