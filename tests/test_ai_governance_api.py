@@ -56,3 +56,22 @@ def test_ai_evaluation_api_bounds_cases():
         "provider": "local", "cases": []
     })
     assert response.status_code == 422
+
+
+def test_ai_provider_probe_is_explicit_and_does_not_return_generated_output(monkeypatch):
+    from nexora.api import routes
+    from nexora.ai.providers import AIResult
+
+    class FakeProvider:
+        model = "probe-model"
+        def generate(self, prompt):
+            assert prompt == "Reply with exactly: NEXORA_PROVIDER_READY"
+            return AIResult("ollama", "NEXORA_PROVIDER_READY", self.model)
+
+    monkeypatch.setattr(routes, "get_provider", lambda name: FakeProvider())
+    response = client.post("/api/v1/ai/providers/probe", json={"provider": "ollama"})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "reachable"
+    assert body["probe_response_matched"] is True
+    assert "NEXORA_PROVIDER_READY" not in response.text
