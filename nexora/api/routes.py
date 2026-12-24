@@ -162,7 +162,8 @@ def _authorize_hardware_write_approval(principal: dict[str, object], requested: 
 
 
 def _hardware_payload_has_secret_key(value: object) -> bool:
-    sensitive = ("password", "secret", "token", "credential", "api_key", "private_key")
+    sensitive = ("password", "passphrase", "secret", "token", "credential",
+                 "authorization", "api_key", "private_key", "access_key", "client_secret")
     if isinstance(value, dict):
         for key, nested in value.items():
             if any(part in str(key).casefold() for part in sensitive):
