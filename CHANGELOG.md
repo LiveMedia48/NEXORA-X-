@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.33.0
+
+- Added physical hardware transport drivers for Modbus TCP, SCPI/TCP, MQTT, OPC UA, serial JSON, HTTPS JSON and vendor SDK plugins, with operator-configured inventory, capability and health APIs.
+- Added per-device write enablement, explicit operation approval, Modbus address ranges, SCPI setpoint limits, OPC UA node allow-lists and MQTT topic-prefix restrictions.
+- Added Linux USB serial Docker passthrough overlay, Arduino serial JSON reference firmware, vendor plugin template and dashboard controls.
+- Added strict optional SAML 2.0 service-provider login, metadata and ACS endpoints.
+- Added optional SQLCipher live database encryption and verified offline migration, plus Vault delivery for encryption and device credentials.
+- Added optional OpenTelemetry OTLP traces and metrics export and collector configuration.
+- Expanded CI for all 14 hardware domains, SQLCipher integration, SAML/hardware/OTLP runtime imports and serial Compose passthrough.
+
+# Changelog
+
 ## 0.32.0
 
 - Added optional SQLCipher live database encryption for central identity and workspace SQLite files.
