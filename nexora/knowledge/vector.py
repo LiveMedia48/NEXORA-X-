@@ -54,7 +54,9 @@ def _vector(value: list[float], *, expected_dimensions: int | None = None) -> li
 
 def add_document(document_id: str, content: str, vector: list[float], *,
                  owner_id: str, index_name: str = "default",
-                 metadata: dict[str, Any] | None = None) -> dict[str, Any]:
+                 metadata: dict[str, Any] | None = None,
+                 embedding_provider: str | None = None,
+                 embedding_model: str | None = None) -> dict[str, Any]:
     owner = _owner(owner_id)
     if not isinstance(document_id, str) or not document_id.strip() or len(document_id) > 160:
         raise ValueError("document_id must contain 1 to 160 characters")
@@ -86,6 +88,7 @@ def add_document(document_id: str, content: str, vector: list[float], *,
     record = {
         "document_id": document_id.strip(), "index_name": index_name.strip(),
         "content": content.strip(), "vector": values, "dimensions": len(values), "metadata": metadata,
+        "embedding_provider": embedding_provider, "embedding_model": embedding_model,
         "created_at": datetime.now(timezone.utc).isoformat(),
     }
     store.create_note(
@@ -140,3 +143,36 @@ def search(query_vector: list[float], *, owner_id: str, index_name: str = "defau
         })
     results.sort(key=lambda item: (item["score"], item["created_at"]), reverse=True)
     return results[:bounded]
+
+def index_info(*, owner_id: str, index_name: str = "default") -> dict[str, Any]:
+    owner = _owner(owner_id)
+    if not isinstance(index_name, str) or not index_name.strip() or len(index_name) > 80:
+        raise ValueError("index_name must contain 1 to 80 characters")
+    dimensions: set[int] = set()
+    embedding_models: set[tuple[str, str]] = set()
+    count = 0
+    has_unlabelled = False
+    for note in store.list_notes():
+        tags = note.get("tags", [])
+        if _TAG not in tags or f"owner:{owner}" not in tags:
+            continue
+        try:
+            record = json.loads(note["body"])
+        except (ValueError, TypeError, KeyError):
+            continue
+        if record.get("index_name", "default") != index_name.strip():
+            continue
+        count += 1
+        dimensions.add(int(record.get("dimensions", len(record.get("vector", [])))))
+        provider = record.get("embedding_provider")
+        model = record.get("embedding_model")
+        if provider and model:
+            embedding_models.add((str(provider), str(model)))
+        else:
+            has_unlabelled = True
+    return {
+        "index_name": index_name.strip(), "document_count": count,
+        "dimensions": sorted(dimensions),
+        "embedding_models": [{"provider": p, "model": m} for p, m in sorted(embedding_models)],
+        "has_unlabelled_vectors": has_unlabelled,
+    }
