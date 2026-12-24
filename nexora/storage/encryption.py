@@ -67,8 +67,11 @@ def main() -> None:
     parser=argparse.ArgumentParser(description="Encrypt existing NEXORA-X SQLite databases using SQLCipher")
     parser.add_argument("--database-path",default=settings.database_path)
     args=parser.parse_args()
+    if settings.vault_addr and settings.database_encryption_key is None:
+        from nexora.security.vault import load_vault_secrets
+        load_vault_secrets(settings)
     if not settings.database_encryption_key:
-        parser.error("Set DATABASE_ENCRYPTION_KEY to a random value of at least 32 characters")
+        parser.error("Set DATABASE_ENCRYPTION_KEY directly or provide it through Vault")
     results=encrypt_all_databases(args.database_path,settings.database_encryption_key.get_secret_value())
     for item in results: print(f"Encrypted {item['path']} ({item['size_bytes']} bytes)")
 
