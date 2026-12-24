@@ -41,13 +41,15 @@ def _base_url(provider: str) -> str | None:
     if not raw:
         return None
     parsed = urlparse(raw)
-    local = parsed.hostname in {"localhost", "127.0.0.1", "::1"}
+    hostname = (parsed.hostname or "").lower()
+    local = hostname in {"localhost", "127.0.0.1", "::1"}
     if (parsed.scheme not in ({"https", "http"} if local else {"https"})
-            or not parsed.hostname or parsed.username or parsed.password
+            or not hostname or parsed.username or parsed.password
             or parsed.query or parsed.fragment):
         raise ValueError("Bridge URL must use HTTPS (HTTP is allowed only for loopback)")
+    if not local and not os.getenv(f"NEXORA_BRIDGE_{spec['env']}_TOKEN", "").strip():
+        raise ValueError("Remote bridge requires a bearer token")
     return raw.rstrip("/")
-
 
 def bridge_status() -> list[dict[str, object]]:
     result = []
