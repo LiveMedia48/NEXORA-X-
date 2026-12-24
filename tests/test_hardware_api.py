@@ -74,9 +74,13 @@ def test_hardware_workspace_access_isolation(monkeypatch):
         {"id":"tenant-meter","domain":"energy","driver":"scpi-tcp","endpoint":"192.0.2.5","port":5025,"workspace_id":"workspace-a"}
     ]))
     _authorize_hardware_workspace("tenant-meter", {"role":"operator","workspace_id":"workspace-a"})
-    _authorize_hardware_workspace("tenant-meter", {"role":"admin","workspace_id":"workspace-b"})
-    try:
-        _authorize_hardware_workspace("tenant-meter", {"role":"operator","workspace_id":"workspace-b"})
+    _authorize_hardware_workspace("tenant-meter", {"role":"admin","workspace_id":"workspace-a"})
+    for principal in (
+        {"role":"operator","workspace_id":"workspace-b"},
+        {"role":"admin","workspace_id":"workspace-b"},
+    ):
+      try:
+        _authorize_hardware_workspace("tenant-meter", principal)
         assert False, "cross-workspace device access must be denied"
     except HTTPException as exc:
         assert exc.status_code == 404
