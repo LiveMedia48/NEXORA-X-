@@ -401,9 +401,12 @@ def test_sacn_e131_packet_layout_and_universe_allowlist(monkeypatch):
  assert packet[4:16] == bytes.fromhex("4153432d45312e3137000000")
  assert packet[40:44] == (2).to_bytes(4,"big")
  assert packet[113:115] == (2).to_bytes(2,"big")
+ assert packet[111] == 0
  assert len(packet) == 129
  assert result["delivery"] == "unconfirmed_udp_send"
  assert sent["address"] == ("239.255.0.1",5568)
+ drivers.SacnDriver().execute(d,"send_dmx",{"universe":2,"values":[0]},True)
+ assert sent["packet"][111] == 1
  with pytest.raises(PermissionError,match="universe"):
   drivers.SacnDriver().execute(d,"send_dmx",{"universe":3,"values":[0]},True)
 
