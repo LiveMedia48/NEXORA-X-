@@ -329,6 +329,7 @@ def test_osc_udp_sends_only_allowlisted_address(monkeypatch):
   def __init__(self,host,port): calls["destination"]=(host,port)
   def send_message(self,address,args): calls["message"]=(address,args)
  package=types.ModuleType("pythonosc")
+ package.__path__=[]
  udp=types.ModuleType("pythonosc.udp_client")
  udp.SimpleUDPClient=FakeClient
  monkeypatch.setitem(sys.modules,"pythonosc",package)
