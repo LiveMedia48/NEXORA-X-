@@ -36,13 +36,13 @@ def validate_grants(manifest_capabilities: list[str], grants: list[str] | None,
     if not set(selected).issubset(set(manifest_capabilities)):
         raise PermissionError("requested capability was not declared in the signed manifest")
     if set(selected) & _UNIMPLEMENTED:
-        raise ValueError("network:outbound and write:hardware are not available to extensions; use the approved platform APIs")
+        raise ValueError("network:outbound is not available to extensions; use an operator-managed gateway")
     implemented = set(_CAPABILITY_METHODS.values())
     if not set(selected).issubset(implemented):
         raise ValueError("one or more requested extension capabilities have no broker implementation")
     if set(selected) & {"read:knowledge", "write:knowledge", "write:hardware"}:
         if not isinstance(owner_id, str) or not owner_id.strip() or len(owner_id) > 160:
-            raise ValueError("owner_id is required for knowledge capabilities")
+            raise ValueError("owner_id is required for user-scoped knowledge and hardware approval capabilities")
     if set(selected) & {"read:knowledge", "write:knowledge", "read:research", "read:hardware", "write:hardware"}:
         if (not isinstance(workspace_id, str) or not workspace_id.strip()
                 or len(workspace_id) > 64

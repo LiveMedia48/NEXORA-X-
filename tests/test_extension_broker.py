@@ -15,6 +15,9 @@ def test_grants_must_be_declared_implemented_and_explicit():
         validate_grants(["read:knowledge"], ["write:knowledge"],
                         owner_id="user-1", workspace_id=None)
     with pytest.raises(ValueError, match="not available"):
+        validate_grants(["network:outbound"], ["network:outbound"],
+                        owner_id=None, workspace_id="workspace-1")
+    with pytest.raises(ValueError, match="owner_id"):
         validate_grants(["write:hardware"], ["write:hardware"],
                         owner_id=None, workspace_id="workspace-1")
     with pytest.raises(ValueError, match="owner_id"):
