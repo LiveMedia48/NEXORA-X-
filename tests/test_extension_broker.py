@@ -192,3 +192,70 @@ def test_hardware_write_capability_only_creates_two_person_approval(monkeypatch)
             )
     finally:
         reset_current_workspace(token)
+
+
+def test_brokered_runtime_jsonl_handshake_and_sdk_contract(monkeypatch):
+    import json
+    import queue
+    import threading
+    from nexora.extensions import runtime
+
+    compile(runtime._SDK_SOURCE, "nexora_sdk.py", "exec")
+    output = queue.Queue()
+    finished = threading.Event()
+
+    class FakeStdout:
+        def readline(self, _limit):
+            item = output.get(timeout=2)
+            return "" if item is None else item
+        def close(self):
+            return None
+
+    class FakeStdin:
+        def write(self, line):
+            message = json.loads(line)
+            if message["type"] == "initialize":
+                assert message["payload"] == {"input": "ok"}
+                assert message["capabilities"] == ["simulation:run"]
+                output.put(json.dumps({
+                    "type": "capability_request", "id": "request-1",
+                    "method": "simulation.state_space", "params": {},
+                }) + "\\n")
+            elif message["type"] == "capability_response":
+                assert message["id"] == "request-1"
+                assert message["ok"] is True
+                output.put(json.dumps({
+                    "type": "result", "result": {"final_state": [42.0]}
+                }) + "\\n")
+                output.put(None)
+                finished.set()
+            return len(line)
+        def flush(self):
+            return None
+        def close(self):
+            return None
+
+    class FakeProcess:
+        def __init__(self):
+            self.stdin = FakeStdin()
+            self.stdout = FakeStdout()
+        def poll(self):
+            return 0 if finished.is_set() else None
+        def wait(self, timeout=None):
+            if not finished.wait(timeout):
+                raise runtime.subprocess.TimeoutExpired("fake", timeout)
+            return 0
+        def kill(self):
+            finished.set()
+            output.put(None)
+
+    monkeypatch.setattr(runtime.subprocess, "Popen", lambda *args, **kwargs: FakeProcess())
+    monkeypatch.setattr(runtime, "dispatch_capability", lambda method, params, **kwargs: {
+        "final_state": [42.0]
+    })
+    result = runtime._run_brokered(
+        ["fake-runtime"], payload={"input": "ok"},
+        granted_capabilities=["simulation:run"], owner_id=None,
+        workspace_id=None, timeout_seconds=2,
+    )
+    assert result == {"final_state": [42.0]}
