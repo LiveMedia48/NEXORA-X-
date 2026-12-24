@@ -76,3 +76,23 @@ def test_load_test_counts_transport_errors():
 def test_load_test_rejects_unbounded_parameters(kwargs):
     with pytest.raises(ValueError):
         run_load_test("http://localhost/health", **kwargs)
+
+
+def test_load_test_reports_success_and_passes_bearer_header():
+    def fake_urlopen(request, timeout):
+        assert request.get_header("Authorization") == "Bearer test-token"
+        return _Response()
+
+    with patch("nexora.diagnostics.load_test.urlopen", side_effect=fake_urlopen):
+        result = run_load_test(
+            "http://localhost/health", requests=2, concurrency=1, token="test-token"
+        )
+    assert result["successful_2xx"] == 2
+    assert result["failed"] == 0
+    assert result["status_counts"] == {"200": 2}
+    assert result["requests_per_second"] >= 0
+
+
+def test_load_test_rejects_header_injection_token():
+    with pytest.raises(ValueError):
+        run_load_test("http://localhost/health", token="bad\nheader")
