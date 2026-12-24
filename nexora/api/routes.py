@@ -140,6 +140,75 @@ def invoke_external_bridge(provider: str, payload: BridgeRequest) -> dict[str, o
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
+class HardwareOperationInput(APIInput):
+    operation: str = Field(min_length=1, max_length=48)
+    payload: dict[str, object] = Field(default_factory=dict)
+    approved: bool = False
+
+
+@router.get("/hardware/devices", tags=["hardware"])
+def list_hardware_devices() -> dict[str, object]:
+    from nexora.hardware.drivers import device_status
+    try:
+        items = device_status()
+    except (ValueError, RuntimeError) as exc:
+        raise HTTPException(status_code=503, detail="Hardware configuration is invalid") from exc
+    return {"count": len(items), "items": items,
+            "note": "Listing does not probe or connect to physical equipment."}
+
+
+@router.get("/hardware/devices/{device_id}/capabilities", tags=["hardware"])
+def get_hardware_capabilities(device_id: str) -> dict[str, object]:
+    from nexora.hardware.drivers import device_capabilities
+    try:
+        return device_capabilities(device_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="Hardware device not found or disabled") from exc
+    except (ValueError, RuntimeError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.post("/hardware/devices/{device_id}/health", tags=["hardware"])
+def check_hardware_device(device_id: str) -> dict[str, object]:
+    from nexora.hardware.drivers import HardwareError, device_health
+    try:
+        return device_health(device_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="Hardware device not found or disabled") from exc
+    except (ValueError, RuntimeError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except HardwareError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@router.post("/hardware/devices/{device_id}/operations", tags=["hardware"])
+def execute_hardware_operation(device_id: str, payload: HardwareOperationInput,
+                               request: Request) -> dict[str, object]:
+    from nexora.hardware.drivers import HardwareError, execute_device
+    principal = getattr(request.state, "principal", {})
+    if principal.get("role") not in {"admin", "operator"}:
+        raise HTTPException(status_code=403, detail="operator role required")
+    try:
+        result = execute_device(device_id, payload.operation, payload.payload,
+                                approved=payload.approved)
+        audit_log.record(principal.get("email", "operator"), "hardware_operation",
+                         device_id, outcome="success",
+                         details={"operation": payload.operation, "driver": result["driver"]})
+        return result
+    except PermissionError as exc:
+        audit_log.record(principal.get("email", "operator"), "hardware_operation_denied",
+                         device_id, outcome="denied", details={"operation": payload.operation})
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="Hardware device not found or disabled") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except HardwareError as exc:
+        audit_log.record(principal.get("email", "operator"), "hardware_operation_failed",
+                         device_id, outcome="error", details={"operation": payload.operation})
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
 @router.post("/simulations/energy-balance", tags=["simulation"])
 def energy_balance(payload: EnergySimulationInput) -> dict[str, object]:
     result = simulate_energy_balance(payload.generation_kw, payload.demand_kw,
