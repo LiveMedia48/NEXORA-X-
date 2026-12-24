@@ -105,15 +105,17 @@ services:
       - no-new-privileges:true
 
   nexora-worker:
-    image: nexora-x:0.26.0
+    image: nexora-x:0.27.0
     profiles: ["workers"]
     restart: unless-stopped
     command: ["python", "-m", "nexora.agents.worker", "--concurrency", "2"]
     environment:
       APP_ENV: production
       DATABASE_PATH: /data/nexora.db
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
     volumes:
       - nexora_data:/data
+      - ./secrets:/run/secrets:ro
     depends_on:
       nexora:
         condition: service_healthy
