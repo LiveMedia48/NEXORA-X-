@@ -116,3 +116,12 @@ def test_scpi_output_enable_requires_separate_configuration(monkeypatch):
   "settings":{"allow_writes":True}})
  with pytest.raises(PermissionError,match="output enable"):
   drivers.ScpiTcpDriver().execute(d,"scpi",{"command":"OUTP ON"},True)
+
+def test_hardware_devices_are_assigned_to_workspaces():
+ d=drivers.DeviceConfig.parse({"id":"meter","domain":"energy","driver":"scpi-tcp","endpoint":"192.0.2.2","port":5025,"workspace_id":"workspace-a"})
+ assert d.workspace_id=="workspace-a"
+ assert drivers.DeviceConfig.parse({"id":"meter2","domain":"energy","driver":"scpi-tcp","endpoint":"192.0.2.2","port":5025}).workspace_id=="default"
+
+def test_hardware_workspace_id_is_validated():
+ with pytest.raises(ValueError,match="workspace_id"):
+  drivers.DeviceConfig.parse({"id":"meter","domain":"energy","driver":"scpi-tcp","endpoint":"192.0.2.2","port":5025,"workspace_id":"bad value"})
