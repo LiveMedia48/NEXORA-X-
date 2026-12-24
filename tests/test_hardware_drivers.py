@@ -24,7 +24,7 @@ def test_http_device_requires_tls():
  with pytest.raises(ValueError,match="HTTPS"): drivers.DeviceConfig.parse({"id":"edge","domain":"edge-iot","driver":"http-json","endpoint":"http://10.0.0.2"})
 
 def test_scpi_query_allowlist_and_write_approval(monkeypatch):
- d=drivers.DeviceConfig.parse({"id":"psu","domain":"energy","driver":"scpi-tcp","endpoint":"10.0.0.5","port":5025,"settings":{"allow_writes":True}})
+ d=drivers.DeviceConfig.parse({"id":"psu","domain":"energy","driver":"scpi-tcp","endpoint":"10.0.0.5","port":5025,"settings":{"allow_writes":True,"allow_output_enable":True}})
  calls=[]
  monkeypatch.setattr(drivers.ScpiTcpDriver,"_exchange",lambda self,dev,cmd: calls.append(cmd) or "OK")
  driver=drivers.ScpiTcpDriver()
@@ -84,3 +84,35 @@ def test_hardware_domain_allowlist_matches_all_fourteen_catalog_domains():
  for domain in drivers.DOMAINS:
   cfg=drivers.DeviceConfig.parse({"id":"device-"+domain,"domain":domain,"driver":"serial-json","endpoint":"COM3"})
   assert cfg.domain==domain
+
+def test_modbus_write_requires_explicit_address_range(monkeypatch):
+ d=drivers.DeviceConfig.parse({"id":"plc","domain":"edge-iot","driver":"modbus-tcp","endpoint":"10.0.0.4","port":502,
+  "settings":{"allow_writes":True,"write_register_ranges":[[10,12]]}})
+ class Reply:
+  def isError(self): return False
+ class Client:
+  def connect(self): return True
+  def close(self): pass
+  def write_registers(self,*a,**k): return Reply()
+ monkeypatch.setattr(drivers.ModbusTcpDriver,"_client",lambda self,dev:Client())
+ impl=drivers.ModbusTcpDriver()
+ assert impl.execute(d,"write_registers",{"address":10,"values":[1,2]},True)["operation"]=="write_registers"
+ with pytest.raises(PermissionError,match="outside configured"):
+  impl.execute(d,"write_registers",{"address":13,"values":[1]},True)
+
+def test_scpi_setpoints_require_configured_limits(monkeypatch):
+ d=drivers.DeviceConfig.parse({"id":"psu","domain":"energy","driver":"scpi-tcp","endpoint":"192.0.2.5","port":5025,
+  "settings":{"allow_writes":True,"scpi_max_voltage":24.0}})
+ monkeypatch.setattr(drivers.ScpiTcpDriver,"_exchange",lambda self,dev,cmd:"OK")
+ impl=drivers.ScpiTcpDriver()
+ with pytest.raises(PermissionError,match="scpi_max_current"):
+  impl.execute(d,"scpi",{"command":"CURR 2"},True)
+ assert impl.execute(d,"scpi",{"command":"VOLT 12"},True)["response"]=="OK"
+ with pytest.raises(PermissionError,match="scpi_max_voltage"):
+  impl.execute(d,"scpi",{"command":"VOLT 25"},True)
+
+def test_scpi_output_enable_requires_separate_configuration(monkeypatch):
+ d=drivers.DeviceConfig.parse({"id":"psu","domain":"energy","driver":"scpi-tcp","endpoint":"192.0.2.5","port":5025,
+  "settings":{"allow_writes":True}})
+ with pytest.raises(PermissionError,match="output enable"):
+  drivers.ScpiTcpDriver().execute(d,"scpi",{"command":"OUTP ON"},True)
