@@ -928,6 +928,38 @@ def device_capabilities(device_id: str) -> dict[str,Any]:
             "hardware_connected":"not_checked","capabilities":_DRIVER_IMPL[d.driver].capabilities(d)}
 
 
+def operation_requires_approval(device_id: str, operation: str,
+                               payload: dict[str, Any]) -> bool:
+    """Classify configured driver operations without opening a hardware transport."""
+    device = get_device(device_id)
+    if device.driver == "modbus-tcp":
+        return operation in {"write_registers", "write_coil"}
+    if device.driver == "scpi-tcp":
+        command = payload.get("command")
+        return operation == "scpi" and (
+            not isinstance(command, str) or command.strip().upper() not in _SCPI_SAFE
+        )
+    if device.driver == "mqtt":
+        return operation == "publish"
+    if device.driver == "opcua":
+        return operation == "write"
+    if device.driver == "serial-json":
+        return operation == "command"
+    if device.driver == "http-json":
+        return operation == "command"
+    if device.driver == "ble-gatt":
+        return operation == "write"
+    if device.driver == "can-bus":
+        return operation == "send"
+    if device.driver in {"osc-udp", "artnet", "sacn", "midi"}:
+        return True
+    if device.driver == "plugin":
+        plugin = _DRIVER_IMPL["plugin"]._get(device)
+        classifier = getattr(plugin, "requires_approval", None)
+        return bool(classifier(operation, payload)) if callable(classifier) else True
+    return False
+
+
 def execute_device(device_id: str, operation: str, payload: dict[str,Any], approved: bool=False) -> dict[str,Any]:
     d=get_device(device_id)
     if not isinstance(payload,dict) or len(json.dumps(payload))>16384: raise ValueError("Device payload must be a JSON object under 16 KiB")
