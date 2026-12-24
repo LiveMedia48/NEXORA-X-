@@ -109,3 +109,20 @@ This page describes the actual behavior present in the repository. "Implemented"
 - Ollama requires an operator-installed local server and model.
 - OpenAI requires the operator's own `OPENAI_API_KEY` on the server. Never put provider secrets in browser code or commit them to Git.
 - Docker Compose binds to `127.0.0.1`. Public hosting requires a correctly configured TLS reverse proxy and additional operational controls; see [DEPLOYMENT.md](DEPLOYMENT.md).
+
+
+## Future technology and patent intelligence (new in feature branch)
+
+- Adaptive 2026–2051 roadmap endpoint, explicitly extensible beyond the planning horizon.
+- Workspace-scoped technology discovery records with maturity labels and HTTPS evidence sources.
+- Append-only lifecycle event history: discovered, analyzed, validated, simulated, approved, integrated, deprecated or rejected.
+- Validation and simulation transitions require evidence references; approval and integration require an approval reference and admin role at the API boundary.
+- Manual patent metadata registration with jurisdiction, filing/priority dates, ownership, status, application/publication/grant identifiers, license metadata and a clearly marked filing-date-plus-20-year estimate.
+- Conservative patent triage endpoint; it explicitly does not determine freedom-to-operate, validity, infringement or legal status.
+- Records are stored as append-only events in the existing workspace-scoped research-note store. No transition installs code or sends hardware commands.
+
+### Remaining external validation for this module
+
+- Patent-office data ingestion from authoritative WIPO/EPO/USPTO/IP India and other jurisdictional sources still requires approved API/data access, source-specific adapters, rate limits and provenance checks.
+- Patent legal status, claim scope, ownership, term adjustments, annuities, licensing and freedom-to-operate require authoritative register verification and qualified legal review.
+- Evidence references and approval references are governance metadata, not cryptographic signatures or proof of scientific validity. Production-grade signed approvals and independent sandboxed plugin execution remain separate work.
