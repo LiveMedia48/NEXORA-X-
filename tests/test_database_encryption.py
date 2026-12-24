@@ -48,7 +48,7 @@ def test_sqlcipher_offline_file_migration_when_extra_installed(tmp_path):
  assert result["encrypted"] is True
  encrypted=sqlcipher3.connect(str(source))
  try:
-  encrypted.execute("PRAGMA key = \"x'"+"4b"*48+"' \"")
+  encrypted.execute("PRAGMA key = \"x'" + ("4b" * 48) + "'\"")
   assert encrypted.execute("SELECT value FROM sample").fetchone()[0]=="secret-row"
  finally: encrypted.close()
  with pytest.raises(sqlite3.DatabaseError):
