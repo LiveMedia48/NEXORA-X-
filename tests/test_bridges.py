@@ -132,3 +132,27 @@ def test_gateway_settings_accept_documented_env_aliases():
     assert configured.bridge_robotics_url == "http://127.0.0.1:9000"
     assert configured.bridge_robotics_token.get_secret_value() == "bridge-secret"
     assert configured.reference_gateway_token.get_secret_value() == "reference-secret"
+
+
+
+def test_bridge_allows_private_http_only_for_exact_operator_allowlisted_host(monkeypatch):
+    monkeypatch.setenv("NEXORA_BRIDGE_ROBOTICS_URL", "http://nexora-reference-gateway:9000")
+    monkeypatch.setenv("NEXORA_BRIDGE_ROBOTICS_TOKEN", "gateway-token")
+    monkeypatch.setattr(bridges.settings, "bridge_http_allowlist", [])
+    with pytest.raises(ValueError, match="HTTPS"):
+        bridges._base_url("robotics")
+
+    monkeypatch.setattr(
+        bridges.settings, "bridge_http_allowlist", ["nexora-reference-gateway"]
+    )
+    assert bridges._base_url("robotics") == "http://nexora-reference-gateway:9000"
+
+
+def test_bridge_http_allowlist_is_exact_and_does_not_allow_suffix_matches(monkeypatch):
+    monkeypatch.setenv("NEXORA_BRIDGE_ROBOTICS_URL", "http://nexora-reference-gateway.attacker.invalid:9000")
+    monkeypatch.setenv("NEXORA_BRIDGE_ROBOTICS_TOKEN", "gateway-token")
+    monkeypatch.setattr(
+        bridges.settings, "bridge_http_allowlist", ["nexora-reference-gateway"]
+    )
+    with pytest.raises(ValueError, match="HTTPS"):
+        bridges._base_url("robotics")
