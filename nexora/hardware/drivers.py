@@ -265,7 +265,8 @@ class MqttDriver:
         username = d.settings.get("username")
         password_env = d.settings.get("password_env")
         if username:
-            password = os.getenv(str(password_env), "") if password_env else ""
+            secret = settings.mqtt_password if password_env == "MQTT_PASSWORD" else None
+            password = secret.get_secret_value() if secret else (os.getenv(str(password_env), "") if password_env else "")
             client.username_pw_set(username, password)
         if d.endpoint.startswith("mqtts://"):
             client.tls_set()
@@ -360,7 +361,8 @@ class HttpJsonDriver:
         if operation not in {"health","read","command"}: raise ValueError("Unsupported HTTP device operation")
         if operation=="command": _approved(approved, d)
         token_env=d.settings.get("token_env")
-        token=os.getenv(str(token_env),"") if token_env else ""
+        secret=settings.device_api_token if token_env == "NEXORA_DEVICE_API_TOKEN" else None
+        token=secret.get_secret_value() if secret else (os.getenv(str(token_env),"") if token_env else "")
         if not token: raise HardwareError("HTTP device API token is not configured")
         with httpx.Client(timeout=d.timeout_seconds,verify=True,follow_redirects=False,trust_env=False) as client:
             response=client.post(d.endpoint.rstrip("/")+"/v1/"+operation,json=payload,
