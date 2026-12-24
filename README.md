@@ -113,7 +113,7 @@ An administrator creates accounts with `POST /api/v1/auth/users` and assigns one
 - `operator`: read and write access to normal platform APIs.
 - `admin`: operator access plus user/role/account management.
 
-The last active administrator in each workspace cannot be demoted or disabled. User passwords are stored using PBKDF2-HMAC-SHA256; session tokens are stored only as SHA-256 hashes. The optional `API_ACCESS_TOKEN` remains a master/service credential. In production, keep it private and use HTTPS. Workspace data is stored in separate SQLite databases; each account can administer users only in its own workspace. Optional password recovery (SMTP), email verification, OpenID Connect SSO and SCIM 2.0 provisioning are implemented when their respective credentials and settings are configured. SAML SSO is not implemented. TOTP MFA is available when `MFA_ENCRYPTION_KEY` is configured.
+The last active administrator in each workspace cannot be demoted or disabled. User passwords are stored using PBKDF2-HMAC-SHA256; session tokens are stored only as SHA-256 hashes. The optional `API_ACCESS_TOKEN` remains a master/service credential. In production, keep it private and use HTTPS. Workspace data is stored in separate SQLite databases; each account can administer users only in its own workspace. Optional password recovery (SMTP), email verification, OpenID Connect SSO, SAML 2.0 SSO and SCIM 2.0 provisioning are implemented when their respective credentials, certificates, metadata and settings are configured. TOTP MFA is available when `MFA_ENCRYPTION_KEY` is configured.
 
 ## Enable API authentication
 
@@ -276,7 +276,7 @@ Optional role mapping is controlled by the server-side SCIM_ROLE_MAPPING JSON al
 {"group-operators":"operator","group-admins":"admin"}
 ```
 
-Role mapping uses SCIM externalId rather than mutable displayName. Group membership alone does not grant privileges unless this allow-list is configured. Admin elevation is therefore explicit and operator-controlled; the last active workspace administrator cannot be demoted. SAML SSO is not included.
+Role mapping uses SCIM externalId rather than mutable displayName. Group membership alone does not grant privileges unless this allow-list is configured. Admin elevation is therefore explicit and operator-controlled; the last active workspace administrator cannot be demoted. SAML 2.0 service-provider endpoints are included; production use requires the tenant's IdP metadata, signing certificate, attribute mapping and validation against that IdP.
 
 ## API keys and external services
 
@@ -305,6 +305,7 @@ Contributions are welcome under AGPL-3.0-only. Do not submit API keys, passwords
 ## Project documentation
 
 - [Architecture](docs/ARCHITECTURE.md)
+- [Hardware drivers and device safety](docs/HARDWARE_DRIVERS.md)
 - [Deployment](docs/DEPLOYMENT.md)
 - [Implementation status](docs/IMPLEMENTATION_STATUS.md)
 - [Operations runbook](docs/OPERATIONS_RUNBOOK.md)
