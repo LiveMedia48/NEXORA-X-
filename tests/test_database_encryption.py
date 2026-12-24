@@ -34,3 +34,24 @@ def test_short_encryption_key_is_rejected(monkeypatch):
  monkeypatch.setattr(database,"sqlite3",sqlite3)
  monkeypatch.setattr(database.settings,"database_encryption_key",SecretStr("short"))
  with pytest.raises(RuntimeError,match="32 characters"): database.connect(":memory:")
+
+def test_sqlcipher_offline_file_migration_when_extra_installed(tmp_path):
+ try: import sqlcipher3
+ except ImportError: pytest.skip("SQLCipher integration runs in dedicated CI job")
+ from nexora.storage.encryption import encrypt_database_file
+ source=tmp_path/"plain.db"
+ db=sqlite3.connect(source)
+ db.execute("CREATE TABLE sample(value TEXT NOT NULL)")
+ db.execute("INSERT INTO sample VALUES('secret-row')")
+ db.commit(); db.close()
+ result=encrypt_database_file(source,"K"*48)
+ assert result["encrypted"] is True
+ encrypted=sqlcipher3.connect(str(source))
+ try:
+  encrypted.execute("PRAGMA key = \"x'"+"4b"*48+"' \"")
+  assert encrypted.execute("SELECT value FROM sample").fetchone()[0]=="secret-row"
+ finally: encrypted.close()
+ with pytest.raises(sqlite3.DatabaseError):
+  plain=sqlite3.connect(source)
+  try: plain.execute("SELECT * FROM sample").fetchall()
+  finally: plain.close()
