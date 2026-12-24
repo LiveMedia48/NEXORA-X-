@@ -1,7 +1,9 @@
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 
 from nexora.integrations.reference_gateway import app
 from nexora.integrations import bridges
+from nexora.config import settings
 
 def test_reference_gateway_requires_a_configured_long_token(monkeypatch):
     monkeypatch.delenv("NEXORA_REFERENCE_GATEWAY_TOKEN", raising=False)
@@ -102,3 +104,12 @@ def test_reference_gateway_health_is_not_ready_without_token(monkeypatch):
     monkeypatch.delenv("NEXORA_REFERENCE_GATEWAY_TOKEN", raising=False)
     response = TestClient(app).get("/health")
     assert response.status_code == 503
+
+
+
+def test_reference_gateway_reads_dotenv_backed_token_when_process_env_is_unset(monkeypatch):
+    monkeypatch.delenv("NEXORA_REFERENCE_GATEWAY_TOKEN", raising=False)
+    monkeypatch.setattr(settings, "reference_gateway_token", SecretStr("g" * 40))
+    response = TestClient(app).get("/health")
+    assert response.status_code == 200
+    assert response.json()["hardware_connected"] is False
