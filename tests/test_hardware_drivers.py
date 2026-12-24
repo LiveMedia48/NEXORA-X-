@@ -430,3 +430,114 @@ def test_write_classifier_distinguishes_read_and_write_operations(monkeypatch):
  assert drivers.operation_requires_approval("plc","read_holding",{"address":0}) is False
  assert drivers.operation_requires_approval("plc","write_registers",{"address":0,"values":[1]}) is True
  assert drivers.operation_requires_approval("lighting","send_dmx",{"universe":1,"values":[0,0]}) is True
+
+
+def test_generic_network_transport_configuration():
+    tcp = drivers.DeviceConfig.parse({
+        "id": "wifi-controller", "domain": "edge-iot", "driver": "tcp-json",
+        "endpoint": "192.0.2.20", "port": 9000,
+        "settings": {"command_allowlist": ["status", "set_level"], "allow_writes": True}
+    })
+    udp = drivers.DeviceConfig.parse({
+        "id": "ethernet-node", "domain": "edge-iot", "driver": "udp-json",
+        "endpoint": "udp://192.0.2.21:9001",
+        "settings": {"command_allowlist": ["set_level"], "allow_writes": True}
+    })
+    assert tcp.port == 9000 and tcp.endpoint == "192.0.2.20"
+    assert udp.port == 9001 and udp.endpoint == "192.0.2.21"
+    with pytest.raises(ValueError, match="command_allowlist"):
+        drivers.DeviceConfig.parse({
+            "id": "bad-network", "domain": "edge-iot", "driver": "tcp-json",
+            "endpoint": "192.0.2.20", "port": 9000
+        })
+
+
+def test_tcp_json_driver_requires_approval_and_command_allowlist(monkeypatch):
+    d = drivers.DeviceConfig.parse({
+        "id": "tcp-controller", "domain": "edge-iot", "driver": "tcp-json",
+        "endpoint": "192.0.2.30", "port": 9000,
+        "settings": {"command_allowlist": ["set_level"], "allow_writes": True}
+    })
+    class FakeSocket:
+        def __init__(self): self.sent = []
+        def __enter__(self): return self
+        def __exit__(self, *args): pass
+        def settimeout(self, value): pass
+        def sendall(self, value): self.sent.append(value)
+        def recv(self, size): return b'{"ok":true}\n'
+    fake = FakeSocket()
+    monkeypatch.setattr(drivers.socket, "create_connection", lambda *a, **k: fake)
+    impl = drivers._DRIVER_IMPL["tcp-json"]
+    with pytest.raises(PermissionError, match="approval"):
+        impl.execute(d, "request", {"command": "set_level"}, False)
+    with pytest.raises(PermissionError, match="allow-listed"):
+        impl.execute(d, "request", {"command": "unknown"}, True)
+    result = impl.execute(d, "request", {"command": "set_level", "data": {"value": 5}}, True)
+    assert result["response"]["ok"] is True
+    assert b'"set_level"' in fake.sent[0]
+
+
+def test_udp_json_driver_never_claims_delivery(monkeypatch):
+    d = drivers.DeviceConfig.parse({
+        "id": "udp-node", "domain": "edge-iot", "driver": "udp-json",
+        "endpoint": "192.0.2.31", "port": 9001,
+        "settings": {"command_allowlist": ["notify"], "allow_writes": True}
+    })
+    class FakeSocket:
+        def __enter__(self): return self
+        def __exit__(self, *args): pass
+        def sendto(self, packet, address):
+            assert address == ("192.0.2.31", 9001)
+            return len(packet)
+    monkeypatch.setattr(drivers.socket, "socket", lambda *a, **k: FakeSocket())
+    result = drivers._DRIVER_IMPL["udp-json"].execute(
+        d, "send", {"command": "notify"}, True
+    )
+    assert result["delivery"] == "unconfirmed_udp_send"
+
+
+def test_bluetooth_rfcomm_requires_explicit_mac_and_channel():
+    d = drivers.DeviceConfig.parse({
+        "id": "bt-controller", "domain": "edge-iot", "driver": "bluetooth-rfcomm",
+        "endpoint": "AA:BB:CC:DD:EE:FF",
+        "settings": {"channel": 3, "command_allowlist": ["status"], "allow_writes": True}
+    })
+    assert d.port == 3
+    with pytest.raises(ValueError, match="MAC address"):
+        drivers.DeviceConfig.parse({
+            "id": "bt-any", "domain": "edge-iot", "driver": "bluetooth-rfcomm",
+            "endpoint": "unknown-device",
+            "settings": {"command_allowlist": ["status"]}
+        })
+
+
+def test_usb_hid_requires_explicit_vid_pid_and_report_ids():
+    d = drivers.DeviceConfig.parse({
+        "id": "hid-controller", "domain": "edge-iot", "driver": "usb-hid",
+        "endpoint": "1234:ABCD",
+        "settings": {"report_length": 32, "write_report_ids": [1], "allow_writes": True}
+    })
+    assert d.settings["report_length"] == 32
+    with pytest.raises(ValueError, match="vendor_id:product_id"):
+        drivers.DeviceConfig.parse({
+            "id": "hid-any", "domain": "edge-iot", "driver": "usb-hid",
+            "endpoint": "any-usb-device"
+        })
+
+
+def test_video_capture_requires_explicit_opt_in():
+    d = drivers.DeviceConfig.parse({
+        "id": "hdmi-capture", "domain": "pro-av", "driver": "video-capture",
+        "endpoint": "0", "settings": {"capture_enabled": False}
+    })
+    with pytest.raises(PermissionError, match="disabled"):
+        drivers._DRIVER_IMPL["video-capture"]._open(d)
+
+
+def test_audio_input_requires_explicit_capture_opt_in():
+    d = drivers.DeviceConfig.parse({
+        "id": "usb-audio-in", "domain": "pro-av", "driver": "audio-input",
+        "endpoint": "2", "settings": {"capture_enabled": False, "channels": 2}
+    })
+    with pytest.raises(PermissionError, match="disabled"):
+        drivers._DRIVER_IMPL["audio-input"].execute(d, "input_meter", {}, False)

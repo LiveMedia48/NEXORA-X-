@@ -25,7 +25,7 @@ DOMAINS = frozenset({
     "spatial", "digital-twins", "bci", "edge-iot", "nanotechnology",
     "energy", "space", "advanced-computing", "pro-av",
 })
-DRIVERS = frozenset({"modbus-tcp", "mqtt", "opcua", "scpi-tcp", "serial-json", "http-json", "ble-gatt", "can-bus", "osc-udp", "artnet", "sacn", "midi", "plugin"})
+DRIVERS = frozenset({"modbus-tcp", "mqtt", "opcua", "scpi-tcp", "serial-json", "http-json", "ble-gatt", "can-bus", "osc-udp", "artnet", "sacn", "midi", "plugin", "tcp-json", "udp-json", "bluetooth-rfcomm", "usb-hid", "video-capture", "audio-input"})
 _ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
 _NODE = re.compile(r"^[A-Za-z0-9_:/;.= -]{1,240}$")
 _SCPI_SAFE = frozenset({"*IDN?", "*OPC?", "*STB?", "SYST:ERR?", "MEAS:VOLT?", "MEAS:CURR?", "MEAS:POW?", "OUTP?", "SYST:VERS?"})
@@ -217,6 +217,58 @@ class DeviceConfig:
                     or any(value not in valid_messages for value in allowed_messages)
                     or len(allowed_messages) != len(set(allowed_messages))):
                 raise ValueError("MIDI message_allowlist contains unsupported or duplicate message types")
+        if driver in {"tcp-json", "udp-json"}:
+            scheme = "tcp" if driver == "tcp-json" else "udp"
+            parsed = urlparse((scheme + "://") + endpoint if "://" not in endpoint else endpoint)
+            if (parsed.scheme != scheme or not parsed.hostname or parsed.username or parsed.password
+                    or parsed.path not in ("", "/") or parsed.query or parsed.fragment):
+                raise ValueError(f"{driver} endpoint must be a {scheme} host or URL")
+            if port is not None and parsed.port is not None and port != parsed.port:
+                raise ValueError("Endpoint port and port field must match")
+            port = port or parsed.port
+            if port is None:
+                raise ValueError(f"{driver} requires an explicit port")
+            endpoint = parsed.hostname
+            commands = options.get("command_allowlist", [])
+            if (not isinstance(commands, list) or not 1 <= len(commands) <= 64
+                    or any(not isinstance(x, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_.-]{0,47}", x) for x in commands)
+                    or len(commands) != len(set(commands))):
+                raise ValueError("Network command_allowlist must contain 1 to 64 unique identifiers")
+        if driver == "bluetooth-rfcomm":
+            if not re.fullmatch(r"(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}", endpoint):
+                raise ValueError("Bluetooth RFCOMM endpoint must be an explicit MAC address")
+            channel = options.get("channel", port or 1)
+            if not isinstance(channel, int) or isinstance(channel, bool) or not 1 <= channel <= 30:
+                raise ValueError("Bluetooth RFCOMM channel must be between 1 and 30")
+            port = channel
+            commands = options.get("command_allowlist", [])
+            if (not isinstance(commands, list) or not 1 <= len(commands) <= 64
+                    or any(not isinstance(x, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_.-]{0,47}", x) for x in commands)):
+                raise ValueError("Bluetooth RFCOMM command_allowlist must contain 1 to 64 identifiers")
+        if driver == "usb-hid":
+            if not re.fullmatch(r"[0-9A-Fa-f]{4}:[0-9A-Fa-f]{4}", endpoint):
+                raise ValueError("USB HID endpoint must be an explicit vendor_id:product_id pair")
+            report_length = options.get("report_length", 64)
+            if not isinstance(report_length, int) or isinstance(report_length, bool) or not 1 <= report_length <= 64:
+                raise ValueError("USB HID report_length must be between 1 and 64 bytes")
+            report_ids = options.get("write_report_ids", [])
+            if (not isinstance(report_ids, list) or len(report_ids) > 32
+                    or any(not isinstance(x, int) or isinstance(x, bool) or not 1 <= x <= 255 for x in report_ids)
+                    or len(report_ids) != len(set(report_ids))):
+                raise ValueError("USB HID write_report_ids must contain unique report IDs from 1 to 255")
+        if driver == "video-capture":
+            if not endpoint or len(endpoint) > 256 or any(ord(ch) < 32 for ch in endpoint):
+                raise ValueError("Video capture endpoint must be an OS device index or explicit path")
+            if "capture_enabled" in options and not isinstance(options["capture_enabled"], bool):
+                raise ValueError("capture_enabled must be boolean")
+        if driver == "audio-input":
+            if not endpoint.isdigit():
+                raise ValueError("Audio input endpoint must be an explicit sound-device index")
+            if "capture_enabled" in options and not isinstance(options["capture_enabled"], bool):
+                raise ValueError("capture_enabled must be boolean")
+            channels = options.get("channels", 1)
+            if not isinstance(channels, int) or isinstance(channels, bool) or not 1 <= channels <= 2:
+                raise ValueError("Audio input channels must be 1 or 2")
         if driver == "can-bus":
             interface = options.get("interface", "socketcan")
             if not isinstance(interface, str) or interface not in {"socketcan", "pcan", "vector", "kvaser", "slcan", "virtual", "gs_usb", "usb2can"}:
@@ -883,10 +935,15 @@ class PluginDriver:
     def execute(self,d,operation,payload,approved): return self._get(d).execute(d,operation,payload,approved)
 
 
+from nexora.hardware.transports import (
+    AudioInputDriver, BluetoothRfcommDriver, TcpJsonDriver, UdpJsonDriver,
+    UsbHidDriver, VideoCaptureDriver,
+)
+
 _DRIVER_IMPL={"modbus-tcp":ModbusTcpDriver(),"scpi-tcp":ScpiTcpDriver(),
               "serial-json":SerialJsonDriver(),"mqtt":MqttDriver(),
               "opcua":OpcUaDriver(),"http-json":HttpJsonDriver(),"ble-gatt":BleGattDriver(),"can-bus":CanBusDriver(),"osc-udp":OscUdpDriver(),
-              "artnet":ArtNetDriver(),"sacn":SacnDriver(),"midi":MidiDriver(),"plugin":PluginDriver()}
+              "artnet":ArtNetDriver(),"sacn":SacnDriver(),"midi":MidiDriver(),"plugin":PluginDriver(),"tcp-json":TcpJsonDriver(),"udp-json":UdpJsonDriver(),"bluetooth-rfcomm":BluetoothRfcommDriver(),"usb-hid":UsbHidDriver(),"video-capture":VideoCaptureDriver(),"audio-input":AudioInputDriver()}
 
 
 def configured_devices() -> list[DeviceConfig]:
@@ -951,8 +1008,12 @@ def operation_requires_approval(device_id: str, operation: str,
         return operation == "write"
     if device.driver == "can-bus":
         return operation == "send"
-    if device.driver in {"osc-udp", "artnet", "sacn", "midi"}:
+    if device.driver in {"osc-udp", "artnet", "sacn", "midi", "udp-json"}:
         return True
+    if device.driver in {"tcp-json", "bluetooth-rfcomm"}:
+        return operation == "request"
+    if device.driver == "usb-hid":
+        return operation == "write_report"
     if device.driver == "plugin":
         plugin = _DRIVER_IMPL["plugin"]._get(device)
         classifier = getattr(plugin, "requires_approval", None)

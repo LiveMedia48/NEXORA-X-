@@ -15,7 +15,7 @@ from typing import Any
 from nexora.hardware import drivers
 
 
-_NON_PROBEABLE = {"artnet", "sacn", "osc-udp"}
+_NON_PROBEABLE = {"artnet", "sacn", "osc-udp", "udp-json"}
 
 
 def build_report(connect: bool = False) -> dict[str, Any]:

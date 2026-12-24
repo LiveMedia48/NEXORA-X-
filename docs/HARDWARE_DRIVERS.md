@@ -186,3 +186,8 @@ Configure the exact OS MIDI output port name. NEXORA-X does not auto-select a po
 Operation: `send`, payload example: `{"type":"control_change","channel":0,"control":7,"value":100}`.
 
 Install the additional libraries through the existing `.[hardware]` extra. OSC, Art-Net, sACN and MIDI output all require device-side configuration and an administrator-approved write. UDP transports report `delivery_confirmed=false`; MIDI reports local port delivery only. No adapter claims that a remote console, fixture, or instrument applied a command unless the underlying protocol supplies an acknowledgement.
+
+
+## Additional connectivity families
+
+See [Universal Hardware Connectivity](UNIVERSAL_HARDWARE_CONNECTIVITY.md) for Wi-Fi/Ethernet TCP/UDP JSON, Bluetooth Classic RFCOMM, USB HID, UVC video capture (including HDMI-to-USB capture cards), and read-only audio-input metering. These adapters require explicit operator-supplied endpoints and device profiles. HDMI output/CEC/EDID and proprietary USB/Bluetooth profiles are not inferred from connector type.
