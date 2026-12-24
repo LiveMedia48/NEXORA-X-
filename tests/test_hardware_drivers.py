@@ -281,7 +281,7 @@ def test_artnet_packet_format_and_universe_allowlist(monkeypatch):
  monkeypatch.setattr("socket.socket",lambda *args,**kwargs:FakeSocket())
  result=drivers.ArtNetDriver().execute(d,"send_dmx",{"universe":1,"values":[0,255]},True)
  assert result["delivery"]=="unconfirmed_udp_send"
- assert sent["packet"].startswith(b"Art-Net\\x00")
+ assert sent["packet"].startswith(b"Art-Net\x00")
  assert sent["packet"][8:10] == (0x5000).to_bytes(2,"little")
  assert sent["address"] == ("192.0.2.30",6454)
  with pytest.raises(PermissionError,match="universe"):
