@@ -13,7 +13,7 @@ def test_ai_provider_registry_endpoint_hides_secrets(monkeypatch):
     assert response.status_code == 200
     rows = response.json()["items"]
     assert {item["provider"] for item in rows} == {
-        "local", "ollama", "openai", "anthropic", "gemini"
+        "local", "ollama", "openai", "anthropic", "gemini", "openai-compatible"
     }
     assert next(item for item in rows if item["provider"] == "openai")["configured"]
     assert "test-secret-key" not in response.text
