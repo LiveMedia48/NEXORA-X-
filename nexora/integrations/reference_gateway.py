@@ -12,6 +12,7 @@ from typing import Any
 from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 
+from nexora.config import settings
 from nexora.integrations.bridges import PROVIDERS
 
 
@@ -22,13 +23,21 @@ app = FastAPI(
 )
 
 
+def _gateway_token() -> str:
+    raw = os.getenv("NEXORA_REFERENCE_GATEWAY_TOKEN")
+    if raw is not None:
+        return raw.strip()
+    configured = settings.reference_gateway_token
+    return configured.get_secret_value().strip() if configured else ""
+
+
 class GatewayRequest(BaseModel):
     payload: dict[str, Any] = Field(default_factory=dict)
 
 
 @app.get("/health")
 def health() -> dict[str, object]:
-    if len(os.getenv("NEXORA_REFERENCE_GATEWAY_TOKEN", "").strip()) < 32:
+    if len(_gateway_token()) < 32:
         raise HTTPException(status_code=503, detail="Reference gateway token is not configured")
     return {
         "status": "healthy",
@@ -44,7 +53,7 @@ def invoke(
     x_nexora_provider: str = Header(default="", alias="X-NEXORA-Provider"),
     authorization: str = Header(default=""),
 ) -> dict[str, object]:
-    expected = os.getenv("NEXORA_REFERENCE_GATEWAY_TOKEN", "").strip()
+    expected = _gateway_token()
     if len(expected) < 32:
         raise HTTPException(status_code=503, detail="Reference gateway token is not configured")
     supplied = authorization[7:] if authorization.startswith("Bearer ") else ""
@@ -73,8 +82,8 @@ def main() -> None:
 
     uvicorn.run(
         "nexora.integrations.reference_gateway:app",
-        host=os.getenv("NEXORA_REFERENCE_GATEWAY_HOST", "127.0.0.1"),
-        port=int(os.getenv("NEXORA_REFERENCE_GATEWAY_PORT", "9000")),
+        host=os.getenv("NEXORA_REFERENCE_GATEWAY_HOST", settings.reference_gateway_host),
+        port=int(os.getenv("NEXORA_REFERENCE_GATEWAY_PORT", str(settings.reference_gateway_port))),
         log_level="info",
     )
 
