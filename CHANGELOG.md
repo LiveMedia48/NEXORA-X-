@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.29.0 — 2026-12-24
+
+- Added an optional PostgreSQL distributed task queue using transactional FOR UPDATE SKIP LOCKED claims, workspace-scoped task visibility, expiring leases, stale-worker fencing, bounded retries, cancellation and task history.
+- Added a Compose distributed profile with a persistent PostgreSQL queue database and secret-file password injection.
+- Added live PostgreSQL concurrency, workspace-isolation, lease-expiry and lifecycle integration tests plus a dedicated CI service job.
+- Retained SQLite as the tenant application database; PostgreSQL is explicitly a queue backend, not a claim that the full persistence layer has migrated.
+
+
 ## 0.28.0 — 2026-12-24
 
 - Hardened API, worker and Redis Compose services with bounded CPU, memory and PID resources.

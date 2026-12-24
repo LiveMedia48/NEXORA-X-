@@ -32,6 +32,34 @@ jobs:
       - run: pip install -e ".[dev]"
       - run: pytest -q
 
+  postgres-queue-integration:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: nexora_test
+          POSTGRES_USER: nexora
+          POSTGRES_PASSWORD: nexora-ci-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U nexora -d nexora_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - run: python -m pip install --upgrade pip
+      - run: pip install -e ".[dev]"
+      - name: Exercise PostgreSQL distributed queue
+        env:
+          POSTGRES_QUEUE_URL: postgresql://nexora:nexora-ci-password@localhost:5432/nexora_test
+        run: pytest -q tests/test_postgres_queue.py
+
   redis-integration:
     runs-on: ubuntu-latest
     services:

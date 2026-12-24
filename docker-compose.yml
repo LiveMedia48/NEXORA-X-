@@ -1,7 +1,7 @@
 services:
   nexora:
     build: .
-    image: nexora-x:0.28.0
+    image: nexora-x:0.29.0
     container_name: nexora-x
     restart: unless-stopped
     environment:
@@ -9,6 +9,8 @@ services:
       - API_ACCESS_TOKEN
       - DATABASE_PATH=/data/nexora.db
       - REDIS_URL=${REDIS_URL:-redis://redis:6379/0}
+      - POSTGRES_QUEUE_URL
+      - POSTGRES_QUEUE_URL
       - SCIM_TOKEN
       - SCIM_WORKSPACE_ID=${SCIM_WORKSPACE_ID:-default}
       - SCIM_ROLE_MAPPING=${SCIM_ROLE_MAPPING:-}
@@ -114,7 +116,7 @@ services:
       - no-new-privileges:true
 
   nexora-worker:
-    image: nexora-x:0.28.0
+    image: nexora-x:0.29.0
     profiles: ["workers"]
     restart: unless-stopped
     user: "10001:10001"
@@ -185,5 +187,29 @@ services:
     tmpfs:
       - /tmp:size=32m,noexec,nosuid
 
+  postgres:
+    image: postgres:17-alpine
+    container_name: nexora-postgres-queue
+    profiles: ["distributed"]
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: nexora
+      POSTGRES_USER: nexora
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    volumes:
+      - postgres_queue_data:/var/lib/postgresql/data
+      - ./secrets:/run/secrets:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nexora -d nexora"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    pids_limit: 128
+    mem_limit: 512m
+    cpus: 1.0
+    security_opt:
+      - no-new-privileges:true
+
 volumes:
   nexora_data:
+  postgres_queue_data:

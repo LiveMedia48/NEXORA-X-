@@ -1,6 +1,6 @@
 # NEXORA-X implementation status
 
-Last updated: 2026-12-24 · Package version: 0.28.0
+Last updated: 2026-12-24 · Package version: 0.29.0
 
 This page describes the actual behavior present in the repository. "Implemented" means a local function or API exists and is covered by automated tests; it does not imply a live connection to external equipment or a certified engineering model.
 
@@ -43,7 +43,7 @@ This page describes the actual behavior present in the repository. "Implemented"
 - Per-tool permission checks and explicit approval for selected actions.
 - Multi-user roles (admin/operator/viewer), admin-only user provisioning/role changes/account disable, role-based API method access and last-active-admin safeguards. The initial administrator can be bootstrapped once; raw session tokens are not stored.
 - Dependency-aware agent workflow DAGs with up to 10 steps, bounded parallel branches, cycle detection, dependency-failure propagation, per-tool approval checks and persistent workflow history.
-- Durable SQLite-backed agent queue with atomic worker claims, expiring worker leases, bounded retry attempts, stale-worker completion fencing, queued cancellation and failed-task retry.
+- Durable SQLite-backed agent queue with atomic worker claims, expiring worker leases, bounded retry attempts, stale-worker completion fencing, queued cancellation and failed-task retry. Optional PostgreSQL queue backend adds transactional FOR UPDATE SKIP LOCKED claims across worker hosts, workspace-scoped task visibility, leases, retries, cancellation and completion fencing. PostgreSQL stores queue data only; tenant application records and identity remain SQLite.
 - Persistent interval-based scheduled agent jobs with bounded intervals, pause/resume/delete, transactional due-job enqueueing, unique schedule occurrence records and run history. Each worker enqueues due schedules before claiming tasks.
 - Bounded concurrent worker consumers (1–32 per process) and an optional Docker Compose worker profile; atomic SQLite leases allow multiple same-host worker processes to share a local persistent database volume.
 - Agent tools include capability lookup, energy simulation, DNA sequence analysis, orbit calculation, XRD d-spacing, quantum statevector simulation, robot simulation, EEG band-power estimation, spatial transforms, IoT telemetry validation and LIF neuron simulation.
@@ -80,13 +80,13 @@ This page describes the actual behavior present in the repository. "Implemented"
 ## Production integrations still requiring external systems
 
 - SAML SSO and production validation with a real identity provider. SCIM group-to-role mapping is supported through an operator-managed allow-list, not arbitrary IdP claims. Generic OIDC SSO and SCIM Users provisioning are implemented but require operator-supplied IdP and SCIM credentials.
-- Multi-host worker coordination and OS-level sandboxing for untrusted third-party task code. The built-in tool registry does not execute arbitrary code, and Compose workers are container-hardened with resource limits and dropped capabilities; a server database/queue backend such as PostgreSQL is still required for multi-host coordination.
+- Full multi-host application-storage and identity migration (the PostgreSQL queue backend does not migrate tenant SQLite databases) and OS-level sandboxing for untrusted third-party task code. The built-in tool registry does not execute arbitrary code, and Compose workers are container-hardened with resource limits and dropped capabilities; a server database/queue backend such as PostgreSQL is still required for multi-host coordination.
 - External standardized benchmark compatibility, statistically powered quality baselines, centralized telemetry aggregation and full production model monitoring/alert delivery. Current health signals are local to each workspace database and are not statistically powered. The built-in `nexora_core_smoke_v1` suite is a small internal smoke benchmark, not a broad standardized benchmark.
 - Vendor-specific physical robotics drivers, certified safety interlocks and hardware validation; the new bridge is a transport contract, not a certified driver.
 - Quantum hardware accounts/providers and hardware-noise models; connect them through an operator-managed quantum gateway.
 - Authorized cybersecurity scanning, endpoint telemetry, and SIEM/incident-response vendor gateway configuration.
 - XR headset runtimes, BCI headset drivers, advanced biotech/lab instrument drivers, spacecraft telemetry adapters and live IoT/edge-device connectors; the bridge layer is present but requires each vendor gateway.
-- Live database encryption-at-rest, centralized secrets management, centralized/distributed observability, load testing and independent security review. Backup archives can be encrypted, but live SQLite files still rely on OS/volume encryption. Redis-backed distributed API rate limiting is implemented; distributed worker coordination still requires a server database/queue backend. SQLite schema migrations are already versioned and tracked; additional migration tooling may be needed if the storage backend changes.
+- Live database encryption-at-rest, centralized secrets management, centralized/distributed observability, load testing and independent security review. Backup archives can be encrypted, but live SQLite files still rely on OS/volume encryption. Redis-backed distributed API rate limiting is implemented; distributed worker coordination is available through the optional PostgreSQL queue backend; application data and identity remain on SQLite and are not horizontally shared. SQLite schema migrations are already versioned and tracked; additional migration tooling may be needed if the storage backend changes.
 - Commercial licensing service, if a separate proprietary edition is developed. AGPL-3.0-only community use is not license-key gated.
 
 ## Security and credential boundary

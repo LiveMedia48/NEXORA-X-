@@ -146,3 +146,24 @@ The Compose file intentionally binds to loopback. If publishing behind a reverse
 - Perform a threat model and independent security review before production use.
 
 NEXORA-X supports workspace-scoped accounts and roles. The optional master token remains a high-privilege service credential; do not share it among untrusted users. Workspace data is stored in separate SQLite files under the database path's sibling `_workspaces` directory. Back up and restore with the full-workspace scripts rather than copying only the central database. SQLite restore attempts BEGIN EXCLUSIVE and aborts when a writer holds the database; restore must still be performed with the application stopped because an idle process may not hold a SQLite write lock.
+
+
+## Optional distributed PostgreSQL task queue
+
+The default deployment uses workspace-isolated SQLite and is intended for one host. For cross-process/cross-host task delivery, create two local secret files (never commit them): `secrets/postgres_password` containing a long random password, and `secrets/postgres_queue_url` containing `postgresql://nexora:URL_ENCODED_PASSWORD@postgres:5432/nexora`. URL-encode special characters in the password.
+
+Start PostgreSQL and the API:
+
+```powershell
+docker compose --profile distributed up -d --build
+```
+
+Start two queue workers:
+
+```powershell
+docker compose --profile distributed --profile workers up -d --scale nexora-worker=2
+```
+
+The API and worker load POSTGRES_QUEUE_URL from the read-only `/run/secrets/postgres_queue_url` file. PostgreSQL uses a persistent `postgres_queue_data` volume and is not published to the host network. Restrict host file permissions and back up the PostgreSQL volume using PostgreSQL-aware backup procedures.
+
+**Storage boundary:** PostgreSQL centralizes queue delivery and task state only. User identities, workspace registries, schedules, research data, digital twins, audit records and other tenant application records remain in SQLite. This is not a complete multi-host application-storage migration; do not run multiple API replicas against independent local SQLite volumes and assume tenant data or identity is shared. The default SQLite mode remains available when POSTGRES_QUEUE_URL is unset.
