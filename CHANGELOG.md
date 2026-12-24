@@ -1,3 +1,10 @@
+## [0.46.0] - 2026-12-24
+
+- Added dashboard interfaces for personal memory, technology evolution governance, future technology roadmap and patent records.
+- Fixed personal memory listing to use the same user scope as memory creation and recall.
+- Added AI model registry/evaluation dashboard and source evidence inspection controls.
+- Updated implementation status; latest dashboard and integration code still awaits automated verification.
+
 ## [0.45.0] - 2026-12-24
 
 - Integrated saved digital-twin state vectors as initial conditions for bounded state-space simulation without mutating stored snapshots.
