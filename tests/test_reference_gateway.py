@@ -92,7 +92,7 @@ def test_reference_gateway_accepts_health_for_every_registered_provider(monkeypa
                 "X-NEXORA-Provider": provider,
                 "Authorization": f"Bearer {token}",
             },
-            json={"payload": {}},
+            json={},
         )
         assert response.status_code == 200, provider
         assert response.json()["provider"] == provider
