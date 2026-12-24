@@ -156,6 +156,11 @@ def test_hardware_write_capability_only_creates_two_person_approval(monkeypatch)
     owner = "hardware-user-" + uuid4().hex[:8]
     token = set_current_workspace(workspace)
     try:
+        from nexora.security import identity
+        monkeypatch.setattr(identity.identity_store, "list_users", lambda limit, workspace_id: [{
+            "user_id": owner, "email": "operator@example.test", "role": "operator",
+            "disabled": False, "email_verified": True,
+        }])
         monkeypatch.setattr(drivers, "device_status", lambda: [{
             "device_id": "amp-1", "workspace_id": workspace, "domain": "pro-av",
             "driver": "modbus-tcp", "configured": True, "enabled": True,

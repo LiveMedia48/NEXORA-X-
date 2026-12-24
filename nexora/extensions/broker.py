@@ -141,7 +141,15 @@ def dispatch_capability(method: str, params: dict[str, Any], *,
         if method == "hardware.request_write_approval":
             from nexora.hardware.drivers import device_capabilities, device_status, operation_requires_approval
             from nexora.security.audit import audit_log
+            from nexora.security.identity import identity_store
             from nexora.storage.sqlite import store
+            requester = next((item for item in identity_store.list_users(
+                limit=500, workspace_id=str(workspace_id))
+                if item["user_id"] == owner_id), None)
+            if (requester is None or requester.get("disabled")
+                    or not requester.get("email_verified")
+                    or requester.get("role") not in {"admin", "operator"}):
+                raise PermissionError("hardware approval requests require an active verified workspace operator or administrator")
             device_id = params.get("device_id")
             operation = params.get("operation")
             payload = params.get("payload", {})
@@ -169,12 +177,12 @@ def dispatch_capability(method: str, params: dict[str, Any], *,
                 "approval_id": str(uuid4()), "device_id": device_id,
                 "operation": operation, "payload": payload,
                 "requested_by": str(owner_id),
-                "requested_by_email": "extension-runner",
+                "requested_by_email": requester["email"],
                 "requested_at": now.isoformat(),
                 "expires_at": (now + timedelta(minutes=15)).isoformat(),
             }
             created = store.create_hardware_approval(record)
-            audit_log.record(str(owner_id), "extension_hardware_approval_requested",
+            audit_log.record(requester["email"], "extension_hardware_approval_requested",
                              device_id, details={"approval_id": record["approval_id"],
                                                  "operation": operation})
             return {"approval_id": created["approval_id"], "status": created["status"],
