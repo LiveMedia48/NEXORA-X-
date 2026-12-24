@@ -142,6 +142,12 @@ def validate_startup_security() -> None:
         raise RuntimeError("SCIM_ROLE_MAPPING roles must be viewer, operator or admin")
     if settings.session_secret and len(settings.session_secret.get_secret_value()) < 32:
         raise RuntimeError("SESSION_SECRET must contain at least 32 characters")
+    saml_values = (settings.saml_idp_entity_id, settings.saml_idp_sso_url,
+                   settings.saml_idp_x509_cert, settings.saml_sp_entity_id,
+                   settings.saml_acs_url)
+    if any(saml_values):
+        from nexora.security.saml import validate_saml_settings
+        validate_saml_settings()
     oidc_values = (settings.oidc_issuer, settings.oidc_client_id,
                    settings.oidc_client_secret, settings.oidc_redirect_uri)
     if any(oidc_values):
@@ -182,7 +188,7 @@ def create_app() -> FastAPI:
             secret_key=settings.session_secret.get_secret_value(),
             session_cookie="nexora_oidc_state",
             max_age=600,
-            same_site="lax",
+            same_site="none" if production and settings.saml_idp_entity_id else "lax",
             https_only=production,
         )
     return application
