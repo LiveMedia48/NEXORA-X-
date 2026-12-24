@@ -1,8 +1,18 @@
 # NEXORA-X implementation status
 
-Last updated: 2026-12-24 · Package version: 0.35.0
+Last updated: 2026-12-24 · Package version: 0.41.0
 
 This page describes the actual behavior present in the repository. "Implemented" means a local function or API exists and is covered by automated tests; it does not imply a live connection to external equipment or a certified engineering model.
+
+## Added in 0.38.0–0.41.0 — implementation present; automated verification pending
+
+The following code and APIs have been added after the last fully documented baseline. Automated tests were intentionally deferred; these items must not be interpreted as CI-verified or production-certified until the pending test and integration pass is completed.
+
+- OpenAI-compatible chat-completions provider for operator-configured local and hosted endpoints. Public endpoints require HTTPS; plain HTTP is loopback-only; redirects are blocked; response size is bounded. Configuration does not prove endpoint reachability.
+- Append-only, user-scoped knowledge graph entities and relations with one-hop subgraph retrieval. Uses existing SQLite research-note storage, not a dedicated graph database.
+- SQLite-backed vector retrieval using caller-supplied embeddings and exact cosine similarity, bounded to 5,000 indexed records per search. No embedding model or approximate-nearest-neighbour engine is bundled.
+- Continuous-time linear state-space simulator using explicit Euler integration, bounded dimensions and steps. It is a numerical model primitive, not a validated solver or safety-critical controller.
+- Workspace-scoped research source records with URL/publisher provenance, SHA-256 content fingerprints, claims linked to evidence, and append-only administrator assessments. URLs are recorded but not crawled; assessments are human review records, not automated fact verification.
 
 ## Implemented and testable locally
 
