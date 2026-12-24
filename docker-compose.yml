@@ -10,7 +10,6 @@ services:
       - DATABASE_PATH=/data/nexora.db
       - REDIS_URL=${REDIS_URL:-redis://redis:6379/0}
       - POSTGRES_QUEUE_URL
-      - POSTGRES_QUEUE_URL
       - SCIM_TOKEN
       - SCIM_WORKSPACE_ID=${SCIM_WORKSPACE_ID:-default}
       - SCIM_ROLE_MAPPING=${SCIM_ROLE_MAPPING:-}
@@ -129,6 +128,7 @@ services:
       - APP_ENV=production
       - DATABASE_PATH=/data/nexora.db
       - REDIS_URL=${REDIS_URL:-redis://redis:6379/0}
+      - POSTGRES_QUEUE_URL
       - API_ACCESS_TOKEN
       - OPENAI_API_KEY
       - ANTHROPIC_API_KEY
