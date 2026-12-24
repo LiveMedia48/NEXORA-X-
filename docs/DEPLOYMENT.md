@@ -206,3 +206,8 @@ nexora-db-encrypt --database-path "data/nexora.db"
 ```
 
 The migration converts the central identity database and each existing workspace database in place using a verified temporary encrypted copy. Do not run it while the application is active. The same key must be used by backup/restore utilities. SQLCipher is optional; without the key, the application continues to use standard SQLite. Backups should still be stored on encrypted, access-controlled storage.
+
+
+## Optional centralized observability with OpenTelemetry
+
+The application retains its low-overhead Prometheus `/api/v1/metrics` endpoint and can additionally export FastAPI request traces and periodic metrics over OTLP/HTTP. Install with `python -m pip install -e ".[observability]"` (the production container includes this extra). Set `OTEL_EXPORTER_OTLP_ENDPOINT` to the collector base URL, `OTEL_SERVICE_NAME` to the deployment identity, and optionally `OTEL_EXPORTER_OTLP_HEADERS` for collector authentication. The exporter sends to `/v1/traces` and `/v1/metrics`. Production requires HTTPS. Authentication headers are treated as secrets. Request bodies and authorization headers are not captured by this integration. If no endpoint is configured, the exporter remains disabled.
