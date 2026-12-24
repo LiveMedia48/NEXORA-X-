@@ -3,6 +3,7 @@ from __future__ import annotations
 from urllib.parse import urlparse
 
 from nexora.config import settings
+from nexora import __version__
 
 
 def validate_otel_endpoint(value: str) -> str:
@@ -17,6 +18,7 @@ def validate_otel_endpoint(value: str) -> str:
 def _headers() -> dict[str,str]:
     secret=settings.otel_exporter_otlp_headers
     raw=secret.get_secret_value() if secret else ""
+    if len(raw)>8192: raise RuntimeError("OTEL_EXPORTER_OTLP_HEADERS is too large")
     headers={}
     for item in raw.split(","):
         if not item.strip(): continue
@@ -48,7 +50,7 @@ def configure_otel(app):
     headers=_headers()
     resource=Resource.create({
         "service.name":settings.otel_service_name,
-        "service.version":"0.32.0",
+        "service.version":__version__,
         "deployment.environment":settings.app_env,
     })
     tracer=TracerProvider(resource=resource)
