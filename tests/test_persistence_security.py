@@ -190,3 +190,14 @@ def test_environment_settings_override_secret_files(tmp_path, monkeypatch):
     monkeypatch.setenv("API_ACCESS_TOKEN", "environment-api-token-12345678901234567890")
     configured = Settings(_env_file=None, _secrets_dir=tmp_path)
     assert configured.api_access_token == "environment-api-token-12345678901234567890"
+
+
+
+def test_empty_environment_values_do_not_shadow_secret_files(tmp_path, monkeypatch):
+    from nexora.config import Settings
+    (tmp_path / "api_access_token").write_text(
+        "file-backed-api-token-12345678901234567890", encoding="utf-8"
+    )
+    monkeypatch.setenv("API_ACCESS_TOKEN", "")
+    configured = Settings(_env_file=None, _secrets_dir=tmp_path)
+    assert configured.api_access_token == "file-backed-api-token-12345678901234567890"
