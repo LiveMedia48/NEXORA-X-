@@ -73,6 +73,8 @@ def run_extension(manifest: dict[str, Any], artifact_root: str | Path,
         raise ValueError("extension input exceeds 64 KiB")
 
     root = Path(artifact_root).resolve(strict=True)
+    if "," in str(root):
+        raise ValueError("artifact root path must not contain commas")
     digest = artifact_digest(root)
     if digest != normalized["artifact_sha256"]:
         raise PermissionError("extension artifact SHA-256 does not match its signed manifest")
@@ -106,7 +108,7 @@ def run_extension(manifest: dict[str, Any], artifact_root: str | Path,
     ]
     try:
         completed = subprocess.run(
-            command, input=input_data, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            command, input=input_data, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
             timeout=timeout_seconds, check=False, shell=False,
         )
     except subprocess.TimeoutExpired:
@@ -156,7 +158,10 @@ def main() -> None:
     args = parser.parse_args()
     try:
         manifest = json.loads(Path(args.manifest).read_text(encoding="utf-8"))
-        payload = json.load(sys.stdin)
+        raw_input = sys.stdin.buffer.read(_MAX_INPUT_BYTES + 1)
+        if len(raw_input) > _MAX_INPUT_BYTES:
+            raise ValueError("extension input exceeds 64 KiB")
+        payload = json.loads(raw_input.decode("utf-8"))
         result = run_extension(manifest, args.artifact_root, payload,
                                timeout_seconds=args.timeout)
         print(json.dumps(result, ensure_ascii=False))
