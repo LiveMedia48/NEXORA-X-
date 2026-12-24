@@ -90,3 +90,11 @@ async function searchVectorText(){try{show('vectorResult',await call('/platform/
 
 async function runAIToolAgent(){try{const provider=document.getElementById('aiToolAgentProvider').value;const prompt=document.getElementById('aiToolAgentPrompt').value;const max_tool_calls=Number(document.getElementById('aiToolAgentLimit').value);if(!Number.isInteger(max_tool_calls)||max_tool_calls<1||max_tool_calls>5)throw Error('Maximum tool calls must be 1 to 5');show('aiToolAgentResult',await call('/ai/agent-run',{provider,prompt,max_tool_calls}))}catch(e){err(e)}}
 async function loadAITools(){try{show('aiToolAgentResult',await call('/ai/tools'))}catch(e){err(e)}}
+
+async function loadAIRegistry(){try{show('aiRegistryResult',await call('/ai/models'))}catch(e){err(e)}}
+async function loadAIRuntimeMetrics(){try{show('aiRegistryResult',await call('/ai/metrics/runtime?window_hours=24'))}catch(e){err(e)}}
+async function registerAIModel(){try{show('aiModelActionResult',await call('/ai/models',JSON.parse(document.getElementById('aiModelRegistration').value)));await loadAIRegistry()}catch(e){err(e)}}
+async function evaluateAIModel(){try{const id=encodeURIComponent(document.getElementById('aiModelId').value.trim());if(!id)throw Error('Enter a registered model ID');show('aiModelActionResult',await call('/ai/models/'+id+'/evaluate',JSON.parse(document.getElementById('aiModelEvaluation').value)))}catch(e){err(e)}}
+async function loadAIModelEvaluations(){try{const id=encodeURIComponent(document.getElementById('aiModelId').value.trim());if(!id)throw Error('Enter a registered model ID');show('aiModelActionResult',await call('/ai/models/'+id+'/evaluations?limit=50'))}catch(e){err(e)}}
+async function transitionAIModel(){try{const id=encodeURIComponent(document.getElementById('aiModelId').value.trim());if(!id)throw Error('Enter a registered model ID');show('aiModelActionResult',await call('/ai/models/'+id+'/lifecycle',JSON.parse(document.getElementById('aiModelLifecycle').value)))}catch(e){err(e)}}
+async function loadAIModelHealth(){try{const id=encodeURIComponent(document.getElementById('aiModelId').value.trim());if(!id)throw Error('Enter a registered model ID');show('aiModelActionResult',await call('/ai/models/'+id+'/health'))}catch(e){err(e)}}
