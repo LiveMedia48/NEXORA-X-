@@ -3,7 +3,8 @@ from __future__ import annotations
 
 import json
 from typing import Any
-from urllib.request import Request, urlopen
+from urllib.error import HTTPError
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from nexora.agents.permissions import PermissionDenied, default_permissions
 from nexora.agents.tools import tool_registry
@@ -126,6 +127,11 @@ def _tool_schemas(names: list[str], provider: str) -> list[dict[str, Any]]:
                  "description": _TOOL_SCHEMAS[name]["description"],
                  "parameters": _TOOL_SCHEMAS[name]["parameters"],
                  "strict": False} for name in names]
+    if provider in {"openai-compatible", "ollama"}:
+        return [{"type": "function", "function": {
+            "name": name, "description": _TOOL_SCHEMAS[name]["description"],
+            "parameters": _TOOL_SCHEMAS[name]["parameters"],
+        }} for name in names]
     if provider == "anthropic":
         return [{"name": name, "description": _TOOL_SCHEMAS[name]["description"],
                  "input_schema": _TOOL_SCHEMAS[name]["parameters"]} for name in names]
@@ -138,13 +144,25 @@ def _tool_schemas(names: list[str], provider: str) -> list[dict[str, Any]]:
 def _post_json(url: str, headers: dict[str, str], payload: dict[str, Any]) -> dict[str, Any]:
     request = Request(url, data=json.dumps(payload, allow_nan=False).encode("utf-8"),
                       headers=headers, method="POST")
+
+    class _NoRedirect(HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, response_headers, newurl):
+            return None
+
     try:
-        with urlopen(request, timeout=60) as response:
-            data = json.loads(response.read().decode("utf-8"))
+        opener = build_opener(_NoRedirect)
+        with opener.open(request, timeout=60) as response:
+            raw = response.read(2 * 1024 * 1024 + 1)
+    except HTTPError as exc:
+        raise RuntimeError(f"AI provider request failed (HTTP {exc.code})") from None
     except Exception as exc:
-        status = getattr(exc, "code", None)
-        reason = f"HTTP {status}" if isinstance(status, int) else type(exc).__name__
-        raise RuntimeError(f"AI provider request failed ({reason})") from None
+        raise RuntimeError(f"AI provider request failed ({type(exc).__name__})") from None
+    if len(raw) > 2 * 1024 * 1024:
+        raise RuntimeError("AI provider response exceeds 2 MiB")
+    try:
+        data = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        raise RuntimeError("AI provider returned invalid JSON") from None
     if not isinstance(data, dict):
         raise RuntimeError("AI provider returned an invalid response")
     return data
@@ -178,8 +196,8 @@ def _execute(name: str, arguments: Any, allowed: set[str], actor: str) -> dict[s
 def run_tool_agent(provider_name: str, prompt: str, max_tool_calls: int = 5,
                    allowed_tools: list[str] | None = None,
                    actor: str = "ai-agent") -> dict[str, Any]:
-    if provider_name not in {"openai", "anthropic", "gemini"}:
-        raise ValueError("Tool calling is supported for OpenAI, Anthropic and Gemini providers")
+    if provider_name not in {"openai", "anthropic", "gemini", "openai-compatible", "ollama"}:
+        raise ValueError("Unsupported provider for bounded tool calling")
     if not 1 <= max_tool_calls <= 5:
         raise ValueError("max_tool_calls must be between 1 and 5")
     if not isinstance(prompt, str) or not 1 <= len(prompt) <= 12000:
@@ -251,7 +269,7 @@ def run_tool_agent(provider_name: str, prompt: str, max_tool_calls: int = 5,
                                 "content": json.dumps(result, allow_nan=False, default=str)})
             messages.append({"role": "user", "content": results})
 
-    else:
+    elif provider_name == "gemini":
         model = provider.model
         url = (f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent")
         headers = {"x-goog-api-key": provider.api_key, "Content-Type": "application/json"}
@@ -281,6 +299,70 @@ def run_tool_agent(provider_name: str, prompt: str, max_tool_calls: int = 5,
                     "name": item.get("name"), "response": {"result": result}
                 }})
             contents.append({"role": "user", "parts": responses})
+
+    elif provider_name == "openai-compatible":
+        base_url = provider.base_url.rstrip("/")
+        endpoint = base_url + "/chat/completions" if base_url.endswith("/v1") else base_url + "/v1/chat/completions"
+        headers = {"Content-Type": "application/json"}
+        if provider.api_key:
+            headers["Authorization"] = "Bearer " + provider.api_key
+        messages: list[dict[str, Any]] = [{"role": "user", "content": prompt}]
+        for _ in range(max_tool_calls + 1):
+            data = _post_json(endpoint, headers, {
+                "model": provider.model, "messages": messages,
+                "tools": schemas, "tool_choice": "auto",
+            })
+            choices = data.get("choices", [])
+            message = choices[0].get("message", {}) if choices and isinstance(choices[0], dict) else {}
+            pending = message.get("tool_calls", []) if isinstance(message, dict) else []
+            if not pending:
+                text = message.get("content", "") if isinstance(message, dict) else ""
+                return {"provider": provider_name, "model": provider.model,
+                        "text": text if isinstance(text, str) else "",
+                        "tool_calls": calls, "completed": True}
+            if len(calls) + len(pending) > max_tool_calls:
+                break
+            messages.append(message)
+            for item in pending:
+                function = item.get("function", {}) if isinstance(item, dict) else {}
+                try:
+                    raw_args = function.get("arguments", "{}")
+                    args = json.loads(raw_args) if isinstance(raw_args, str) else raw_args
+                except (TypeError, json.JSONDecodeError):
+                    args = None
+                name = function.get("name", "")
+                result = _execute(name, args, allowed, actor)
+                calls.append({"name": name, "arguments": args, "result": result})
+                messages.append({
+                    "role": "tool", "tool_call_id": item.get("id", ""),
+                    "content": json.dumps(result, allow_nan=False, default=str),
+                })
+
+    else:  # Ollama /api/chat tool-calling contract
+        model = provider.model
+        endpoint = provider.base_url.rstrip("/") + "/api/chat"
+        messages = [{"role": "user", "content": prompt}]
+        for _ in range(max_tool_calls + 1):
+            data = _post_json(endpoint, {"Content-Type": "application/json"}, {
+                "model": model, "messages": messages, "tools": schemas, "stream": False,
+            })
+            message = data.get("message", {})
+            pending = message.get("tool_calls", []) if isinstance(message, dict) else []
+            if not pending:
+                text = message.get("content", "") if isinstance(message, dict) else ""
+                return {"provider": provider_name, "model": model,
+                        "text": text if isinstance(text, str) else "",
+                        "tool_calls": calls, "completed": True}
+            if len(calls) + len(pending) > max_tool_calls:
+                break
+            messages.append(message)
+            for item in pending:
+                function = item.get("function", {}) if isinstance(item, dict) else {}
+                args = function.get("arguments", {}) if isinstance(function, dict) else {}
+                name = function.get("name", "") if isinstance(function, dict) else ""
+                result = _execute(name, args, allowed, actor)
+                calls.append({"name": name, "arguments": args, "result": result})
+                messages.append({"role": "tool", "content": json.dumps(result, allow_nan=False, default=str)})
 
     return {"provider": provider_name, "model": getattr(provider, "model", ""),
             "text": "Tool-call limit reached before the model returned a final answer.",
