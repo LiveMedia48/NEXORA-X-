@@ -114,6 +114,20 @@
     }
   },
   {
+    "id": "stage-sacn-node",
+    "domain": "pro-av",
+    "driver": "sacn",
+    "endpoint": "239.255.0.1",
+    "enabled": false,
+    "settings": {
+      "allow_writes": false,
+      "source_cid": "12345678-1234-5678-1234-567812345678",
+      "source_name": "NEXORA-X",
+      "priority": 100,
+      "universe_allowlist": [1, 2]
+    }
+  },
+  {
     "id": "lighting-midi-out",
     "domain": "pro-av",
     "driver": "midi",
