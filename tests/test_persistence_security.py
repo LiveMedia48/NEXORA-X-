@@ -225,6 +225,8 @@ def test_two_person_hardware_approval_is_atomic_persistent_and_one_time(tmp_path
     assert created["status"] == "pending"
     with pytest.raises(PermissionError, match="requester"):
         first.review_hardware_approval(record["approval_id"], "operator-1", True, "self approval")
+    with pytest.raises(ValueError, match="review reason"):
+        first.review_hardware_approval(record["approval_id"], "admin-2", True, "   ")
     approved = first.review_hardware_approval(record["approval_id"], "admin-2", True, "checked on isolated bench")
     assert approved["status"] == "approved"
     with pytest.raises(PermissionError, match="approving administrator"):
