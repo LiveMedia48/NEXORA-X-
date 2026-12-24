@@ -182,3 +182,22 @@ def test_hardware_approval_rejects_self_approval_and_secret_payloads(monkeypatch
         assert False, "credentials must not be stored in approval payloads"
     except HTTPException as exc:
         assert exc.status_code == 422
+
+
+
+def test_hardware_approval_request_rejects_read_only_operation(monkeypatch):
+    monkeypatch.setenv("NEXORA_HARDWARE_DEVICES", json.dumps([
+        {"id": "meter-read", "domain": "energy", "driver": "scpi-tcp",
+         "endpoint": "192.0.2.60", "port": 5025}
+    ]))
+    requester = {"user_id": "operator-read-1", "email": "operator@example.invalid",
+                 "role": "operator", "workspace_id": "default"}
+    try:
+        request_hardware_approval(
+            "meter-read",
+            HardwareApprovalRequestInput(operation="scpi", payload={"command": "*IDN?"}),
+            _request_with_principal(requester),
+        )
+        assert False, "read-only operations must not enter the physical write approval queue"
+    except HTTPException as exc:
+        assert exc.status_code == 422
