@@ -10,7 +10,9 @@ from nexora.storage.sqlite import store
 from nexora.agents.postgres_queue import create_queue_store
 from nexora.config import settings
 
-queue_store = create_queue_store(settings.postgres_queue_url)
+queue_store = create_queue_store(
+    settings.postgres_queue_url.get_secret_value() if settings.postgres_queue_url else None
+)
 
 def _task_store():
     return queue_store or store
@@ -130,18 +132,22 @@ class AgentRuntime:
         return task
 
     def cancel(self, task_id: str) -> bool:
-        changed = _task_store().cancel_queued_task(task_id)
-        if not changed and queue_store is not None:
+        if queue_store is not None:
+            queued_record = queue_store.get_task(task_id)
+            changed = queue_store.cancel_queued_task(task_id) if queued_record else store.cancel_queued_task(task_id)
+        else:
             changed = store.cancel_queued_task(task_id)
         if changed:
             store.update_task(task_id, "cancelled", error="Cancelled by user")
         return changed
 
     def retry(self, task_id: str) -> bool:
-        changed = _task_store().retry_task(task_id)
-        if not changed and queue_store is not None:
+        if queue_store is not None:
+            queued_record = queue_store.get_task(task_id)
+            changed = queue_store.retry_task(task_id) if queued_record else store.retry_task(task_id)
+        else:
             changed = store.retry_task(task_id)
-        elif changed:
+        if changed:
             store.retry_task(task_id)
         return changed
 
