@@ -85,6 +85,17 @@ Use `GET /health` for liveness and `GET /ready` for database-backed readiness. T
 
 NEXORA-X exposes Prometheus text-format request counters and latency histograms at `GET /api/v1/metrics`. The endpoint is covered by the same bearer-token authentication and rate limit as other API routes. Configure your Prometheus scraper with an `Authorization: Bearer <API_ACCESS_TOKEN>` header and protect that secret as a deployment credential. Metrics are held in process memory and reset on restart; when running multiple workers or replicas, scrape each process or use an external aggregation layer. API rate limits can be shared across replicas with the optional Redis backend; task queue coordination still uses same-host SQLite and is not multi-host safe. Avoid publishing this endpoint to unauthenticated networks.
 
+## Local reference gateway simulator
+
+For end-to-end gateway protocol testing without vendor equipment, start a separate local process:
+
+```powershell
+$env:NEXORA_REFERENCE_GATEWAY_TOKEN = (python -c "import secrets; print(secrets.token_urlsafe(48))")
+nexora-reference-gateway
+```
+
+Configure the API process with `NEXORA_BRIDGE_ROBOTICS_URL=http://127.0.0.1:9000` and the same `NEXORA_BRIDGE_ROBOTICS_TOKEN`, then restart the API. Configure other provider URL/token pairs to the same local endpoint to exercise their respective allow-lists. The reference gateway authenticates every request and returns `hardware_connected=false` and `executed=false`; it does not simulate successful physical actuation and must never be treated as a safety or hardware validation.
+
 ## SCIM identity provisioning
 
 Set `SCIM_TOKEN` to a separate random secret of at least 32 characters and `SCIM_WORKSPACE_ID` to an existing workspace. The API validates that workspace during startup. Register `https://your-host.example/api/v1/scim/v2` as the SCIM base URL at the identity provider and use the dedicated token as its bearer credential. Expose SCIM only through HTTPS; do not reuse `API_ACCESS_TOKEN` or a user session token. Provisioned users are assigned the `viewer` role. SCIM Groups and memberships are synchronized. To enable role mapping, set `SCIM_ROLE_MAPPING` to a JSON object mapping stable SCIM group externalIds to `viewer`, `operator` or `admin`, for example `{"group-operators":"operator","group-admins":"admin"}`. This server-side allow-list is opt-in; admin elevation is never accepted from arbitrary IdP claims, and the last active workspace administrator cannot be demoted.
