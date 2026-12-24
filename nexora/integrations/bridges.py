@@ -88,6 +88,7 @@ def call_bridge(provider: str, operation: str, payload: dict[str, object] | None
     headers = {"Accept": "application/json", "Content-Type": "application/json"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
+    headers["X-NEXORA-Provider"] = provider
     # Operation is selected from a fixed allow-list; callers cannot supply paths.
     url = f"{base}/v1/{operation}"
     try:
