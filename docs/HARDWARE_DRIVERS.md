@@ -35,7 +35,7 @@ Configure the container-side serial endpoint as `/dev/nexora-serial`. The overri
 
 ## Configure devices
 
-Copy `examples/hardware/devices.example.json` to a protected deployment file and set its JSON content as `NEXORA_HARDWARE_DEVICES`. The value is an array of device objects with unique IDs, one of the 14 domain names, a driver, operator-owned endpoint, timeout and optional settings.
+Copy `examples/hardware/devices.example.json` to a protected deployment file and set its JSON content as `NEXORA_HARDWARE_DEVICES`. The value is an array of device objects with unique IDs, one of the 14 domain names, a driver, operator-owned endpoint, timeout and optional settings. Set `workspace_id` to scope a device to one workspace; it defaults to `default`. Administrators can see all configured devices, while operators and viewers see only devices assigned to their workspace.
 
 A minimal Modbus TCP entry:
 
