@@ -81,8 +81,9 @@ def test_mqtt_username_requires_password_reference():
  with pytest.raises(ValueError,match="password_env"):
   drivers.DeviceConfig.parse({"id":"broker","domain":"edge-iot","driver":"mqtt","endpoint":"mqtts://broker.example","settings":{"topic_prefix":"nexora/","username":"device"}})
 
-def test_hardware_domain_allowlist_matches_all_fourteen_catalog_domains():
- assert drivers.DOMAINS == {item["id"] for item in list_capabilities()}
+def test_hardware_domain_allowlist_matches_catalog_and_pro_av_extension():
+ assert drivers.DOMAINS - {"pro-av"} == {item["id"] for item in list_capabilities()}
+ assert "pro-av" in drivers.DOMAINS
  for domain in drivers.DOMAINS:
   cfg=drivers.DeviceConfig.parse({"id":"device-"+domain,"domain":domain,"driver":"serial-json","endpoint":"COM3"})
   assert cfg.domain==domain
@@ -246,3 +247,172 @@ def test_can_denied_transmit_does_not_open_bus(monkeypatch):
  with pytest.raises(PermissionError):
   drivers.CanBusDriver().execute(d,"send",{"arbitration_id":291,"data":[1]},False)
  assert opened==[]
+
+
+
+def test_osc_udp_config_and_allowlist(monkeypatch):
+ d = drivers.DeviceConfig.parse({
+  "id":"osc-console","domain":"pro-av","driver":"osc-udp",
+  "endpoint":"udp://192.0.2.20:9000",
+  "settings":{"allow_writes":True,"address_allowlist":["/console/mute","/console/fader"]}
+ })
+ assert d.endpoint == "192.0.2.20" and d.port == 9000
+ impl = drivers.OscUdpDriver()
+ with pytest.raises(PermissionError, match="allow-list"):
+  impl.execute(d,"send",{"address":"/system/shutdown","args":[]},True)
+ with pytest.raises(PermissionError, match="approval"):
+  impl.execute(d,"send",{"address":"/console/mute","args":[1]},False)
+
+
+def test_artnet_packet_format_and_universe_allowlist(monkeypatch):
+ d = drivers.DeviceConfig.parse({
+  "id":"lighting-node","domain":"pro-av","driver":"artnet","endpoint":"192.0.2.30",
+  "settings":{"allow_writes":True,"universe_allowlist":[0,1]}
+ })
+ assert d.port == 6454
+ sent = {}
+ class FakeSocket:
+  def __enter__(self): return self
+  def __exit__(self,*args): return False
+  def settimeout(self,value): pass
+  def sendto(self,packet,address):
+   sent["packet"],sent["address"]=packet,address
+   return len(packet)
+ monkeypatch.setattr("socket.socket",lambda *args,**kwargs:FakeSocket())
+ result=drivers.ArtNetDriver().execute(d,"send_dmx",{"universe":1,"values":[0,255]},True)
+ assert result["delivery"]=="unconfirmed_udp_send"
+ assert sent["packet"].startswith(b"Art-Net\x00")
+ assert sent["packet"][8:10] == (0x5000).to_bytes(2,"little")
+ assert sent["address"] == ("192.0.2.30",6454)
+ with pytest.raises(PermissionError,match="universe"):
+  drivers.ArtNetDriver().execute(d,"send_dmx",{"universe":2,"values":[0,0]},True)
+
+
+def test_midi_requires_allowlisted_message_and_explicit_approval(monkeypatch):
+ d=drivers.DeviceConfig.parse({
+  "id":"midi-out","domain":"pro-av","driver":"midi","endpoint":"USB MIDI Interface",
+  "settings":{"allow_writes":True,"message_allowlist":["control_change"]}
+ })
+ with pytest.raises(PermissionError,match="message type"):
+  drivers.MidiDriver().execute(d,"send",{"type":"note_on","note":60,"velocity":100},True)
+ with pytest.raises(PermissionError,match="approval"):
+  drivers.MidiDriver().execute(d,"send",{"type":"control_change","control":7,"value":100},False)
+
+
+def test_av_udp_delivery_is_never_reported_as_confirmed(monkeypatch):
+ d=drivers.DeviceConfig.parse({
+  "id":"lighting-node","domain":"pro-av","driver":"artnet","endpoint":"192.0.2.30",
+  "settings":{"allow_writes":True,"universe_allowlist":[1]}
+ })
+ class FakeSocket:
+  def __enter__(self): return self
+  def __exit__(self,*args): return False
+  def settimeout(self,value): pass
+  def sendto(self,packet,address): return len(packet)
+ monkeypatch.setattr("socket.socket",lambda *args,**kwargs:FakeSocket())
+ monkeypatch.setattr(drivers,"get_device",lambda device_id:d)
+ result=drivers.execute_device("lighting-node","send_dmx",{"universe":1,"values":[0,0]},True)
+ assert result["executed"] is True
+ assert result["hardware_connected"] is False
+ assert result["delivery_confirmed"] is False
+
+
+
+def test_osc_udp_sends_only_allowlisted_address(monkeypatch):
+ d=drivers.DeviceConfig.parse({
+  "id":"osc-console","domain":"pro-av","driver":"osc-udp",
+  "endpoint":"udp://192.0.2.20:9000",
+  "settings":{"allow_writes":True,"address_allowlist":["/console/mute"]}
+ })
+ calls={}
+ class FakeClient:
+  def __init__(self,host,port): calls["destination"]=(host,port)
+  def send_message(self,address,args): calls["message"]=(address,args)
+ package=types.ModuleType("pythonosc")
+ package.__path__=[]
+ udp=types.ModuleType("pythonosc.udp_client")
+ udp.SimpleUDPClient=FakeClient
+ monkeypatch.setitem(sys.modules,"pythonosc",package)
+ monkeypatch.setitem(sys.modules,"pythonosc.udp_client",udp)
+ result=drivers.OscUdpDriver().execute(d,"send",{"address":"/console/mute","args":[1,0]},True)
+ assert calls["destination"]==("192.0.2.20",9000)
+ assert calls["message"]==("/console/mute",[1,0])
+ assert result["delivery"]=="unconfirmed_udp_send"
+
+
+def test_midi_sends_to_only_the_configured_output(monkeypatch):
+ d=drivers.DeviceConfig.parse({
+  "id":"midi-out","domain":"pro-av","driver":"midi","endpoint":"USB MIDI Interface",
+  "settings":{"allow_writes":True,"message_allowlist":["control_change"]}
+ })
+ calls={}
+ class FakeMessage:
+  def __init__(self,kind,**fields): calls["message"]=(kind,fields)
+ class FakePort:
+  def send(self,message): calls["sent"]=True
+  def close(self): calls["closed"]=True
+ def open_output(name):
+  calls["port"]=name
+  return FakePort()
+ mido=types.ModuleType("mido")
+ mido.Message=FakeMessage
+ mido.open_output=open_output
+ monkeypatch.setitem(sys.modules,"mido",mido)
+ result=drivers.MidiDriver().execute(d,"send",{"type":"control_change","channel":0,"control":7,"value":100},True)
+ assert calls["port"]=="USB MIDI Interface"
+ assert calls["message"]==("control_change",{"channel":0,"control":7,"value":100})
+ assert calls["sent"] and calls["closed"]
+ assert result["delivery"]=="unconfirmed_local_output"
+
+
+def test_pro_av_configuration_rejects_unsafe_destinations_and_allowlists():
+ with pytest.raises(ValueError,match="OSC endpoint"):
+  drivers.DeviceConfig.parse({"id":"osc","domain":"pro-av","driver":"osc-udp","endpoint":"http://127.0.0.1:9000","settings":{"address_allowlist":["/ok"]}})
+ with pytest.raises(ValueError,match="universe_allowlist"):
+  drivers.DeviceConfig.parse({"id":"art","domain":"pro-av","driver":"artnet","endpoint":"192.0.2.1","settings":{"universe_allowlist":[-1]}})
+ with pytest.raises(ValueError,match="message_allowlist"):
+  drivers.DeviceConfig.parse({"id":"midi","domain":"pro-av","driver":"midi","endpoint":"MIDI OUT","settings":{"message_allowlist":["system_exclusive"]}})
+
+
+
+def test_sacn_e131_packet_layout_and_universe_allowlist(monkeypatch):
+ d=drivers.DeviceConfig.parse({
+  "id":"sacn-node","domain":"pro-av","driver":"sacn","endpoint":"239.255.0.1",
+  "settings":{
+   "allow_writes":True,
+   "source_cid":"12345678-1234-5678-1234-567812345678",
+   "source_name":"NEXORA-X test",
+   "universe_allowlist":[1,2]
+  }
+ })
+ assert d.port == 5568
+ sent={}
+ class FakeSocket:
+  def __enter__(self): return self
+  def __exit__(self,*args): return False
+  def settimeout(self,value): pass
+  def setsockopt(self,*args): pass
+  def sendto(self,packet,address):
+   sent["packet"],sent["address"]=packet,address
+   return len(packet)
+ monkeypatch.setattr("socket.socket",lambda *args,**kwargs:FakeSocket())
+ result=drivers.SacnDriver().execute(d,"send_dmx",{"universe":2,"values":[0,255,128]},True)
+ packet=sent["packet"]
+ assert packet[4:16] == bytes.fromhex("4153432d45312e3137000000")
+ assert packet[40:44] == (2).to_bytes(4,"big")
+ assert packet[113:115] == (2).to_bytes(2,"big")
+ assert packet[111] == 0
+ assert len(packet) == 129
+ assert result["delivery"] == "unconfirmed_udp_send"
+ assert sent["address"] == ("239.255.0.1",5568)
+ drivers.SacnDriver().execute(d,"send_dmx",{"universe":2,"values":[0]},True)
+ assert sent["packet"][111] == 1
+ with pytest.raises(PermissionError,match="universe"):
+  drivers.SacnDriver().execute(d,"send_dmx",{"universe":3,"values":[0]},True)
+
+
+def test_sacn_requires_source_cid_and_valid_universes():
+ with pytest.raises(ValueError,match="source_cid"):
+  drivers.DeviceConfig.parse({"id":"sacn","domain":"pro-av","driver":"sacn","endpoint":"239.255.0.1","settings":{"universe_allowlist":[1]}})
+ with pytest.raises(ValueError,match="universe_allowlist"):
+  drivers.DeviceConfig.parse({"id":"sacn","domain":"pro-av","driver":"sacn","endpoint":"239.255.0.1","settings":{"source_cid":"12345678-1234-5678-1234-567812345678","universe_allowlist":[0]}})

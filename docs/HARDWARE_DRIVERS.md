@@ -14,6 +14,10 @@ NEXORA-X supports operator-configured physical device connections. This framewor
 | `http-json` | HTTPS vendor/device gateways | Health, read and approved command API |
 | `ble-gatt` | Bluetooth Low Energy sensors and peripherals | Allow-listed GATT characteristic reads and approved writes; no scanning/pairing |
 | `can-bus` | CAN / SocketCAN / USB-CAN adapters | Bounded frame receive and allow-listed, approved classic-CAN transmit |
+| `osc-udp` | Digital mixers, audio processors, control surfaces and networked AV systems | Allow-listed OSC address output over UDP; delivery is not acknowledged |
+| `artnet` | Lighting consoles, DMX nodes and fixtures | Approved ArtDMX output to allow-listed universes; delivery is not acknowledged |
+| `sacn` | E1.31 lighting networks and DMX gateways | Approved sACN E1.31 output to allow-listed universes; delivery is not acknowledged |
+| `midi` | MIDI controllers, synthesizers, interfaces and show-control systems | Approved allow-listed MIDI messages to one exact output port |
 | `plugin` | Manufacturer-specific SDKs | Installed Python entry-point driver |
 
 Install the optional packages with:
@@ -37,7 +41,7 @@ Configure the container-side serial endpoint as `/dev/nexora-serial`. The overri
 
 ## Configure devices
 
-Copy `examples/hardware/devices.example.json` to a protected deployment file and set its JSON content as `NEXORA_HARDWARE_DEVICES`. The value is an array of device objects with unique IDs, one of the 14 domain names, a driver, operator-owned endpoint, timeout and optional settings. Set `workspace_id` to scope a device to one workspace; it defaults to `default`. Administrators can see all configured devices, while operators and viewers see only devices assigned to their workspace.
+Copy `examples/hardware/devices.example.json` to a protected deployment file and set its JSON content as `NEXORA_HARDWARE_DEVICES`. The value is an array of device objects with unique IDs, one of the 14 core domain names or the optional `pro-av` domain, a driver, operator-owned endpoint, timeout and optional settings. Set `workspace_id` to scope a device to one workspace; it defaults to `default`. All roles, including administrators, see and control only devices assigned to their own workspace.
 
 A minimal Modbus TCP entry:
 
@@ -54,7 +58,7 @@ For OPC UA, configure exact node IDs in `settings.node_allowlist`. For MQTT, con
 - `POST /api/v1/hardware/devices/{id}/health`: make an explicit connection/health check.
 - `POST /api/v1/hardware/devices/{id}/operations`: invoke one driver operation.
 
-The dashboard includes inventory, health, capabilities and operation controls. All operation calls require an authenticated operator/admin. Every physical write also requires both server-side `settings.allow_writes=true` for that device and `approved=true` in the request. The API accepts that approval flag only from an authenticated `admin` principal; an `operator` cannot self-approve a write. The audit event records the approving administrator identity. This is an authenticated single-administrator approval, not a two-person workflow or cryptographic signature. Serial JSON commands additionally require an exact `command_allowlist` match; arbitrary firmware command strings are never passed through. The default is false. Modbus writes additionally require explicit `write_register_ranges` / `write_coil_ranges`; SCPI voltage/current setpoints require `scpi_max_voltage` / `scpi_max_current`, and `OUTP ON` separately requires `allow_output_enable=true`. OPC UA writes require an exact node allow-list; MQTT publish requires a topic prefix. Successful, denied and failed operations are audited.
+The dashboard includes inventory, health, capabilities and operation controls. All operation calls require an authenticated operator/admin. Every physical write also requires both server-side `settings.allow_writes=true` for that device and `approved=true` in the request. The API accepts that approval flag only from an authenticated `admin` principal; an `operator` cannot self-approve a write. The audit event records the approving administrator identity. This is a single-administrator approval, not a two-person workflow or cryptographic signature. Workspace boundaries apply to administrators too. Serial JSON commands additionally require an exact `command_allowlist` match; arbitrary firmware command strings are never passed through. The default is false. Modbus writes additionally require explicit `write_register_ranges` / `write_coil_ranges`; SCPI voltage/current setpoints require `scpi_max_voltage` / `scpi_max_current`, and `OUTP ON` separately requires `allow_output_enable=true`. OPC UA writes require an exact node allow-list; MQTT publish requires a topic prefix. Successful, denied and failed operations are audited.
 
 ## Bluetooth LE and CAN host setup
 
@@ -91,4 +95,90 @@ The factory must return an object implementing `health(device)`, `capabilities(d
 
 ## Important physical integration boundary
 
-The generic transports are implemented and tested with mocked devices. BLE requires an explicitly configured peripheral address and characteristic UUID allow-lists. CAN requires an explicitly configured host interface/channel and transmit arbitration-ID allow-list. Classic CAN payloads are limited to 8 bytes; CAN-FD is not enabled by this driver. They do not supply a universal register map or vendor command set. Before enabling writes, match the configuration and driver commands to the exact manufacturer/model/firmware manual, verify electrical and mechanical interlocks, and test on a safe isolated bench. Do not set `allow_writes=true` until the device-specific safety review is complete. A successful HTTP response is not proof of a safe or calibrated physical system.
+The generic transports are implemented and tested with mocked devices. The optional `pro-av` domain adds OSC UDP, Art-Net ArtDMX, sACN E1.31 and MIDI output adapters. BLE requires an explicitly configured peripheral address and characteristic UUID allow-lists. CAN requires an explicitly configured host interface/channel and transmit arbitration-ID allow-list. Classic CAN payloads are limited to 8 bytes; CAN-FD is not enabled by this driver. They do not supply a universal register map or vendor command set. Before enabling writes, match the configuration and driver commands to the exact manufacturer/model/firmware manual, verify electrical and mechanical interlocks, and test on a safe isolated bench. Do not set `allow_writes=true` until the device-specific safety review is complete. A successful HTTP response is not proof of a safe or calibrated physical system.
+
+
+## Live audio and lighting protocols
+
+The optional `pro-av` hardware domain adds generic protocol transports for live production systems. These are protocol-level adapters, not manufacturer-specific control profiles.
+
+### OSC over UDP
+
+Configure a fixed destination and exact OSC path allow-list. OSC UDP has no standard acknowledgement, so a successful send reports that the packet was handed to the local network stack, not that the mixer or processor applied it.
+
+```json
+{
+  "id": "foh-console-osc",
+  "domain": "pro-av",
+  "driver": "osc-udp",
+  "endpoint": "udp://192.0.2.40:9000",
+  "settings": {
+    "allow_writes": false,
+    "address_allowlist": ["/console/mute", "/console/fader"]
+  }
+}
+```
+
+Operation: `send`, payload example: `{"address":"/console/mute","args":[1,0]}`.
+
+### Art-Net ArtDMX
+
+Configure an explicit destination and universe allow-list. ArtDMX output is limited to classic 512-slot DMX universes, with even packet lengths as required by the protocol. Art-Net UDP has no delivery acknowledgement in this implementation.
+
+```json
+{
+  "id": "stage-artnet-node",
+  "domain": "pro-av",
+  "driver": "artnet",
+  "endpoint": "192.0.2.50",
+  "settings": {
+    "allow_writes": false,
+    "universe_allowlist": [0, 1]
+  }
+}
+```
+
+Operation: `send_dmx`, payload example: `{"universe":1,"values":[0,255,0,0]}`.
+
+### sACN E1.31 output
+
+Configure a fixed IPv4 destination (commonly an E1.31 multicast address), a stable unique source CID UUID, and an explicit universe allow-list. Priority is bounded to 0–200 and DMX data to 512 slots. sACN UDP data packets have no delivery acknowledgement in this implementation.
+
+```json
+{
+  "id": "stage-sacn-node",
+  "domain": "pro-av",
+  "driver": "sacn",
+  "endpoint": "239.255.0.1",
+  "settings": {
+    "allow_writes": false,
+    "source_cid": "12345678-1234-5678-1234-567812345678",
+    "source_name": "NEXORA-X",
+    "priority": 100,
+    "universe_allowlist": [1, 2]
+  }
+}
+```
+
+Operation: `send_dmx`, payload example: `{"universe":1,"values":[0,255,0,0]}`.
+
+### MIDI output
+
+Configure the exact OS MIDI output port name. NEXORA-X does not auto-select a port. Only message types listed in `message_allowlist` can be sent.
+
+```json
+{
+  "id": "lighting-midi-out",
+  "domain": "pro-av",
+  "driver": "midi",
+  "endpoint": "USB MIDI Interface",
+  "settings": {
+    "allow_writes": false,
+    "message_allowlist": ["control_change", "program_change"]
+  }
+}
+```
+
+Operation: `send`, payload example: `{"type":"control_change","channel":0,"control":7,"value":100}`.
+
+Install the additional libraries through the existing `.[hardware]` extra. OSC, Art-Net, sACN and MIDI output all require device-side configuration and an administrator-approved write. UDP transports report `delivery_confirmed=false`; MIDI reports local port delivery only. No adapter claims that a remote console, fixture, or instrument applied a command unless the underlying protocol supplies an acknowledgement.
