@@ -153,6 +153,10 @@ class DeviceConfig:
                     or parsed.username or parsed.password or parsed.path not in ("", "/")
                     or parsed.query or parsed.fragment):
                 raise ValueError("OSC endpoint must be udp://host:port without credentials or paths")
+            if port is not None and port != parsed.port:
+                raise ValueError("OSC endpoint port and port field must match")
+            port = parsed.port
+            endpoint = parsed.hostname
             addresses = options.get("address_allowlist", [])
             if (not isinstance(addresses, list) or not 1 <= len(addresses) <= 128
                     or any(not isinstance(value, str) or not re.fullmatch(r"/[A-Za-z0-9_./-]{1,127}", value)
@@ -164,6 +168,11 @@ class DeviceConfig:
             if (parsed.scheme != "udp" or not parsed.hostname or parsed.username or parsed.password
                     or parsed.path not in ("", "/") or parsed.query or parsed.fragment):
                 raise ValueError("Art-Net endpoint must be a host or UDP URL without credentials or paths")
+            if parsed.port is not None and port is not None and parsed.port != port:
+                raise ValueError("Art-Net endpoint port and port field must match")
+            port = port or parsed.port or 6454
+            if not 1 <= port <= 65535:
+                raise ValueError("Art-Net UDP port is invalid")
             universes = options.get("universe_allowlist", [])
             if (not isinstance(universes, list) or not 1 <= len(universes) <= 128
                     or any(not isinstance(value, int) or isinstance(value, bool) or not 0 <= value <= 32767
@@ -647,12 +656,10 @@ class OscUdpDriver:
             raise ValueError("OSC args must contain at most 32 finite scalar values")
         try:
             from pythonosc.udp_client import SimpleUDPClient
-            parsed = urlparse(d.settings.get("_endpoint", ""))
             host = d.endpoint
-            port = d.port or d.settings.get("port")
-            if not port:
+            if not d.port:
                 raise ValueError("OSC UDP port is required")
-            client = SimpleUDPClient(host, int(port), timeout=d.timeout_seconds)
+            client = SimpleUDPClient(host, int(d.port))
             client.send_message(address, args)
         except ImportError as exc:
             raise HardwareError("Install NEXORA-X hardware extras: python-osc") from exc
@@ -688,7 +695,7 @@ class ArtNetDriver:
                 or any(not isinstance(v, int) or isinstance(v, bool) or not 0 <= v <= 255 for v in values)):
             raise ValueError("Art-Net DMX values must contain an even 2 to 512 byte values")
         length = len(values)
-        packet = (b"Art-Net\\x00" + (0x5000).to_bytes(2, "little")
+        packet = (b"Art-Net\x00" + (0x5000).to_bytes(2, "little")
                   + (14).to_bytes(2, "big") + bytes([0, 0])
                   + universe.to_bytes(2, "little") + length.to_bytes(2, "big")
                   + bytes(values))
