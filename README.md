@@ -1,6 +1,6 @@
 # NEXORA-X
 
-**The Future Technology Research & Development Ecosystem (2026–2036)**
+**The Adaptive Future Technology Research & Development Ecosystem (2026–2051 and beyond)**
 
 Created by **Mani Thrissur 48** · GitHub: [@LiveMedia48](https://github.com/LiveMedia48)
 
@@ -44,6 +44,19 @@ NEXORA-X is a modular platform for researching and integrating emerging technolo
 - Automated regression tests cover API authentication, production documentation exposure, trusted-proxy rate limiting, dashboard CSP, SQLite schema compatibility and restore locking; CI runs Python 3.11, 3.12, 3.13, Windows, Redis integration and Docker. Security automation adds CodeQL, Bandit, pip-audit and pull-request dependency review.
 
 The AI agent endpoint can execute only registered tools that do not require explicit operator approval. It cannot run arbitrary shell commands or code; sensitive energy and robot simulation tools remain outside the model-callable allow-list. Provider requests may transmit prompts and tool arguments to the selected vendor and may incur charges.
+
+## Future technology and patent intelligence
+
+The adaptive 2026–2051 roadmap and append-only technology lifecycle registry are
+available through `/api/v1/future/roadmap`, `/api/v1/future/technologies` and
+`/api/v1/future/technologies/{id}/transition`. Patent metadata registration and
+conservative triage are available through `/api/v1/future/patents` and
+`/api/v1/future/patents/{id}/assessment`. See
+[Future Technology Intelligence](docs/FUTURE_TECHNOLOGY_INTELLIGENCE.md).
+
+Patent records are manually supplied metadata; no patent-office crawler, legal
+opinion or freedom-to-operate determination is provided. Technology transitions
+do not install plugins or operate hardware.
 
 ## Technology domains
 
