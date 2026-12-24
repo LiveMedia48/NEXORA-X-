@@ -28,6 +28,8 @@ class GatewayRequest(BaseModel):
 
 @app.get("/health")
 def health() -> dict[str, object]:
+    if len(os.getenv("NEXORA_REFERENCE_GATEWAY_TOKEN", "").strip()) < 32:
+        raise HTTPException(status_code=503, detail="Reference gateway token is not configured")
     return {
         "status": "healthy",
         "mode": "simulation",
