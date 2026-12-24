@@ -90,6 +90,32 @@ jobs:
       - name: Remove smoke-test container
         if: always()
         run: docker rm --force nexora-ci || true
+      - name: End-to-end test all 14 bridge domains against the Compose reference gateway
+        env:
+          API_ACCESS_TOKEN: ci-test-token-0123456789-abcdefghijklmnopqrstuvwxyz
+          NEXORA_REFERENCE_GATEWAY_TOKEN: ci-reference-gateway-token-0123456789-abcdefghijklmnopqrstuvwxyz
+        run: |
+          docker compose -f docker-compose.yml -f docker-compose.simulation.yml up -d --build
+          for attempt in $(seq 1 45); do
+            if curl --fail --silent http://127.0.0.1:8000/ready >/dev/null; then break; fi
+            sleep 2
+          done
+          curl --fail --silent http://127.0.0.1:8000/ready >/dev/null
+          for provider in robotics quantum bci xr iot lab space siem cybersecurity biotech materials energy digital-twins advanced-computing; do
+            result=$(curl --fail --silent --show-error \
+              -H "Authorization: Bearer $API_ACCESS_TOKEN" \
+              -H "Content-Type: application/json" \
+              -d '{"operation":"health","payload":{},"approved":false}' \
+              "http://127.0.0.1:8000/api/v1/integrations/bridges/$provider")
+            echo "$result" | grep -q '"mode":"simulation"'
+            echo "PASS $provider"
+          done
+      - name: Stop simulation Compose stack
+        if: always()
+        env:
+          API_ACCESS_TOKEN: ci-test-token-0123456789-abcdefghijklmnopqrstuvwxyz
+          NEXORA_REFERENCE_GATEWAY_TOKEN: ci-reference-gateway-token-0123456789-abcdefghijklmnopqrstuvwxyz
+        run: docker compose -f docker-compose.yml -f docker-compose.simulation.yml down --volumes --remove-orphans || true
 
   windows:
     runs-on: windows-latest
