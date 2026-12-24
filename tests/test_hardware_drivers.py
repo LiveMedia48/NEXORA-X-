@@ -125,3 +125,43 @@ def test_hardware_devices_are_assigned_to_workspaces():
 def test_hardware_workspace_id_is_validated():
  with pytest.raises(ValueError,match="workspace_id"):
   drivers.DeviceConfig.parse({"id":"meter","domain":"energy","driver":"scpi-tcp","endpoint":"192.0.2.2","port":5025,"workspace_id":"bad value"})
+
+
+def test_serial_write_requires_exact_command_allowlist_and_approval(monkeypatch):
+ d=drivers.DeviceConfig.parse({"id":"arduino","domain":"edge-iot","driver":"serial-json","endpoint":"COM4",
+  "settings":{"allow_writes":True,"command_allowlist":["set_led"]}})
+ calls=[]
+ monkeypatch.setattr(drivers.SerialJsonDriver,"_exchange",lambda self,dev,payload: calls.append(payload) or {"ok":True})
+ impl=drivers.SerialJsonDriver()
+ with pytest.raises(PermissionError,match="allowlist"):
+  impl.execute(d,"command",{"command":"erase_flash","on":True},True)
+ with pytest.raises(PermissionError,match="approval"):
+  impl.execute(d,"command",{"command":"set_led","on":True},False)
+ assert impl.execute(d,"command",{"command":"set_led","on":True},True)=={"ok":True}
+ assert calls==[{"op":"command","payload":{"command":"set_led","on":True}}]
+
+
+def test_serial_command_allowlist_is_validated():
+ with pytest.raises(ValueError,match="command_allowlist"):
+  drivers.DeviceConfig.parse({"id":"arduino","domain":"edge-iot","driver":"serial-json","endpoint":"COM4",
+   "settings":{"command_allowlist":["set_led","set_led"]}})
+ with pytest.raises(ValueError,match="command_allowlist"):
+  drivers.DeviceConfig.parse({"id":"arduino","domain":"edge-iot","driver":"serial-json","endpoint":"COM4",
+   "settings":{"command_allowlist":["set led"]}})
+
+
+def test_mqtt_topic_prefix_enforces_path_boundary(monkeypatch):
+ d=drivers.DeviceConfig.parse({"id":"broker","domain":"edge-iot","driver":"mqtt","endpoint":"mqtts://broker.example",
+  "settings":{"topic_prefix":"nexora/energy/","allow_writes":True}})
+ class Info:
+  def wait_for_publish(self,timeout): pass
+  def is_published(self): return True
+ class Client:
+  def publish(self,*args,**kwargs): return Info()
+  def loop_stop(self): pass
+  def disconnect(self): pass
+ monkeypatch.setattr(drivers.MqttDriver,"_connect",lambda self,device:Client())
+ impl=drivers.MqttDriver()
+ with pytest.raises(ValueError,match="path segment"):
+  impl.execute(d,"publish",{"topic":"nexora/energy-evil/temp","message":{"value":1}},True)
+ assert impl.execute(d,"publish",{"topic":"nexora/energy/temp","message":{"value":1}},True)["published"] is True
