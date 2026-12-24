@@ -24,6 +24,7 @@ Provider configuration:
   `NEXORA_OPENAI_COMPAT_EMBEDDING_MODEL`.
 
 Embedding calls transmit text to the selected provider and may incur charges.
-All vectors in one user index must share dimensions. The current retrieval
-backend is exact SQLite cosine search, not an ANN/vector database. Embedding
-model changes that alter vector dimensions require a separate index.
+Each user can maintain multiple named indexes; all vectors within one index
+must share dimensions. Use a different `index_name` when changing embedding
+models or dimensions. The current retrieval backend is exact SQLite cosine
+search, not an ANN/vector database.

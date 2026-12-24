@@ -76,10 +76,12 @@ class VectorDocumentInput(BaseModel):
     document_id: str = Field(min_length=1, max_length=160)
     content: str = Field(min_length=1, max_length=20000)
     vector: list[float] = Field(min_length=1, max_length=4096)
+    index_name: str = Field(default="default", min_length=1, max_length=80)
     metadata: dict[str, object] = Field(default_factory=dict)
 
 class VectorSearchInput(BaseModel):
     vector: list[float] = Field(min_length=1, max_length=4096)
+    index_name: str = Field(default="default", min_length=1, max_length=80)
     limit: int = Field(default=10, ge=1, le=50)
 
 @router.post("/knowledge-graph/entities", status_code=201)
@@ -119,7 +121,8 @@ def graph_subgraph(entity_id: str, request: Request,
 def vector_add_document(payload: VectorDocumentInput, request: Request) -> dict:
     try:
         return add_document(payload.document_id, payload.content, payload.vector,
-            owner_id=str(_principal(request).get("user_id", "")), metadata=payload.metadata)
+            owner_id=str(_principal(request).get("user_id", "")),
+            index_name=payload.index_name, metadata=payload.metadata)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
@@ -127,7 +130,8 @@ def vector_add_document(payload: VectorDocumentInput, request: Request) -> dict:
 def vector_search(payload: VectorSearchInput, request: Request) -> dict:
     try:
         items = search_vectors(payload.vector,
-            owner_id=str(_principal(request).get("user_id", "")), limit=payload.limit)
+            owner_id=str(_principal(request).get("user_id", "")),
+            index_name=payload.index_name, limit=payload.limit)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return {"count": len(items), "items": items,
@@ -215,12 +219,14 @@ class VectorIngestTextInput(BaseModel):
     content: str = Field(min_length=1, max_length=20000)
     provider: str = Field(pattern="^(openai|ollama|gemini|openai-compatible)$")
     model: str | None = Field(default=None, max_length=160)
+    index_name: str = Field(default="default", min_length=1, max_length=80)
     metadata: dict[str, object] = Field(default_factory=dict)
 
 class VectorSearchTextInput(BaseModel):
     query: str = Field(min_length=1, max_length=20000)
     provider: str = Field(pattern="^(openai|ollama|gemini|openai-compatible)$")
     model: str | None = Field(default=None, max_length=160)
+    index_name: str = Field(default="default", min_length=1, max_length=80)
     limit: int = Field(default=10, ge=1, le=50)
 
 @router.post("/vector-memory/ingest-text", status_code=201)
@@ -228,7 +234,8 @@ def vector_ingest_text(payload: VectorIngestTextInput, request: Request) -> dict
     try:
         embedded = embed_text(payload.content, provider=payload.provider, model=payload.model)
         document = add_document(payload.document_id, payload.content, embedded["vector"],
-            owner_id=str(_principal(request).get("user_id", "")), metadata=payload.metadata)
+            owner_id=str(_principal(request).get("user_id", "")),
+            index_name=payload.index_name, metadata=payload.metadata)
         return {**document, "embedding_provider": embedded["provider"],
                 "embedding_model": embedded["model"], "dimensions": len(embedded["vector"])}
     except ValueError as exc:
@@ -241,7 +248,8 @@ def vector_search_text(payload: VectorSearchTextInput, request: Request) -> dict
     try:
         embedded = embed_text(payload.query, provider=payload.provider, model=payload.model)
         items = search_vectors(embedded["vector"],
-            owner_id=str(_principal(request).get("user_id", "")), limit=payload.limit)
+            owner_id=str(_principal(request).get("user_id", "")),
+            index_name=payload.index_name, limit=payload.limit)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except RuntimeError as exc:

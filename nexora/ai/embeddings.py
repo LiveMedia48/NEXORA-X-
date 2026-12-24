@@ -102,7 +102,7 @@ def embed_text(text: str, *, provider: str, model: str | None = None) -> dict[st
         vector = data.get("embedding", {}).get("values") if isinstance(data.get("embedding"), dict) else None
 
     elif provider == "ollama":
-        selected_model = model or settings.ollama_model
+        selected_model = model or "nomic-embed-text"
         if not _MODEL.fullmatch(selected_model or ""):
             raise ValueError("Invalid Ollama embedding model identifier")
         base = settings.ollama_base_url.rstrip("/")

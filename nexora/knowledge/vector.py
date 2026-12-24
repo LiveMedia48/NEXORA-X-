@@ -53,10 +53,13 @@ def _vector(value: list[float], *, expected_dimensions: int | None = None) -> li
 
 
 def add_document(document_id: str, content: str, vector: list[float], *,
-                 owner_id: str, metadata: dict[str, Any] | None = None) -> dict[str, Any]:
+                 owner_id: str, index_name: str = "default",
+                 metadata: dict[str, Any] | None = None) -> dict[str, Any]:
     owner = _owner(owner_id)
     if not isinstance(document_id, str) or not document_id.strip() or len(document_id) > 160:
         raise ValueError("document_id must contain 1 to 160 characters")
+    if not isinstance(index_name, str) or not index_name.strip() or len(index_name) > 80:
+        raise ValueError("index_name must contain 1 to 80 characters")
     if not isinstance(content, str) or not content.strip() or len(content) > 20000:
         raise ValueError("content must contain 1 to 20000 characters")
     metadata = metadata or {}
@@ -74,13 +77,15 @@ def add_document(document_id: str, content: str, vector: list[float], *,
             old = json.loads(note["body"])
         except (ValueError, TypeError, KeyError):
             continue
+        if old.get("index_name", "default") != index_name.strip():
+            continue
         if old.get("document_id") == document_id:
-            raise ValueError("document_id already exists; vector documents are immutable")
+            raise ValueError("document_id already exists in this index; vector documents are immutable")
         if len(old.get("vector", [])) != len(values):
             raise ValueError("all vectors in one owner index must use the same dimensions")
     record = {
-        "document_id": document_id.strip(), "content": content.strip(),
-        "vector": values, "dimensions": len(values), "metadata": metadata,
+        "document_id": document_id.strip(), "index_name": index_name.strip(),
+        "content": content.strip(), "vector": values, "dimensions": len(values), "metadata": metadata,
         "created_at": datetime.now(timezone.utc).isoformat(),
     }
     store.create_note(
@@ -93,8 +98,11 @@ def add_document(document_id: str, content: str, vector: list[float], *,
     }
 
 
-def search(query_vector: list[float], *, owner_id: str, limit: int = 10) -> list[dict[str, Any]]:
+def search(query_vector: list[float], *, owner_id: str, index_name: str = "default",
+           limit: int = 10) -> list[dict[str, Any]]:
     owner = _owner(owner_id)
+    if not isinstance(index_name, str) or not index_name.strip() or len(index_name) > 80:
+        raise ValueError("index_name must contain 1 to 80 characters")
     bounded = max(1, min(int(limit), 50))
     candidates = []
     dimensions = None
@@ -104,6 +112,8 @@ def search(query_vector: list[float], *, owner_id: str, limit: int = 10) -> list
             continue
         try:
             record = json.loads(note["body"])
+            if record.get("index_name", "default") != index_name.strip():
+                continue
             vector = _vector(record.get("vector", []))
         except (ValueError, TypeError, KeyError):
             continue
@@ -123,7 +133,8 @@ def search(query_vector: list[float], *, owner_id: str, limit: int = 10) -> list
         norm = math.sqrt(sum(item * item for item in vector))
         score = sum(a * b for a, b in zip(query, vector)) / (query_norm * norm)
         results.append({
-            "document_id": record["document_id"], "content": record["content"],
+            "document_id": record["document_id"], "index_name": record.get("index_name", "default"),
+            "content": record["content"],
             "metadata": record.get("metadata", {}), "created_at": record["created_at"],
             "score": round(max(-1.0, min(1.0, score)), 8),
         })
