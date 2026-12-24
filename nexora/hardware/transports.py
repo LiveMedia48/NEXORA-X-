@@ -25,11 +25,15 @@ class TcpJsonDriver:
     def execute(self, d: DeviceConfig, operation: str, payload: dict[str, Any], approved: bool):
         if operation != "request":
             raise ValueError("TCP JSON supports only request")
-        _approved(approved, d)
         command = payload.get("command")
         if command not in d.settings.get("command_allowlist", []):
             raise PermissionError("TCP command is not allow-listed")
-        packet = json.dumps({"command": command, "data": payload.get("data", {})},
+        if command not in d.settings.get("read_only_commands", []):
+            _approved(approved, d)
+        data = payload.get("data", {})
+        if not isinstance(data, dict):
+            raise ValueError("TCP JSON data must be an object")
+        packet = json.dumps({"command": command, "data": data},
                             separators=(",", ":"), allow_nan=False).encode() + b"\n"
         if len(packet) > 8192:
             raise ValueError("TCP request exceeds 8 KiB")
@@ -108,11 +112,15 @@ class BluetoothRfcommDriver:
     def execute(self, d, operation, payload, approved):
         if operation != "request":
             raise ValueError("Bluetooth RFCOMM supports only request")
-        _approved(approved, d)
         command = payload.get("command")
         if command not in d.settings.get("command_allowlist", []):
             raise PermissionError("Bluetooth command is not allow-listed")
-        packet = json.dumps({"command": command, "data": payload.get("data", {})},
+        if command not in d.settings.get("read_only_commands", []):
+            _approved(approved, d)
+        data = payload.get("data", {})
+        if not isinstance(data, dict):
+            raise ValueError("Bluetooth JSON data must be an object")
+        packet = json.dumps({"command": command, "data": data},
                             separators=(",", ":"), allow_nan=False).encode() + b"\n"
         if len(packet) > 4096:
             raise ValueError("Bluetooth request exceeds 4 KiB")

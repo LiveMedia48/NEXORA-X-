@@ -129,3 +129,5 @@ Likewise, a connector shape does not identify the command protocol. USB can expo
 ## Local device discovery
 
 Install the hardware extra, then run `nexora-hardware-discover --json`. The default report lists network interfaces, serial ports, USB HID devices and OS audio devices from local metadata. Use `--scan-bluetooth` only when you explicitly want a BLE advertisement scan; it does not pair or connect. Use `--probe-video` only when you explicitly want to open candidate UVC capture indices for identification; it reads no frames. No discovery mode sends device commands or writes.
+
+Network and RFCOMM JSON transports may declare a `read_only_commands` subset inside `command_allowlist`. These commands may be requested without the two-person physical-write approval; every other request remains approval-gated and still requires `allow_writes=true`. The allow-list only authorizes command identifiers, not arbitrary shell or code execution.

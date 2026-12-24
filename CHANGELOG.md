@@ -6,6 +6,7 @@
 - Added Bluetooth Classic RFCOMM, USB HID report I/O, UVC video capture for webcams and HDMI-to-USB capture devices, and opt-in read-only audio input metering.
 - Added local hardware discovery for network interfaces, serial ports, USB HID and audio devices; BLE scanning and video-index probing require explicit flags.
 - Added deterministic fake-transport tests and the universal hardware connectivity guide.
+- Added explicit read-only command subsets for generic TCP/RFCOMM protocols; other commands remain approval-gated.
 - Clarified that direct HDMI output/CEC/EDID and proprietary device profiles require dedicated OS/vendor adapters.
 
 ## 0.35.0

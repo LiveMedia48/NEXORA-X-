@@ -638,3 +638,36 @@ def test_usb_hid_denied_write_does_not_open_device(monkeypatch):
             d, "write_report", {"report_id": 1, "data": [1]}, False
         )
     assert opened == []
+
+
+def test_network_read_only_commands_do_not_require_write_approval(monkeypatch):
+    d = drivers.DeviceConfig.parse({
+        "id": "tcp-readonly", "domain": "edge-iot", "driver": "tcp-json",
+        "endpoint": "192.0.2.45", "port": 9000,
+        "settings": {
+            "command_allowlist": ["status", "set_level"],
+            "read_only_commands": ["status"],
+            "allow_writes": True
+        }
+    })
+    class FakeSocket:
+        def __enter__(self): return self
+        def __exit__(self, *args): pass
+        def settimeout(self, value): pass
+        def sendall(self, packet): assert b'"status"' in packet
+        def recv(self, size): return b'{"online":true}\n'
+    monkeypatch.setattr(drivers.socket, "create_connection", lambda *a, **k: FakeSocket())
+    result = drivers._DRIVER_IMPL["tcp-json"].execute(
+        d, "request", {"command": "status"}, False
+    )
+    assert result["response"]["online"] is True
+    with pytest.raises(PermissionError, match="approval"):
+        drivers._DRIVER_IMPL["tcp-json"].execute(
+            d, "request", {"command": "set_level"}, False
+        )
+    with pytest.raises(ValueError, match="read_only_commands"):
+        drivers.DeviceConfig.parse({
+            "id": "tcp-invalid-ro", "domain": "edge-iot", "driver": "tcp-json",
+            "endpoint": "192.0.2.46", "port": 9000,
+            "settings": {"command_allowlist": ["status"], "read_only_commands": ["write"]}
+        })

@@ -234,6 +234,11 @@ class DeviceConfig:
                     or any(not isinstance(x, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_.-]{0,47}", x) for x in commands)
                     or len(commands) != len(set(commands))):
                 raise ValueError("Network command_allowlist must contain 1 to 64 unique identifiers")
+            read_only = options.get("read_only_commands", [])
+            if (not isinstance(read_only, list) or len(read_only) > 64
+                    or any(command not in commands for command in read_only)
+                    or len(read_only) != len(set(read_only))):
+                raise ValueError("read_only_commands must be a unique subset of command_allowlist")
         if driver == "bluetooth-rfcomm":
             if not re.fullmatch(r"(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}", endpoint):
                 raise ValueError("Bluetooth RFCOMM endpoint must be an explicit MAC address")
@@ -245,6 +250,11 @@ class DeviceConfig:
             if (not isinstance(commands, list) or not 1 <= len(commands) <= 64
                     or any(not isinstance(x, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_.-]{0,47}", x) for x in commands)):
                 raise ValueError("Bluetooth RFCOMM command_allowlist must contain 1 to 64 identifiers")
+            read_only = options.get("read_only_commands", [])
+            if (not isinstance(read_only, list) or len(read_only) > 64
+                    or any(command not in commands for command in read_only)
+                    or len(read_only) != len(set(read_only))):
+                raise ValueError("read_only_commands must be a unique subset of command_allowlist")
         if driver == "usb-hid":
             if not re.fullmatch(r"[0-9A-Fa-f]{4}:[0-9A-Fa-f]{4}", endpoint):
                 raise ValueError("USB HID endpoint must be an explicit vendor_id:product_id pair")
@@ -1011,7 +1021,7 @@ def operation_requires_approval(device_id: str, operation: str,
     if device.driver in {"osc-udp", "artnet", "sacn", "midi", "udp-json"}:
         return True
     if device.driver in {"tcp-json", "bluetooth-rfcomm"}:
-        return operation == "request"
+        return operation == "request" and payload.get("command") not in device.settings.get("read_only_commands", [])
     if device.driver == "usb-hid":
         return operation == "write_report"
     if device.driver == "plugin":
