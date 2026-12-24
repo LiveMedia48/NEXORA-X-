@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     ai_model_promotion_min_pass_rate: float = Field(default=0.9, ge=0.5, le=1.0)
     ai_model_drift_drop_threshold: float = Field(default=0.1, ge=0.01, le=0.5)
     redis_url: str | None = None
+    postgres_queue_url: str | None = Field(default=None, validation_alias="POSTGRES_QUEUE_URL")
     session_ttl_hours: int = Field(default=12, ge=1, le=720)
     trusted_proxy_ips: list[str] = Field(default_factory=list)
     openai_api_key: SecretStr | None = None

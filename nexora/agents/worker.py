@@ -1,4 +1,4 @@
-"""Standalone polling worker for the durable SQLite agent queue."""
+"""Standalone polling worker for the SQLite or distributed PostgreSQL task queue."""
 from __future__ import annotations
 
 import argparse
