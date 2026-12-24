@@ -173,6 +173,9 @@ def index_info(*, owner_id: str, index_name: str = "default",
                embedding_provider: str | None = None,
                embedding_model: str | None = None) -> dict[str, Any]:
     owner = _owner(owner_id)
+    if not isinstance(index_name, str) or not index_name.strip() or len(index_name) > 80:
+        raise ValueError("index_name must contain 1 to 80 characters")
+    index_name = index_name.strip()
     backend = os.getenv("NEXORA_VECTOR_BACKEND", "sqlite").strip().lower()
     if backend not in {"sqlite", "qdrant"}:
         raise ValueError("NEXORA_VECTOR_BACKEND must be sqlite or qdrant")
@@ -185,8 +188,6 @@ def index_info(*, owner_id: str, index_name: str = "default",
             dimensions=dimensions, embedding_provider=embedding_provider,
             embedding_model=embedding_model,
         )
-    if not isinstance(index_name, str) or not index_name.strip() or len(index_name) > 80:
-        raise ValueError("index_name must contain 1 to 80 characters")
     dimensions: set[int] = set()
     embedding_models: set[tuple[str, str]] = set()
     count = 0

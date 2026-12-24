@@ -125,6 +125,8 @@ def vector_add_document(payload: VectorDocumentInput, request: Request) -> dict:
             index_name=payload.index_name, metadata=payload.metadata)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 @router.post("/vector-memory/search")
 def vector_search(payload: VectorSearchInput, request: Request) -> dict:
@@ -140,8 +142,10 @@ def vector_search(payload: VectorSearchInput, request: Request) -> dict:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     return {"count": len(items), "items": items,
             "retrieval": info["backend"] + "_cosine_similarity",
-            "limitations": ["Caller must supply embeddings; no embedding model is bundled.",
-                            "SQLite exact search is intended for small indexes, not ANN-scale workloads."]}
+            "limitations": (["Caller must supply embeddings; no embedding model is bundled.",
+                             "SQLite exact search is intended for small indexes, not ANN-scale workloads."]
+                            if info["backend"] == "sqlite" else
+                            ["Qdrant is an external service; configure authentication, backups and availability."])}
 
 class ResearchSourceInput(BaseModel):
     title: str = Field(min_length=1, max_length=300)
