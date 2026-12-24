@@ -9,7 +9,10 @@ WORKDIR /app
 COPY pyproject.toml README.md LICENSE ./
 COPY nexora ./nexora
 
-RUN python -m pip install --no-cache-dir ".[sqlcipher]" \
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libxmlsec1 libxmlsec1-openssl \
+    && rm -rf /var/lib/apt/lists/* \
+    && python -m pip install --no-cache-dir ".[hardware,saml,sqlcipher,observability]" \
     && useradd --create-home --uid 10001 nexora \
     && mkdir -p /data \
     && chown -R nexora:nexora /app /data
