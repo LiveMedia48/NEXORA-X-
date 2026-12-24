@@ -784,7 +784,7 @@ class SacnDriver:
                 or any(not isinstance(v, int) or isinstance(v, bool) or not 0 <= v <= 255 for v in values)):
             raise ValueError("sACN DMX values must contain 1 to 512 byte values")
         cid = uuid.UUID(str(d.settings["source_cid"])).bytes
-        source_name = d.settings.get("source_name", "NEXORA-X").encode("utf-8").ljust(64, b"\\x00")
+        source_name = d.settings.get("source_name", "NEXORA-X").encode("utf-8").ljust(64, b"\x00")
         priority = d.settings.get("priority", 100)
         sequence = _next_sacn_sequence(d.device_id, payload.get("sequence"))
         property_values = bytes([0]) + bytes(values)  # DMX start code followed by slots
@@ -796,7 +796,7 @@ class SacnDriver:
                             + bytes([sequence, 0]) + universe.to_bytes(2, "big") + dmp)
         root = self._pdu((0x00000004).to_bytes(4, "big") + cid + framing)
         packet = (0x0010).to_bytes(2, "big") + (0).to_bytes(2, "big")
-        packet += b"ASC-E1.17\\x00\\x00\\x00" + root
+        packet += b"ASC-E1.17\x00\x00\x00" + root
         import socket
         try:
             with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
