@@ -1903,3 +1903,27 @@ def run_state_space_simulation(payload: StateSpaceSimulationInput) -> dict[str, 
         return simulate_state_space(**payload.model_dump())
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+@router.post("/digital-twins/{twin_id}/simulate", tags=["digital-twins"])
+def simulate_digital_twin(twin_id: str, payload: StateSpaceSimulationInput) -> dict[str, object]:
+    snapshot = digital_twin.get(twin_id)
+    if snapshot is None:
+        raise HTTPException(status_code=404, detail="Digital twin not found")
+    state = snapshot.get("state", {})
+    initial_state = state.get("state_vector") if isinstance(state, dict) else None
+    if initial_state is None:
+        initial_state = payload.initial_state
+    from nexora.simulation.state_space import simulate_state_space
+    try:
+        model = payload.model_dump()
+        model["initial_state"] = initial_state
+        result = simulate_state_space(**model)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {
+        "twin_id": twin_id,
+        "source_snapshot_updated_at": snapshot.get("updated_at"),
+        "initial_state_source": "digital_twin_state_vector" if isinstance(state, dict) and state.get("state_vector") is not None else "request_payload",
+        "simulation": result,
+        "state_persisted": False,
+    }
