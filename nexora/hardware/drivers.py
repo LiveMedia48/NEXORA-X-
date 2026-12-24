@@ -342,7 +342,7 @@ class ScpiTcpDriver:
     def health(self, d):
         return {"reachable": bool(self._exchange(d, "*IDN?")), "protocol": "SCPI over TCP"}
     def capabilities(self, d):
-        return {"protocol": "SCPI over TCP", "query_allowlist": sorted(_SCPI_SAFE), "write_pattern": "OUTP ON/OFF, VOLT, CURR (explicit approval required)"}
+        return {"protocol": "SCPI over TCP", "operations": ["scpi"], "query_allowlist": sorted(_SCPI_SAFE), "write_pattern": "OUTP ON/OFF, VOLT, CURR (two-person approval required)"}
     def execute(self, d, operation, payload, approved):
         if operation != "scpi":
             raise ValueError("SCPI driver supports only scpi operation")
