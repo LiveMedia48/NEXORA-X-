@@ -53,6 +53,7 @@ Implemented methods and required grants:
 | `simulation.state_space` | `simulation:run` | Run the bounded, software-only state-space simulator |
 | `ai.generate` | `ai:inference` | Generate through the configured provider policy; may incur API charges |
 | `hardware.list_devices` | `read:hardware` | List configured workspace device metadata without probing hardware |
+| `hardware.request_write_approval` | `write:hardware` | Create a pending two-person approval request; never executes the hardware operation |
 
 Example:
 
@@ -72,10 +73,11 @@ or `--grant read:research --workspace-id workspace-123`. The IDs are
 operator-supplied local context identifiers and are not inferred from the
 extension.
 
-`network:outbound` and `write:hardware` remain unavailable through this
-broker. Physical writes must use NEXORA-X's two-person hardware approval
-workflow; extensions cannot bypass it. Outbound network access is not mounted
-or proxied. Every RPC request is checked against the explicit grant list,
+`network:outbound` remains unavailable through this broker. The
+`write:hardware` grant can only create a pending two-person approval request;
+a different workspace administrator must review it, and the approved operation
+must still pass the normal execution path. The extension cannot approve or
+execute its own request. Outbound network access is not mounted or proxied. Every RPC request is checked against the explicit grant list,
 limited to 50 calls, 1 MiB per message and 2 MiB total broker traffic. Extension
 input/output and execution time are bounded.
 

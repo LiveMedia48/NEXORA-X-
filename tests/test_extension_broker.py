@@ -143,3 +143,44 @@ def test_unknown_methods_and_ungranted_capabilities_are_denied():
         dispatch_capability("knowledge.recall", {"query": "x"},
                             granted_capabilities=[], owner_id="user",
                             workspace_id=None)
+
+
+def test_hardware_write_capability_only_creates_two_person_approval(monkeypatch):
+    from nexora.hardware import drivers
+    from nexora.storage.sqlite import store
+
+    workspace = "hardware-ws-" + uuid4().hex[:8]
+    owner = "hardware-user-" + uuid4().hex[:8]
+    token = set_current_workspace(workspace)
+    try:
+        monkeypatch.setattr(drivers, "device_status", lambda: [{
+            "device_id": "amp-1", "workspace_id": workspace, "domain": "pro-av",
+            "driver": "modbus-tcp", "configured": True, "enabled": True,
+            "connection": "not_checked",
+        }])
+        monkeypatch.setattr(drivers, "device_capabilities", lambda device_id: {
+            "capabilities": {"operations": ["write_registers"]}
+        })
+        monkeypatch.setattr(drivers, "operation_requires_approval", lambda *args: True)
+        result = dispatch_capability(
+            "hardware.request_write_approval",
+            {"device_id": "amp-1", "operation": "write_registers",
+             "payload": {"address": 10, "values": [1, 2]}},
+            granted_capabilities=["write:hardware"], owner_id=owner,
+            workspace_id=workspace,
+        )
+        stored = store.get_hardware_approval(result["approval_id"])
+        assert result["status"] == "pending"
+        assert stored["requested_by"] == owner
+        assert stored["status"] == "pending"
+        assert "no hardware command was sent" in result["note"]
+        with pytest.raises(ValueError, match="secrets"):
+            dispatch_capability(
+                "hardware.request_write_approval",
+                {"device_id": "amp-1", "operation": "write_registers",
+                 "payload": {"api_token": "do-not-store"}},
+                granted_capabilities=["write:hardware"], owner_id=owner,
+                workspace_id=workspace,
+            )
+    finally:
+        reset_current_workspace(token)
