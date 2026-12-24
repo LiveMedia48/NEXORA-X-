@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.30.0
+
+- Added optional HashiCorp Vault KV v2 startup secret loading with production HTTPS enforcement, namespace support, explicit secret-key allow-listing, bounded timeouts and environment/mounted-secret precedence.
+- Added tests for Vault path validation, access failures, response validation and precedence.
+- Vault remains optional; deployments without VAULT_ADDR retain existing behavior.
+
 ## 0.29.0 — 2026-12-24
 
 - Added an optional PostgreSQL distributed task queue using transactional FOR UPDATE SKIP LOCKED claims, workspace-scoped task visibility, expiring leases, stale-worker fencing, bounded retries, cancellation and task history.

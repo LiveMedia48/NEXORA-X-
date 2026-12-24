@@ -1,13 +1,13 @@
 # NEXORA-X implementation status
 
-Last updated: 2026-12-24 · Package version: 0.29.0
+Last updated: 2026-12-24 · Package version: 0.30.0
 
 This page describes the actual behavior present in the repository. "Implemented" means a local function or API exists and is covered by automated tests; it does not imply a live connection to external equipment or a certified engineering model.
 
 ## Implemented and testable locally
 
 ### Platform foundation
-- Docker API containers can load Pydantic settings from read-only `/run/secrets` files; environment variables take precedence. The host `secrets/` directory is excluded from Git. This is file-based secret injection, not a centralized Vault/cloud secret-manager integration.
+- Docker API containers can load Pydantic settings from read-only `/run/secrets` files; environment variables take precedence. Optional HashiCorp Vault KV v2 startup loading supports HTTPS, namespace headers, bounded timeouts, an explicit key allow-list and environment/file precedence. Vault tokens are supplied out-of-band; secret values are never logged. Other cloud secret-manager providers are not implemented.
 - FastAPI application, health endpoint, capability catalog, interactive OpenAPI documentation and browser dashboard.
 - SQLite storage for research notes, digital-twin current state and timestamped snapshot history, agent tasks, dependency-aware workflow DAGs and audit events.
 - SQLite schema version and applied migration history are tracked in a dedicated `schema_migrations` table and exposed through a read-only status endpoint.
