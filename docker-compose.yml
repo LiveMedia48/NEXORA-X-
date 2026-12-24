@@ -136,6 +136,13 @@ services:
       - DATABASE_PATH=/data/nexora.db
       - REDIS_URL=${REDIS_URL:-redis://redis:6379/0}
       - POSTGRES_QUEUE_URL
+      - VAULT_ADDR=${VAULT_ADDR:-}
+      - VAULT_TOKEN
+      - VAULT_NAMESPACE=${VAULT_NAMESPACE:-}
+      - VAULT_KV_MOUNT=${VAULT_KV_MOUNT:-secret}
+      - VAULT_KV_PATH=${VAULT_KV_PATH:-nexora/production}
+      - VAULT_KV_VERSION=${VAULT_KV_VERSION:-2}
+      - VAULT_TIMEOUT_SECONDS=${VAULT_TIMEOUT_SECONDS:-5}
       - API_ACCESS_TOKEN
       - OPENAI_API_KEY
       - ANTHROPIC_API_KEY
