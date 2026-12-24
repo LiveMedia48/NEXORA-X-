@@ -1,6 +1,6 @@
 # NEXORA-X implementation status
 
-Last updated: 2026-12-24 · Package version: 0.48.0
+Last updated: 2026-12-24 · Package version: 0.49.0
 
 This page describes the actual behavior present in the repository. "Implemented" means a local function or API exists and is covered by automated tests; it does not imply a live connection to external equipment or a certified engineering model.
 
@@ -20,7 +20,7 @@ The following code and APIs have been added after the last fully documented base
 - Dashboard panels are wired to the authenticated APIs for knowledge graph, research sources/claims, vector retrieval and state-space simulation. OpenAI-compatible gateway is selectable in the AI panel.
 - Research source detail endpoint returns the stored evidence excerpt to authorized workspace members.
 
-Automated tests for these newest additions are pending. The existence of the code and dashboard controls does not imply that an OCI image, external AI endpoint, embedding model or physical device is configured.
+Deterministic tests cover manifest/grant validation and broker method boundaries. Actual OCI execution still requires a digest-pinned image and an installed Docker/Podman runtime; physical hardware and external providers remain deployment dependencies.
 
 ## Added in 0.43.0–0.44.0 — implementation present; automated verification pending
 
@@ -28,7 +28,7 @@ Automated tests for these newest additions are pending. The existence of the cod
 - Bounded model-driven function calling is now implemented for OpenAI Responses, Anthropic Messages, Gemini, Ollama chat and OpenAI-compatible Chat Completions. The runtime retains the five-call ceiling, allow-listed tools, excludes approval-required physical actions, records audit events, and disables redirects/bounds provider response sizes.
 - Dashboard controls expose multi-provider AI tool-agent runs, safe tool discovery, and provider-backed vector ingest/search.
 
-Automated tests for these newest additions are pending. Provider compatibility, model availability, embedding dimensions and costs still require deployment-level verification.
+Automated regression tests cover provider adapters and tool-call policy. Provider compatibility, model availability, embedding dimensions and costs still require deployment-level verification.
 
 ## Added in 0.45.0 — implementation present; automated verification pending
 
@@ -37,14 +37,14 @@ Automated tests for these newest additions are pending. Provider compatibility, 
 - Saved digital-twin snapshots can supply a `state_vector` to the state-space simulator; simulation is read-only and does not update the saved snapshot or control hardware.
 - Dashboard includes the multi-provider AI tool-agent panel. Ollama and OpenAI-compatible providers use their respective chat tool-call protocols with the same safe-tool allow-list and call ceiling.
 
-Automated tests for these newest additions remain pending.
+Automated regression coverage includes SQLite/Qdrant vector adapter contracts; live Qdrant service provisioning and availability remain deployment checks.
 
 ## Added in 0.46.0 — implementation present; automated verification pending
 
 - Dashboard now exposes personal memory create/list/recall, evidence-gated technology evolution, future roadmap/technology transitions, patent record triage, AI model registry/evaluation, and the previously added graph/vector/research/simulation controls.
 - Corrected memory list ownership to match the user ID used by memory creation and recall.
 
-Automated dashboard and API regression tests for the newest additions are pending.
+API regression tests cover memory ownership and evolution workflows; browser-driven dashboard end-to-end validation remains a separate deployment/UI verification task.
 
 ## Added after 0.47.0 — implementation present; automated verification pending
 
@@ -63,6 +63,16 @@ Automated tests for this discovery connector and its dashboard integration remai
 - Added deterministic tests for Crossref/arXiv normalization and parsing, Qdrant request contracts, provider transport and AI tool-agent publication search.
 
 The 0.48.0 release CI run passed the configured Linux/Python, Windows, container, Redis, PostgreSQL queue and SQLCipher jobs. Live Crossref/arXiv service reachability, provider credentials/model access and live Qdrant availability remain deployment checks.
+
+## Added in 0.49.0 — implementation present; automated verification passed
+
+- Signed OCI extensions can use an explicit stdio JSON-lines host capability broker. Each per-run grant must be declared in the signed manifest; the verified artifact is copied to a staging directory and rehashed before the host-owned SDK is injected.
+- Brokered methods cover user-scoped knowledge recall/write, workspace-scoped research source read, bounded state-space simulation, workspace-scoped policy-routed AI inference, read-only hardware inventory and pending two-person hardware approval requests.
+- Hardware approval requests require an active, verified workspace operator or administrator, validate the configured device and operation allow-list, reject secret-like payload keys, expire after 15 minutes and create a pending approval only. A different workspace administrator must review it; no physical command is executed by the extension.
+- Outbound networking and direct hardware writes remain unavailable to extensions. The runner caps input/output, RPC line and total sizes, 50 broker calls, one hardware approval request per run and wall-clock execution time.
+- CI passed on Python 3.11/3.12/3.13, Windows, container build/smoke, Redis, PostgreSQL queue, SQLCipher and the 14-domain reference-gateway integration. Security workflow passed.
+
+Live extension execution still depends on an operator-provisioned digest-pinned OCI image and installed Docker/Podman runtime. Actual vendor hardware operations still require real devices, vendor-specific profiles and separate two-person approval.
 
 ## Implemented and testable locally
 
