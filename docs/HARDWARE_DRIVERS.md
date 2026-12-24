@@ -11,7 +11,7 @@ NEXORA-X supports operator-configured physical device connections. This framewor
 | `mqtt` | IoT gateways, sensors, energy systems | Approved JSON publish within a mandatory topic prefix |
 | `opcua` | Industrial automation, digital twins | Read/write only for explicitly allow-listed node IDs |
 | `serial-json` | Microcontrollers and embedded controllers | Newline-delimited JSON request/response |
-| `http-json` | HTTPS vendor/device gateways | Health, read and approved command API |
+| `http-json` | HTTPS vendor/device gateways | Health, read and approved command API |\n| `ble-gatt` | Bluetooth Low Energy sensors and peripherals | Allow-listed GATT characteristic reads and approved writes; no scanning/pairing |\n| `can-bus` | CAN / SocketCAN / USB-CAN adapters | Bounded frame receive and allow-listed, approved classic-CAN transmit |
 | `plugin` | Manufacturer-specific SDKs | Installed Python entry-point driver |
 
 Install the optional packages with:
@@ -67,4 +67,4 @@ The factory must return an object implementing `health(device)`, `capabilities(d
 
 ## Important physical integration boundary
 
-The generic transports are implemented and tested with mocked devices. They do not supply a universal register map or vendor command set. Before enabling writes, match the configuration and driver commands to the exact manufacturer/model/firmware manual, verify electrical and mechanical interlocks, and test on a safe isolated bench. Do not set `allow_writes=true` until the device-specific safety review is complete. A successful HTTP response is not proof of a safe or calibrated physical system.
+The generic transports are implemented and tested with mocked devices. BLE requires an explicitly configured peripheral address and characteristic UUID allow-lists. CAN requires an explicitly configured host interface/channel and transmit arbitration-ID allow-list. Classic CAN payloads are limited to 8 bytes; CAN-FD is not enabled by this driver. They do not supply a universal register map or vendor command set. Before enabling writes, match the configuration and driver commands to the exact manufacturer/model/firmware manual, verify electrical and mechanical interlocks, and test on a safe isolated bench. Do not set `allow_writes=true` until the device-specific safety review is complete. A successful HTTP response is not proof of a safe or calibrated physical system.
