@@ -1,4 +1,6 @@
 import json
+import sys
+import types
 import pytest
 from nexora.hardware import drivers
 from nexora.technology_catalog import list_capabilities
@@ -197,6 +199,11 @@ def test_can_transmit_requires_approval_and_arbitration_id_allowlist(monkeypatch
   def send(self,msg,timeout): self.sent.append((msg,timeout))
   def shutdown(self): pass
  bus=FakeBus()
+ class FakeMessage:
+  def __init__(self,**kwargs):
+   self.__dict__.update(kwargs)
+   self.is_extended_id=kwargs["is_extended_id"]
+ monkeypatch.setitem(sys.modules,"can",types.SimpleNamespace(Message=FakeMessage))
  monkeypatch.setattr(drivers.CanBusDriver,"_bus",lambda self,dev:bus)
  impl=drivers.CanBusDriver()
  with pytest.raises(PermissionError,match="approval"):
@@ -216,6 +223,7 @@ def test_can_frame_payload_and_configuration_are_bounded(monkeypatch):
  class FakeBus:
   def send(self,msg,timeout): raise AssertionError("invalid data must be rejected before send")
   def shutdown(self): pass
+ monkeypatch.setitem(sys.modules,"can",types.SimpleNamespace(Message=lambda **kwargs:kwargs))
  monkeypatch.setattr(drivers.CanBusDriver,"_bus",lambda self,dev:FakeBus())
  with pytest.raises(ValueError,match="0 to 8"):
   drivers.CanBusDriver().execute(d,"send",{"arbitration_id":291,"data":[1]*9},True)
