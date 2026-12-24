@@ -13,6 +13,7 @@ import re
 import socket
 import threading
 import time
+import uuid
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 from urllib.parse import urlparse
@@ -24,7 +25,7 @@ DOMAINS = frozenset({
     "spatial", "digital-twins", "bci", "edge-iot", "nanotechnology",
     "energy", "space", "advanced-computing", "pro-av",
 })
-DRIVERS = frozenset({"modbus-tcp", "mqtt", "opcua", "scpi-tcp", "serial-json", "http-json", "ble-gatt", "can-bus", "osc-udp", "artnet", "midi", "plugin"})
+DRIVERS = frozenset({"modbus-tcp", "mqtt", "opcua", "scpi-tcp", "serial-json", "http-json", "ble-gatt", "can-bus", "osc-udp", "artnet", "sacn", "midi", "plugin"})
 _ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
 _NODE = re.compile(r"^[A-Za-z0-9_:/;.= -]{1,240}$")
 _SCPI_SAFE = frozenset({"*IDN?", "*OPC?", "*STB?", "SYST:ERR?", "MEAS:VOLT?", "MEAS:CURR?", "MEAS:POW?", "OUTP?", "SYST:VERS?"})
@@ -179,6 +180,33 @@ class DeviceConfig:
                            for value in universes)
                     or len(universes) != len(set(universes))):
                 raise ValueError("Art-Net universe_allowlist must contain 1 to 128 unique universes")
+            endpoint = parsed.hostname
+        if driver == "sacn":
+            parsed = urlparse("udp://" + endpoint if "://" not in endpoint else endpoint)
+            if (parsed.scheme != "udp" or not parsed.hostname or parsed.username or parsed.password
+                    or parsed.path not in ("", "/") or parsed.query or parsed.fragment):
+                raise ValueError("sACN endpoint must be a UDP IPv4 host without credentials or paths")
+            try:
+                import ipaddress
+                ipaddress.IPv4Address(parsed.hostname)
+                uuid.UUID(str(options.get("source_cid", "")))
+            except (ValueError, TypeError, AttributeError) as exc:
+                raise ValueError("sACN requires an IPv4 destination and a valid source_cid UUID") from exc
+            if parsed.port is not None and port is not None and parsed.port != port:
+                raise ValueError("sACN endpoint port and port field must match")
+            port = port or parsed.port or 5568
+            source_name = options.get("source_name", "NEXORA-X")
+            if not isinstance(source_name, str) or not source_name.strip() or len(source_name.encode("utf-8")) > 63:
+                raise ValueError("sACN source_name must contain 1 to 63 UTF-8 bytes")
+            priority = options.get("priority", 100)
+            if not isinstance(priority, int) or isinstance(priority, bool) or not 0 <= priority <= 200:
+                raise ValueError("sACN priority must be between 0 and 200")
+            universes = options.get("universe_allowlist", [])
+            if (not isinstance(universes, list) or not 1 <= len(universes) <= 128
+                    or any(not isinstance(value, int) or isinstance(value, bool) or not 1 <= value <= 63999
+                           for value in universes)
+                    or len(universes) != len(set(universes))):
+                raise ValueError("sACN universe_allowlist must contain 1 to 128 unique universes from 1 to 63999")
             endpoint = parsed.hostname
         if driver == "midi":
             if not endpoint.strip() or len(endpoint) > 128 or any(ord(ch) < 32 for ch in endpoint):
@@ -711,6 +739,64 @@ class ArtNetDriver:
                 "delivery": "unconfirmed_udp_send"}
 
 
+class SacnDriver:
+    """E1.31 sACN DMX output with fixed source identity and universe allow-list."""
+    @staticmethod
+    def _pdu(body: bytes) -> bytes:
+        length = len(body) + 2
+        if length > 0x0FFF:
+            raise ValueError("sACN protocol data unit exceeds its length field")
+        return (0x7000 | length).to_bytes(2, "big") + body
+
+    def health(self, d):
+        return {"reachable": False, "protocol": "sACN E1.31",
+                "probe": "not_supported", "reason": "E1.31 data output has no delivery acknowledgement"}
+
+    def capabilities(self, d):
+        return {"protocol": "sACN E1.31", "operations": ["send_dmx"],
+                "universe_allowlist": d.settings.get("universe_allowlist", []),
+                "maximum_channels": 512, "priority": d.settings.get("priority", 100),
+                "delivery_confirmation": "not_available"}
+
+    def execute(self, d, operation, payload, approved):
+        if operation != "send_dmx":
+            raise ValueError("sACN supports only send_dmx")
+        _approved(approved, d)
+        universe = _bounded_int(payload.get("universe"), "universe", 1, 63999)
+        if universe not in d.settings.get("universe_allowlist", []):
+            raise PermissionError("sACN universe is not in the configured allow-list")
+        values = payload.get("values")
+        if (not isinstance(values, list) or not 1 <= len(values) <= 512
+                or any(not isinstance(v, int) or isinstance(v, bool) or not 0 <= v <= 255 for v in values)):
+            raise ValueError("sACN DMX values must contain 1 to 512 byte values")
+        cid = uuid.UUID(str(d.settings["source_cid"])).bytes
+        source_name = d.settings.get("source_name", "NEXORA-X").encode("utf-8").ljust(64, b"\\x00")
+        priority = d.settings.get("priority", 100)
+        sequence = _bounded_int(payload.get("sequence", 0), "sequence", 0, 255)
+        property_values = bytes([0]) + bytes(values)  # DMX start code followed by slots
+        dmp = self._pdu(bytes([0x02, 0xA1]) + (0).to_bytes(2, "big")
+                        + (1).to_bytes(2, "big") + len(property_values).to_bytes(2, "big")
+                        + property_values)
+        framing = self._pdu((0x00000002).to_bytes(4, "big") + source_name
+                            + bytes([priority]) + (0).to_bytes(2, "big")
+                            + bytes([sequence, 0]) + universe.to_bytes(2, "big") + dmp)
+        root = self._pdu((0x00000004).to_bytes(4, "big") + cid + framing)
+        packet = (0x0010).to_bytes(2, "big") + (0).to_bytes(2, "big")
+        packet += b"ASC-E1.17\\x00\\x00\\x00" + root
+        import socket
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+                sock.settimeout(d.timeout_seconds)
+                if d.endpoint.startswith("239.") or d.endpoint.startswith("224."):
+                    sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 1)
+                sent = sock.sendto(packet, (d.endpoint, d.port or 5568))
+        except OSError as exc:
+            raise HardwareError("sACN UDP send failed") from exc
+        return {"protocol": "sACN E1.31", "universe": universe,
+                "channels": len(values), "bytes_sent": sent,
+                "delivery": "unconfirmed_udp_send"}
+
+
 class MidiDriver:
     """Send only explicitly allow-listed MIDI messages to one configured output."""
     def health(self, d):
@@ -786,7 +872,7 @@ class PluginDriver:
 _DRIVER_IMPL={"modbus-tcp":ModbusTcpDriver(),"scpi-tcp":ScpiTcpDriver(),
               "serial-json":SerialJsonDriver(),"mqtt":MqttDriver(),
               "opcua":OpcUaDriver(),"http-json":HttpJsonDriver(),"ble-gatt":BleGattDriver(),"can-bus":CanBusDriver(),"osc-udp":OscUdpDriver(),
-              "artnet":ArtNetDriver(),"midi":MidiDriver(),"plugin":PluginDriver()}
+              "artnet":ArtNetDriver(),"sacn":SacnDriver(),"midi":MidiDriver(),"plugin":PluginDriver()}
 
 
 def configured_devices() -> list[DeviceConfig]:
