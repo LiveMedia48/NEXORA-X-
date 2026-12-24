@@ -281,7 +281,7 @@ def request_hardware_approval(device_id: str, payload: HardwareApprovalRequestIn
         raise HTTPException(status_code=422, detail="Hardware payload exceeds 16 KiB")
     if _hardware_payload_has_secret_key(payload.payload):
         raise HTTPException(status_code=422, detail="Do not place credentials or secrets in hardware approval payloads")
-    from nexora.hardware.drivers import device_capabilities
+    from nexora.hardware.drivers import device_capabilities, operation_requires_approval
     try:
         capabilities = device_capabilities(device_id)
     except KeyError as exc:
@@ -289,6 +289,12 @@ def request_hardware_approval(device_id: str, payload: HardwareApprovalRequestIn
     operations = capabilities.get("capabilities", {}).get("operations", [])
     if payload.operation not in operations:
         raise HTTPException(status_code=422, detail="Operation is not supported by the configured device driver")
+    try:
+        requires_approval = operation_requires_approval(device_id, payload.operation, payload.payload)
+    except (ValueError, KeyError) as exc:
+        raise HTTPException(status_code=422, detail="Hardware operation could not be classified safely") from exc
+    if not requires_approval:
+        raise HTTPException(status_code=422, detail="This is a read-only operation; use the direct hardware operations endpoint")
     now = datetime.now(timezone.utc)
     record = {
         "approval_id": str(uuid4()), "device_id": device_id,
