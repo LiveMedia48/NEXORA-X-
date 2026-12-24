@@ -163,24 +163,28 @@ class UsbHidDriver:
                 "vendor_product_id": d.endpoint, "writes_require_approval": True}
 
     def execute(self, d, operation, payload, approved):
+        report_id = None
+        data = None
+        if operation == "read_report":
+            report_id = _bounded_int(payload.get("report_id", 0), "report_id", 0, 255)
+        elif operation == "write_report":
+            _approved(approved, d)
+            report_id = _bounded_int(payload.get("report_id"), "report_id", 1, 255)
+            data = payload.get("data")
+            if (not isinstance(data, list) or not 1 <= len(data) <= d.settings.get("report_length", 64)
+                    or any(not isinstance(x, int) or isinstance(x, bool) or not 0 <= x <= 255 for x in data)):
+                raise ValueError("USB HID data must be a bounded byte array")
+            if report_id not in d.settings.get("write_report_ids", []):
+                raise PermissionError("USB HID report ID is not allow-listed")
+        else:
+            raise ValueError("Unsupported USB HID operation")
         device = self._open(d)
         try:
             if operation == "read_report":
-                report_id = _bounded_int(payload.get("report_id", 0), "report_id", 0, 255)
-                data = device.read(d.settings.get("report_length", 64),
-                                   int(d.timeout_seconds * 1000))
-                return {"protocol": "USB HID", "report_id": report_id, "data": list(data)}
-            if operation == "write_report":
-                _approved(approved, d)
-                report_id = _bounded_int(payload.get("report_id"), "report_id", 1, 255)
-                data = payload.get("data")
-                if (not isinstance(data, list) or not 1 <= len(data) <= d.settings.get("report_length", 64)
-                        or any(not isinstance(x, int) or isinstance(x, bool) or not 0 <= x <= 255 for x in data)):
-                    raise ValueError("USB HID data must be a bounded byte array")
-                if report_id not in d.settings.get("write_report_ids", []):
-                    raise PermissionError("USB HID report ID is not allow-listed")
-                return {"protocol": "USB HID", "bytes_written": device.write([report_id, *data])}
-            raise ValueError("Unsupported USB HID operation")
+                received = device.read(d.settings.get("report_length", 64),
+                                       int(d.timeout_seconds * 1000))
+                return {"protocol": "USB HID", "report_id": report_id, "data": list(received)}
+            return {"protocol": "USB HID", "bytes_written": device.write([report_id, *data])}
         finally:
             device.close()
 

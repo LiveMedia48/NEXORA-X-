@@ -541,3 +541,100 @@ def test_audio_input_requires_explicit_capture_opt_in():
     })
     with pytest.raises(PermissionError, match="disabled"):
         drivers._DRIVER_IMPL["audio-input"].execute(d, "input_meter", {}, False)
+
+
+def test_bluetooth_rfcomm_request_uses_only_configured_command(monkeypatch):
+    from nexora.hardware import transports
+    d = drivers.DeviceConfig.parse({
+        "id": "bt-controller", "domain": "edge-iot", "driver": "bluetooth-rfcomm",
+        "endpoint": "AA:BB:CC:DD:EE:FF",
+        "settings": {"channel": 2, "command_allowlist": ["status"], "allow_writes": True}
+    })
+    class FakeSocket:
+        def settimeout(self, value): pass
+        def connect(self, address): assert address == ("AA:BB:CC:DD:EE:FF", 2)
+        def sendall(self, packet): assert b'"status"' in packet
+        def recv(self, size): return b'{"ready":true}\n'
+        def close(self): pass
+    monkeypatch.setattr(transports.BluetoothRfcommDriver, "_socket", lambda self: FakeSocket())
+    result = transports.BluetoothRfcommDriver().execute(d, "request", {"command": "status"}, True)
+    assert result["response"]["ready"] is True
+
+
+def test_usb_hid_mocked_read_and_approved_write(monkeypatch):
+    class FakeHidDevice:
+        def __init__(self): self.writes = []
+        def open(self, *args): assert args[:2] == (0x1234, 0xABCD)
+        def read(self, length, timeout): return [1, 2, 3]
+        def write(self, data): self.writes.append(data); return len(data)
+        def close(self): pass
+    fake = FakeHidDevice()
+    monkeypatch.setitem(sys.modules, "hid", types.SimpleNamespace(device=lambda: fake))
+    d = drivers.DeviceConfig.parse({
+        "id": "hid-panel", "domain": "pro-av", "driver": "usb-hid",
+        "endpoint": "1234:ABCD",
+        "settings": {"report_length": 8, "write_report_ids": [1], "allow_writes": True}
+    })
+    impl = drivers._DRIVER_IMPL["usb-hid"]
+    assert impl.execute(d, "read_report", {}, False)["data"] == [1, 2, 3]
+    with pytest.raises(PermissionError, match="approval"):
+        impl.execute(d, "write_report", {"report_id": 1, "data": [7]}, False)
+    assert impl.execute(d, "write_report", {"report_id": 1, "data": [7]}, True)["bytes_written"] == 2
+    with pytest.raises(PermissionError, match="allow-listed"):
+        impl.execute(d, "write_report", {"report_id": 2, "data": [7]}, True)
+
+
+def test_video_capture_metadata_uses_mocked_uvc_device(monkeypatch):
+    class Frame:
+        shape = (720, 1280, 3)
+    class FakeCapture:
+        def __init__(self, source): assert source == 0
+        def isOpened(self): return True
+        def get(self, key): return 1280 if key == 3 else 720
+        def read(self): return True, Frame()
+        def release(self): pass
+    monkeypatch.setitem(sys.modules, "cv2", types.SimpleNamespace(VideoCapture=FakeCapture))
+    d = drivers.DeviceConfig.parse({
+        "id": "hdmi-capture", "domain": "pro-av", "driver": "video-capture",
+        "endpoint": "0", "settings": {"capture_enabled": True}
+    })
+    result = drivers._DRIVER_IMPL["video-capture"].execute(d, "capture_metadata", {}, False)
+    assert result["width"] == 1280 and result["height"] == 720
+
+
+def test_audio_input_meter_uses_mocked_input_and_never_plays(monkeypatch):
+    class FakeSamples:
+        shape = (1600, 1)
+        def reshape(self, *_): return [0.5, 0.5, -0.5, -0.5]
+    class FakeSoundDevice:
+        def query_devices(self, index):
+            assert index == 2
+            return {"max_input_channels": 2, "default_samplerate": 16000, "name": "USB Interface"}
+        def rec(self, *args, **kwargs):
+            assert kwargs["device"] == 2 and kwargs["blocking"] is True
+            return FakeSamples()
+    monkeypatch.setitem(sys.modules, "sounddevice", FakeSoundDevice())
+    d = drivers.DeviceConfig.parse({
+        "id": "usb-audio", "domain": "pro-av", "driver": "audio-input",
+        "endpoint": "2", "settings": {"capture_enabled": True, "channels": 1}
+    })
+    result = drivers._DRIVER_IMPL["audio-input"].execute(
+        d, "input_meter", {"duration_seconds": 0.1}, False
+    )
+    assert result["rms"] == 0.5
+
+
+def test_usb_hid_denied_write_does_not_open_device(monkeypatch):
+    d = drivers.DeviceConfig.parse({
+        "id": "hid-safe", "domain": "edge-iot", "driver": "usb-hid",
+        "endpoint": "1234:ABCD",
+        "settings": {"write_report_ids": [1], "allow_writes": True}
+    })
+    opened = []
+    monkeypatch.setattr(drivers._DRIVER_IMPL["usb-hid"], "_open",
+                        lambda device: opened.append(device))
+    with pytest.raises(PermissionError, match="approval"):
+        drivers._DRIVER_IMPL["usb-hid"].execute(
+            d, "write_report", {"report_id": 1, "data": [1]}, False
+        )
+    assert opened == []

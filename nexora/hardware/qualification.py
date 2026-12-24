@@ -29,10 +29,10 @@ def build_report(connect: bool = False) -> dict[str, Any]:
             "domain": device.domain,
             "driver": device.driver,
             "enabled": device.enabled,
-            "configuration": "valid",
-            "probe": "not_requested",
+            "configuration": "valid" if device.enabled else "disabled",
+            "probe": "not_requested" if device.enabled else "disabled",
             "hardware_connected": None,
-            "capabilities": drivers.device_capabilities(device.device_id)["capabilities"],
+            "capabilities": (drivers.device_capabilities(device.device_id)["capabilities"] if device.enabled else None),
             "manual_checks": [
                 "Confirm manufacturer model, firmware and protocol revision.",
                 "Verify wiring, power, grounding, network segmentation and physical safety interlocks.",
@@ -40,7 +40,7 @@ def build_report(connect: bool = False) -> dict[str, Any]:
                 "Perform a supervised hardware-in-the-loop acceptance test before production use.",
             ],
         }
-        if not connect:
+        if not device.enabled or not connect:
             results.append(row)
             continue
         if device.driver in _NON_PROBEABLE:
@@ -72,6 +72,7 @@ def build_report(connect: bool = False) -> dict[str, Any]:
         "probe_failed": sum(item["probe"] == "failed" for item in results),
         "probe_not_supported": sum(item["probe"] == "not_supported" for item in results),
         "probe_not_requested": sum(item["probe"] == "not_requested" for item in results),
+        "probe_disabled": sum(item["probe"] == "disabled" for item in results),
     }
     return {
         "schema_version": 1,

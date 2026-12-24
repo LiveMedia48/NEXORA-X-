@@ -62,3 +62,18 @@ def test_output_only_protocols_are_marked_not_probeable(monkeypatch):
 
     assert report["devices"][0]["probe"] == "not_supported"
     assert report["summary"]["probe_not_supported"] == 1
+
+
+def test_disabled_device_is_not_probed_or_capability_loaded(monkeypatch):
+    monkeypatch.setenv("NEXORA_HARDWARE_DEVICES", json.dumps([
+        {"id": "disabled-meter", "domain": "energy", "driver": "scpi-tcp",
+         "endpoint": "192.0.2.10", "port": 5025, "enabled": False}
+    ]))
+    def forbidden(*args, **kwargs):
+        raise AssertionError("disabled devices must not be loaded or probed")
+    monkeypatch.setattr(qualification.drivers, "device_health", forbidden)
+    monkeypatch.setattr(qualification.drivers, "device_capabilities", forbidden)
+    report = qualification.build_report(connect=True)
+    assert report["devices"][0]["probe"] == "disabled"
+    assert report["devices"][0]["capabilities"] is None
+    assert report["summary"]["probe_disabled"] == 1
