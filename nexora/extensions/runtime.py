@@ -183,6 +183,7 @@ def _run_brokered(command: list[str], *, payload: dict[str, Any],
     deadline = time.monotonic() + timeout_seconds
     total_output = 0
     calls = 0
+    hardware_approval_requests = 0
     total_broker_output = 0
     final_result: dict[str, Any] | None = None
     try:
@@ -219,6 +220,18 @@ def _run_brokered(command: list[str], *, payload: dict[str, Any],
                 params = data.get("params", {})
                 if not isinstance(request_id, str) or not 1 <= len(request_id) <= 80:
                     raise ValueError("extension capability request has an invalid id")
+                if method == "hardware.request_write_approval":
+                    hardware_approval_requests += 1
+                    if hardware_approval_requests > 1:
+                        response = {"type": "capability_response", "id": request_id,
+                                    "ok": False, "error": {
+                                        "error_type": "RateLimitExceeded",
+                                        "message": "only one hardware approval request is allowed per extension run",
+                                    }}
+                        encoded = json.dumps(response, allow_nan=False, separators=(",", ":"))
+                        process.stdin.write(encoded + "\\n")
+                        process.stdin.flush()
+                        continue
                 try:
                     result = dispatch_capability(
                         method, params, granted_capabilities=granted_capabilities,
