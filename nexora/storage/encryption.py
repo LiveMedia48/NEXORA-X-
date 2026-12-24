@@ -24,7 +24,7 @@ def encrypt_database_file(path: Path, key: str) -> dict[str, object]:
         source=plain_sqlite.connect(str(path),timeout=5)
         target=sqlcipher3.connect(str(temporary),timeout=5)
         hex_key=key.encode("utf-8").hex()
-        target.execute(`PRAGMA key = "x'${hex_key}'"`)
+        target.execute('PRAGMA key = "x\'' + hex_key + '\'"')
         target.execute("PRAGMA cipher_memory_security = ON")
         # Use sqlite3.iterdump: backup() rejects connections from different C extensions.
         target.executescript("\n".join(source.iterdump()))
@@ -40,7 +40,7 @@ def encrypt_database_file(path: Path, key: str) -> dict[str, object]:
         source.close(); source=None
         verify=sqlcipher3.connect(str(temporary))
         try:
-            verify.execute(`PRAGMA key = "x'${hex_key}'"`)
+            verify.execute('PRAGMA key = "x\'' + hex_key + '\'"')
             verify.execute("SELECT count(*) FROM sqlite_master").fetchone()
             check=verify.execute("PRAGMA integrity_check").fetchone()
             if not check or check[0]!="ok": raise RuntimeError("Encrypted database could not be reopened")
