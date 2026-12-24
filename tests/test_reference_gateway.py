@@ -78,3 +78,22 @@ def test_bridge_includes_provider_header(monkeypatch):
     monkeypatch.setattr(bridges.httpx, "Client", Client)
     bridges.call_bridge("robotics", "health")
     assert captured["headers"]["X-NEXORA-Provider"] == "robotics"
+
+
+
+def test_reference_gateway_accepts_health_for_every_registered_provider(monkeypatch):
+    token = "reference-gateway-test-token-" + "x" * 24
+    monkeypatch.setenv("NEXORA_REFERENCE_GATEWAY_TOKEN", token)
+    client = TestClient(app)
+    for provider in bridges.PROVIDERS:
+        response = client.post(
+            "/v1/health",
+            headers={
+                "X-NEXORA-Provider": provider,
+                "Authorization": f"Bearer {token}",
+            },
+            json={"payload": {}},
+        )
+        assert response.status_code == 200, provider
+        assert response.json()["provider"] == provider
+        assert response.json()["executed"] is False
