@@ -20,3 +20,17 @@ but does not infer scientific truth. A workspace administrator other than the
 claim author may append a supported/contradicted/inconclusive assessment with
 a rationale. Assessments are review records, not automated fact checks or
 scientific/legal certification.
+
+
+## Public scholarly discovery connectors
+
+NEXORA-X can search Crossref bibliographic metadata and arXiv preprints through
+fixed HTTPS API origins. Search results include the external identifier,
+publication URL, authors, publication date and available abstract/summary.
+The dashboard allows an operator to import one selected result into the
+workspace evidence registry. Search is not a scientific assessment: original
+publications must be reviewed and claims still require evidence-linked human
+assessment. Requests are bounded to ten results and 2 MiB responses; redirects
+are blocked and query text is never used as a hostname or arbitrary URL.
+Patent-office ingestion remains separate because official data access and
+jurisdiction-specific API terms vary.

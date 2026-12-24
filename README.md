@@ -397,3 +397,7 @@ certified by this code-only implementation pass.
 
 - Optional Qdrant backend for larger vector-memory deployments; SQLite remains the default. See [Qdrant backend configuration](docs/QDRANT_VECTOR_BACKEND.md).
 
+
+
+- Search Crossref and arXiv scholarly metadata, then import selected publications into the evidence registry with source provenance. See [research evidence](docs/RESEARCH_EVIDENCE.md).
+

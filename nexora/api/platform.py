@@ -7,6 +7,7 @@ from nexora.knowledge.graph import create_entity, create_relation, get_subgraph,
 from nexora.knowledge.vector import add_document, index_info, search as search_vectors
 from nexora.ai.embeddings import embed_text
 from nexora.research.evidence import assess_claim, create_claim, get_source, list_claims, list_sources, register_source
+from nexora.research.connectors import search_publications
 router = APIRouter(prefix="/api/v1/platform", tags=["platform"])
 class MemoryInput(BaseModel):
     title: str = Field(default="Memory", min_length=1, max_length=200)
@@ -274,3 +275,44 @@ def vector_search_text(payload: VectorSearchTextInput, request: Request) -> dict
     return {"count": len(items), "items": items,
             "embedding_provider": embedded["provider"], "embedding_model": embedded["model"],
             "retrieval": "provider_embedding_plus_" + info["backend"] + "_cosine"}
+
+class ResearchDiscoveryInput(BaseModel):
+    provider: str = Field(pattern="^(crossref|arxiv)$")
+    query: str = Field(min_length=3, max_length=300)
+    limit: int = Field(default=10, ge=1, le=10)
+
+class ResearchDiscoveryImportInput(BaseModel):
+    provider: str = Field(pattern="^(crossref|arxiv)$")
+    query: str = Field(min_length=3, max_length=300)
+    external_id: str = Field(min_length=1, max_length=200)
+
+@router.get("/research/discovery")
+def research_discovery(provider: str = Query(pattern="^(crossref|arxiv)$"),
+                       q: str = Query(min_length=3, max_length=300),
+                       limit: int = Query(default=10, ge=1, le=10)) -> dict:
+    try:
+        return search_publications(provider, q, limit)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+@router.post("/research/discovery/import", status_code=201)
+def import_research_discovery(payload: ResearchDiscoveryImportInput, request: Request) -> dict:
+    try:
+        found = search_publications(payload.provider, payload.query, 10)
+        item = next((row for row in found["items"] if row["external_id"] == payload.external_id), None)
+        if item is None:
+            raise HTTPException(status_code=404, detail="Publication not found in the selected provider query")
+        return register_source(
+            owner_id=str(_principal(request).get("workspace_id", "")),
+            title=item["title"], url=item["url"], publisher=item["publisher"],
+            source_type=item["source_type"], evidence_text=item["evidence_text"],
+            published_at=item["published_at"], provenance=item["provenance"],
+        )
+    except HTTPException:
+        raise
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
