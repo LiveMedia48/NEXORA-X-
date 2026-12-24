@@ -54,6 +54,12 @@ Automated dashboard and API regression tests for the newest additions are pendin
 
 Automated tests for this discovery connector and its dashboard integration remain pending.
 
+## Added after 0.47.0 — implementation present; automated verification pending
+
+- Hardened native OpenAI, Anthropic, Gemini and Ollama generation adapters with a shared JSON HTTP client, disabled redirects, bounded response bodies, explicit timeouts, strict prompt/model validation and sanitized provider errors.
+
+Automated regression verification for the hardened provider adapters is pending.
+
 ## Implemented and testable locally
 
 ### Platform foundation

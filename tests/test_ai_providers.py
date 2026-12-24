@@ -19,7 +19,7 @@ class FakeResponse:
     def __exit__(self, *_args):
         return False
 
-    def read(self):
+    def read(self, amount=-1):
         return self.payload
 
 
@@ -37,7 +37,10 @@ def test_anthropic_provider_parses_messages_response(monkeypatch):
             {"type": "tool_use", "name": "not-executed"}
         ]})
 
-    monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
+    class FakeOpener:
+        def open(self, request, timeout):
+            return fake_urlopen(request, timeout)
+    monkeypatch.setattr("nexora.ai.providers.build_opener", lambda *args, **kwargs: FakeOpener())
     result = AnthropicProvider(api_key="test-anthropic-key").generate("hello")
     assert result.provider == "anthropic"
     assert result.text == "Claude response"
@@ -109,3 +112,21 @@ def test_integration_registry_reports_configured_ai_providers(monkeypatch):
     assert items["anthropic"]["enabled"] is True
     assert items["gemini"]["configured"] is True
     assert items["gemini"]["enabled"] is True
+
+
+def test_provider_http_client_blocks_redirects_and_bounds_responses(monkeypatch):
+    from urllib.error import HTTPError
+    from nexora.ai import providers
+
+    class FakeResponse(FakeResponse):
+        def read(self, amount=-1):
+            return b"x" * (amount + 1)
+
+    class FakeOpener:
+        def open(self, request, timeout):
+            return FakeResponse({})
+
+    monkeypatch.setattr(providers, "build_opener", lambda *args, **kwargs: FakeOpener())
+    with pytest.raises(RuntimeError, match="size limit"):
+        providers._post_json("https://api.openai.com/v1/responses", {}, {}, max_response=8)
+
