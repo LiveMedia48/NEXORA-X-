@@ -1,9 +1,7 @@
-import pytest
 from fastapi.testclient import TestClient
 
 from nexora.integrations.reference_gateway import app
 from nexora.integrations import bridges
-
 
 def test_reference_gateway_requires_a_configured_long_token(monkeypatch):
     monkeypatch.delenv("NEXORA_REFERENCE_GATEWAY_TOKEN", raising=False)
