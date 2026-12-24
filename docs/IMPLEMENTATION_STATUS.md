@@ -1,6 +1,6 @@
 # NEXORA-X implementation status
 
-Last updated: 2026-12-24 · Package version: 0.31.0
+Last updated: 2026-12-24 · Package version: 0.32.0
 
 This page describes the actual behavior present in the repository. "Implemented" means a local function or API exists and is covered by automated tests; it does not imply a live connection to external equipment or a certified engineering model.
 
@@ -95,7 +95,7 @@ This page describes the actual behavior present in the repository. "Implemented"
 - Quantum hardware accounts/providers and hardware-noise models; connect them through an operator-managed quantum gateway.
 - Authorized cybersecurity scanning, endpoint telemetry, and SIEM/incident-response vendor gateway configuration.
 - XR headset runtimes, BCI headset drivers, advanced biotech/lab instrument drivers, spacecraft telemetry adapters and live IoT/edge-device connectors; the bridge layer is present but requires each vendor gateway.
-- Live database encryption-at-rest, centralized secrets management, centralized/distributed observability, load testing and independent security review. Backup archives can be encrypted, but live SQLite files still rely on OS/volume encryption. Redis-backed distributed API rate limiting is implemented; distributed worker coordination is available through the optional PostgreSQL queue backend; application data and identity remain on SQLite and are not horizontally shared. SQLite schema migrations are already versioned and tracked; additional migration tooling may be needed if the storage backend changes.
+- Live database encryption-at-rest is now optional through SQLCipher for the central identity and per-workspace SQLite databases, with an offline verified migration utility. Deployments that do not set DATABASE_ENCRYPTION_KEY remain on standard SQLite. Centralized secrets management includes optional HashiCorp Vault KV v2. Centralized/distributed observability, load testing and independent security review remain deployment tasks. Redis-backed distributed API rate limiting is implemented; distributed worker coordination is available through the optional PostgreSQL queue backend; application data and identity remain on SQLite and are not horizontally shared. SQLite schema migrations are already versioned and tracked; additional migration tooling may be needed if the storage backend changes.
 - Commercial licensing service, if a separate proprietary edition is developed. AGPL-3.0-only community use is not license-key gated.
 
 ## Security and credential boundary
