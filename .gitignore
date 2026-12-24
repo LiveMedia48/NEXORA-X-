@@ -27,3 +27,6 @@ data/
 *.db-shm
 *.sqlite3-wal
 *.sqlite3-shm
+
+# Local deployment secrets (Docker Compose secret-file directory)
+secrets/
