@@ -120,7 +120,7 @@ jobs:
         run: docker build --tag nexora-x:ci .
       - name: Verify physical protocol, SAML, SQLCipher and OTLP runtimes
         run: |
-          docker run --rm nexora-x:ci python -c "import serial, sqlcipher3, paho.mqtt.client, onelogin.saml2.auth, opentelemetry.instrumentation.fastapi; from pymodbus.client import ModbusTcpClient; from asyncua.sync import Client; from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter; print('hardware, SAML, SQLCipher and OTLP runtime imports passed')"
+          docker run --rm nexora-x:ci python -c "import serial, sqlcipher3, paho.mqtt.client, onelogin.saml2.auth, opentelemetry.instrumentation.fastapi, bleak, can; from pymodbus.client import ModbusTcpClient; from asyncua.sync import Client; from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter; print('hardware, SAML, SQLCipher and OTLP runtime imports passed')"
       - name: Smoke-test production container authentication
         env:
           API_ACCESS_TOKEN: ci-test-token-0123456789-abcdefghijklmnopqrstuvwxyz
