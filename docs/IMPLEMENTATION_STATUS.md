@@ -64,7 +64,7 @@ This page describes the actual behavior present in the repository. "Implemented"
 
 ### Physical hardware transport and vendor-driver framework
 - Added operator-configured device registry for all 14 technology domains; startup and device listing do not scan, probe or connect to equipment.
-- Added transport drivers for Modbus TCP, SCPI over TCP, MQTT, OPC UA, serial newline-delimited JSON, HTTPS JSON, Bluetooth LE GATT, CAN bus, OSC over UDP, Art-Net ArtDMX and MIDI output (optional pro-av domain).
+- Added transport drivers for Modbus TCP, SCPI over TCP, MQTT, OPC UA, serial newline-delimited JSON, HTTPS JSON, Bluetooth LE GATT, CAN bus, OSC over UDP, Art-Net ArtDMX, sACN E1.31 and MIDI output (optional pro-av domain).
 - Added vendor extension-point loading through the `nexora.hardware.drivers` Python entry-point group.
 - Added device inventory, capabilities, explicit health-check and operation APIs. Hardware authorization is workspace-scoped for every role; admin privileges do not bypass tenant boundaries. Physical writes require an authenticated administrator's explicit approval plus the per-device write enable flag; operators cannot self-approve writes; Modbus/OPC UA/SCPI/MQTT/serial write paths have bounded values and allow-lists.
 - Device endpoints and device lists are operator configuration only; API callers cannot register arbitrary destinations. Remote HTTP device APIs require HTTPS and out-of-band tokens. MQTT/OPC UA/serial protocols require device-specific network and firmware setup.
