@@ -11,7 +11,9 @@ NEXORA-X supports operator-configured physical device connections. This framewor
 | `mqtt` | IoT gateways, sensors, energy systems | Approved JSON publish within a mandatory topic prefix |
 | `opcua` | Industrial automation, digital twins | Read/write only for explicitly allow-listed node IDs |
 | `serial-json` | Microcontrollers and embedded controllers | Newline-delimited JSON request/response |
-| `http-json` | HTTPS vendor/device gateways | Health, read and approved command API |\n| `ble-gatt` | Bluetooth Low Energy sensors and peripherals | Allow-listed GATT characteristic reads and approved writes; no scanning/pairing |\n| `can-bus` | CAN / SocketCAN / USB-CAN adapters | Bounded frame receive and allow-listed, approved classic-CAN transmit |
+| `http-json` | HTTPS vendor/device gateways | Health, read and approved command API |
+| `ble-gatt` | Bluetooth Low Energy sensors and peripherals | Allow-listed GATT characteristic reads and approved writes; no scanning/pairing |
+| `can-bus` | CAN / SocketCAN / USB-CAN adapters | Bounded frame receive and allow-listed, approved classic-CAN transmit |
 | `plugin` | Manufacturer-specific SDKs | Installed Python entry-point driver |
 
 Install the optional packages with:
