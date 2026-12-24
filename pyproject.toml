@@ -30,6 +30,7 @@ nexora-reference-gateway = "nexora.integrations.reference_gateway:main"
 nexora-load-test = "nexora.diagnostics.load_test:main"
 nexora-hardware-qualify = "nexora.hardware.qualification:main"
 nexora-hardware-discover = "nexora.hardware.discovery:main"
+nexora-extension-run = "nexora.extensions.runtime:main"
 
 [project.optional-dependencies]
 dev = ["pytest>=9.0.3,<10.0", "httpx>=0.27,<1.0"]
