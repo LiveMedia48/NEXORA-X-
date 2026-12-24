@@ -170,7 +170,7 @@ class ModbusTcpDriver:
                 values = _bounded_values(payload.get("values"))
                 result = client.write_registers(address, values, **kwargs)
             else:
-                _approved(approved)
+                _approved(approved, d)
                 value = payload.get("value")
                 if not isinstance(value, bool):
                     raise ValueError("coil value must be boolean")
@@ -212,7 +212,7 @@ class ScpiTcpDriver:
         if command not in _SCPI_SAFE:
             if not _SCPI_WRITE.fullmatch(command):
                 raise ValueError("SCPI command is not allow-listed")
-            _approved(approved)
+            _approved(approved, d)
         return {"protocol": "SCPI over TCP", "command": command, "response": self._exchange(d, command)}
 
 
@@ -243,7 +243,7 @@ class SerialJsonDriver:
         if operation not in {"health", "capabilities", "read", "command"}:
             raise ValueError("Unsupported serial operation")
         if operation == "command":
-            _approved(approved)
+            _approved(approved, d)
         if len(json.dumps(payload)) > 4096:
             raise ValueError("Serial payload is too large")
         return self._exchange(d, {"op": operation, "payload": payload})
@@ -287,7 +287,7 @@ class MqttDriver:
         return {"protocol": "MQTT", "operations": ["publish"], "topic_prefix": d.settings.get("topic_prefix", "")}
     def execute(self, d, operation, payload, approved):
         if operation != "publish": raise ValueError("MQTT driver supports publish only")
-        _approved(approved)
+        _approved(approved, d)
         topic, body = payload.get("topic"), payload.get("message")
         prefix = str(d.settings.get("topic_prefix", ""))
         if not isinstance(topic, str) or not topic.startswith(prefix) or len(topic) > 256 or "+" in topic or "#" in topic:
@@ -332,7 +332,7 @@ class OpcUaDriver:
             node=client.get_node(node_id)
             if operation=="read": value=node.read_value()
             else:
-                _approved(approved)
+                _approved(approved, d)
                 value=payload.get("value")
                 if not isinstance(value,(str,int,float,bool)) or isinstance(value,float) and not math.isfinite(value):
                     raise ValueError("OPC UA write value must be a finite scalar")
@@ -351,7 +351,7 @@ class HttpJsonDriver:
     def execute(self,d,operation,payload,approved):
         import httpx
         if operation not in {"health","read","command"}: raise ValueError("Unsupported HTTP device operation")
-        if operation=="command": _approved(approved)
+        if operation=="command": _approved(approved, d)
         token_env=d.settings.get("token_env")
         token=os.getenv(str(token_env),"") if token_env else ""
         if not token: raise HardwareError("HTTP device API token is not configured")
