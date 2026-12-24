@@ -739,6 +739,20 @@ class ArtNetDriver:
                 "delivery": "unconfirmed_udp_send"}
 
 
+_SACN_SEQUENCE_LOCK = threading.Lock()
+_SACN_SEQUENCE: dict[str, int] = {}
+
+
+def _next_sacn_sequence(device_id: str, explicit: Any = None) -> int:
+    with _SACN_SEQUENCE_LOCK:
+        if explicit is not None:
+            value = _bounded_int(explicit, "sequence", 0, 255)
+        else:
+            value = (_SACN_SEQUENCE.get(device_id, 255) + 1) & 0xFF
+        _SACN_SEQUENCE[device_id] = value
+        return value
+
+
 class SacnDriver:
     """E1.31 sACN DMX output with fixed source identity and universe allow-list."""
     @staticmethod
@@ -772,7 +786,7 @@ class SacnDriver:
         cid = uuid.UUID(str(d.settings["source_cid"])).bytes
         source_name = d.settings.get("source_name", "NEXORA-X").encode("utf-8").ljust(64, b"\\x00")
         priority = d.settings.get("priority", 100)
-        sequence = _bounded_int(payload.get("sequence", 0), "sequence", 0, 255)
+        sequence = _next_sacn_sequence(d.device_id, payload.get("sequence"))
         property_values = bytes([0]) + bytes(values)  # DMX start code followed by slots
         dmp = self._pdu(bytes([0x02, 0xA1]) + (0).to_bytes(2, "big")
                         + (1).to_bytes(2, "big") + len(property_values).to_bytes(2, "big")
