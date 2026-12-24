@@ -38,7 +38,8 @@ NEXORA-X is a modular, self-hosted research and orchestration platform. The repo
 ## Persistence and observability
 
 - `nexora.storage.sqlite`: versioned SQLite schema and migration history; research notes, digital-twin state/history, agent tasks/workflows/schedules, model metadata/evaluations and audit data.
-- `nexora.storage.maintenance` and `nexora.storage.workspace_maintenance`: integrity-checked backup/restore, including full-workspace archives and optional authenticated encryption for backup archives.
+- `nexora.storage.database`: common SQLite/SQLCipher connection factory; optional live database encryption uses an operator-managed key shared by API and workers.
+- `nexora.storage.maintenance`, `workspace_maintenance` and `encryption`: integrity-checked backup/restore, full-workspace archives, optional authenticated encryption for backup archives and offline SQLCipher conversion.
 - `nexora.observability`: bounded in-process Prometheus counters and latency histograms.
 - `/health` is liveness; `/ready` checks database integrity and foreign keys; authenticated `/api/v1/metrics` exposes process-local metrics.
 
