@@ -7,6 +7,12 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 from collections.abc import Callable
 
+from nexora.config import settings
+from nexora.security.vault import load_vault_secrets
+
+# Resolve centralized credentials before runtime and queue modules capture settings.
+load_vault_secrets(settings)
+
 from nexora.agents.runtime import agent_runtime
 from nexora.security.identity import identity_store
 from nexora.storage.tenancy import set_current_workspace, reset_current_workspace
