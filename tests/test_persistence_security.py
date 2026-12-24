@@ -173,3 +173,20 @@ def test_trusted_proxy_forwarded_ip_is_used_only_for_trusted_peer(monkeypatch):
                                 headers={"x-forwarded-for": "198.51.100.10"})
     assert main._client_ip(trusted) == "198.51.100.10"
     assert main._client_ip(untrusted) == "203.0.113.9"
+
+
+def test_sensitive_settings_load_from_secret_files(tmp_path):
+    from nexora.config import Settings
+    (tmp_path / "api_access_token").write_text("file-backed-api-token-12345678901234567890", encoding="utf-8")
+    (tmp_path / "openai_api_key").write_text("file-backed-provider-key", encoding="utf-8")
+    configured = Settings(_env_file=None, _secrets_dir=tmp_path)
+    assert configured.api_access_token == "file-backed-api-token-12345678901234567890"
+    assert configured.openai_api_key.get_secret_value() == "file-backed-provider-key"
+
+
+def test_environment_settings_override_secret_files(tmp_path, monkeypatch):
+    from nexora.config import Settings
+    (tmp_path / "api_access_token").write_text("file-backed-api-token-12345678901234567890", encoding="utf-8")
+    monkeypatch.setenv("API_ACCESS_TOKEN", "environment-api-token-12345678901234567890")
+    configured = Settings(_env_file=None, _secrets_dir=tmp_path)
+    assert configured.api_access_token == "environment-api-token-12345678901234567890"
