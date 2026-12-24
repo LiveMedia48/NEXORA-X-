@@ -259,3 +259,21 @@ def test_brokered_runtime_jsonl_handshake_and_sdk_contract(monkeypatch):
         workspace_id=None, timeout_seconds=2,
     )
     assert result == {"final_state": [42.0]}
+
+
+def test_hardware_approval_capability_rejects_viewer_identity(monkeypatch):
+    from nexora.security import identity
+
+    workspace = "viewer-ws-" + uuid4().hex[:8]
+    owner = "viewer-user-" + uuid4().hex[:8]
+    monkeypatch.setattr(identity.identity_store, "list_users", lambda limit, workspace_id: [{
+        "user_id": owner, "email": "viewer@example.test", "role": "viewer",
+        "disabled": False, "email_verified": True,
+    }])
+    with pytest.raises(PermissionError, match="verified workspace operator"):
+        dispatch_capability(
+            "hardware.request_write_approval",
+            {"device_id": "amp-1", "operation": "write_registers", "payload": {}},
+            granted_capabilities=["write:hardware"], owner_id=owner,
+            workspace_id=workspace,
+        )
