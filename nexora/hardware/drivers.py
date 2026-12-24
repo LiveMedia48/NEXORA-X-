@@ -743,8 +743,11 @@ class MidiDriver:
             import mido
             fields = {key: value for key, value in payload.items() if key != "type"}
             message = mido.Message(message_type, **fields)
-            with mido.open_output(d.endpoint) as port:
+            port = mido.open_output(d.endpoint)
+            try:
                 port.send(message)
+            finally:
+                port.close()
         except ImportError as exc:
             raise HardwareError("Install NEXORA-X hardware extras: mido and python-rtmidi") from exc
         except (ValueError, TypeError) as exc:
