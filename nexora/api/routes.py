@@ -159,7 +159,7 @@ def list_hardware_devices() -> dict[str, object]:
 
 @router.get("/hardware/devices/{device_id}/capabilities", tags=["hardware"])
 def get_hardware_capabilities(device_id: str) -> dict[str, object]:
-    from nexora.hardware.drivers import device_capabilities
+    from nexora.hardware.drivers import HardwareError, device_capabilities
     try:
         return device_capabilities(device_id)
     except KeyError as exc:
