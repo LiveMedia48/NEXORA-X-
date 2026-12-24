@@ -110,6 +110,23 @@ jobs:
             echo "$result" | grep -q '"mode":"simulation"'
             echo "PASS $provider"
           done
+          for item in robotics:submit bci:stream xr:session iot:submit space:commands cybersecurity:scan; do
+            provider="${item%%:*}"
+            operation="${item##*:}"
+            status=$(curl --silent --output /dev/null --write-out "%{http_code}" \
+              -H "Authorization: Bearer $API_ACCESS_TOKEN" \
+              -H "Content-Type: application/json" \
+              -d "{\\"operation\\":\\"$operation\\",\\"payload\\":{}}" \
+              "http://127.0.0.1:8000/api/v1/integrations/bridges/$provider")
+            test "$status" = "403"
+            result=$(curl --fail --silent --show-error \
+              -H "Authorization: Bearer $API_ACCESS_TOKEN" \
+              -H "Content-Type: application/json" \
+              -d "{\\"operation\\":\\"$operation\\",\\"payload\\":{},\\"approved\\":true}" \
+              "http://127.0.0.1:8000/api/v1/integrations/bridges/$provider")
+            echo "$result" | grep -q '"mode":"simulation"'
+            echo "PASS approval-gate $provider:$operation"
+          done
       - name: Stop simulation Compose stack
         if: always()
         env:
