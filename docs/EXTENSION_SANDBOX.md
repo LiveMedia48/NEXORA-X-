@@ -67,7 +67,7 @@ matches = nexora_sdk.call("knowledge.recall", {
 nexora_sdk.finish({"matches": matches["items"]})
 ```
 
-Pass grants explicitly, for example `--grant read:knowledge --owner-id user-123`
+Pass grants explicitly, for example `--grant read:knowledge --owner-id user-123 --workspace-id workspace-123`
 or `--grant read:research --workspace-id workspace-123`. The IDs are
 operator-supplied local context identifiers and are not inferred from the
 extension.

@@ -39,9 +39,11 @@ def validate_grants(manifest_capabilities: list[str], grants: list[str] | None,
     if set(selected) & {"read:knowledge", "write:knowledge"}:
         if not isinstance(owner_id, str) or not owner_id.strip() or len(owner_id) > 160:
             raise ValueError("owner_id is required for knowledge capabilities")
-    if set(selected) & {"read:research", "read:hardware"}:
-        if not isinstance(workspace_id, str) or not workspace_id.strip() or len(workspace_id) > 64:
-            raise ValueError("workspace_id is required for workspace capabilities")
+    if set(selected) & {"read:knowledge", "write:knowledge", "read:research", "read:hardware"}:
+        if (not isinstance(workspace_id, str) or not workspace_id.strip()
+                or len(workspace_id) > 64
+                or not __import__("re").fullmatch(r"[A-Za-z0-9_-]{1,64}", workspace_id)):
+            raise ValueError("a valid workspace_id is required for workspace capabilities")
     return sorted(selected)
 
 

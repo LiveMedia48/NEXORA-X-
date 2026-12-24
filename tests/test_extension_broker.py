@@ -10,7 +10,7 @@ from nexora.storage.tenancy import reset_current_workspace, set_current_workspac
 
 def test_grants_must_be_declared_implemented_and_explicit():
     assert validate_grants(["read:knowledge", "write:knowledge"], ["read:knowledge"],
-                           owner_id="user-1", workspace_id=None) == ["read:knowledge"]
+                           owner_id="user-1", workspace_id="workspace-1") == ["read:knowledge"]
     with pytest.raises(PermissionError, match="not declared"):
         validate_grants(["read:knowledge"], ["write:knowledge"],
                         owner_id="user-1", workspace_id=None)
@@ -19,7 +19,7 @@ def test_grants_must_be_declared_implemented_and_explicit():
                         owner_id=None, workspace_id="workspace-1")
     with pytest.raises(ValueError, match="owner_id"):
         validate_grants(["read:knowledge"], ["read:knowledge"],
-                        owner_id=None, workspace_id=None)
+                        owner_id=None, workspace_id="workspace-1")
     with pytest.raises(ValueError, match="workspace_id"):
         validate_grants(["read:research"], ["read:research"],
                         owner_id=None, workspace_id=None)
