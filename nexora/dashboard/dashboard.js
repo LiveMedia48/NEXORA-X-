@@ -82,3 +82,5 @@ async function searchVectorMemory(){try{show('vectorResult',await call('/platfor
 async function runStateSpace(){try{show('stateSpaceResult',await call('/simulation/state-space',JSON.parse(document.getElementById('stateSpaceInput').value)))}catch(e){err(e)}}
 
 async function loadResearchSourceDetail(){try{const id=encodeURIComponent(document.getElementById('researchSourceId').value.trim());if(!id)throw Error('Enter a source ID');show('researchSourcesResult',await call('/platform/research/sources/'+id))}catch(e){err(e)}}
+
+async function runStateSpaceForTwin(){try{const id=encodeURIComponent(document.getElementById('twinId').value.trim());if(!id)throw Error('Enter a saved digital twin ID');show('stateSpaceResult',await call('/digital-twins/'+id+'/simulate',JSON.parse(document.getElementById('stateSpaceInput').value)))}catch(e){err(e)}}

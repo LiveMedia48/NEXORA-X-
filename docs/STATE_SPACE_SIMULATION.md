@@ -20,3 +20,13 @@ It is not a validated physical model, does not estimate model parameters, does
 not guarantee numerical stability, and never sends commands to connected
 hardware. Safety-critical use requires domain-specific validation and a
 validated solver/model.
+
+
+## Digital-twin integration
+
+A saved digital twin can be used as the initial condition through
+`POST /api/v1/digital-twins/{twin_id}/simulate`. If its state object contains
+a numeric `state_vector`, that vector overrides the request's
+`initial_state`; otherwise the request value is used. The endpoint returns
+the source snapshot timestamp and simulation trace but does not mutate the
+saved twin state or send hardware commands.
