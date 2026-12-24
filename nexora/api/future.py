@@ -23,7 +23,7 @@ _EVENT_TAG = "nexora-future-v1"
 
 
 def _events(kind: str) -> list[dict[str, Any]]:
-    rows = store.list_notes()
+    rows = store.list_notes("Future intelligence:")
     output = []
     for row in rows:
         tags = row.get("tags", [])
@@ -43,7 +43,8 @@ def _latest(kind: str) -> dict[str, dict[str, Any]]:
     for item in _events(kind):
         entity_id = item.get("id")
         if isinstance(entity_id, str):
-            result[entity_id] = item
+            # list_notes is newest-first; preserve the first (latest) event.
+            result.setdefault(entity_id, item)
     return result
 
 
@@ -129,6 +130,8 @@ def transition_future_technology(
         raise HTTPException(status_code=404, detail="Technology record not found")
     principal = getattr(request.state, "principal", {})
     actor = str(principal.get("email", "unknown"))
+    if payload.target in {"approved", "integrated"} and principal.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="admin role required for approval and integration")
     try:
         updated = transition_technology(
             current, payload.target, actor, payload.evidence,
