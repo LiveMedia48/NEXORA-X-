@@ -8,7 +8,7 @@ from uuid import uuid4
 import pytest
 
 from nexora.agents.postgres_queue import PostgresQueueStore
-from nexora.storage.tenancy import reset_current_workspace, set_current_workspace
+from nexora.storage.tenancy import get_current_workspace, reset_current_workspace, set_current_workspace
 
 URL = os.environ.get("POSTGRES_QUEUE_URL")
 pytestmark = pytest.mark.skipif(not URL, reason="POSTGRES_QUEUE_URL is not configured")
@@ -83,8 +83,13 @@ def test_concurrent_claims_do_not_duplicate_tasks(queue, workspace):
     items = [task() for _ in range(12)]
     for item in items:
         queue.enqueue_task(item)
+    workspace_id = get_current_workspace()
     def claim(index):
-        return queue.claim_next_task("parallel-" + str(index))
+        token = set_current_workspace(workspace_id)
+        try:
+            return queue.claim_next_task("parallel-" + str(index))
+        finally:
+            reset_current_workspace(token)
     with ThreadPoolExecutor(max_workers=12) as pool:
         claims = list(pool.map(claim, range(12)))
     ids = [item["task_id"] for item in claims if item]
