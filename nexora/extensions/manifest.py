@@ -22,7 +22,7 @@ def validate_manifest(manifest: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(manifest["version"], str) or not _VERSION.fullmatch(manifest["version"]): raise ValueError("version must be semantic major.minor.patch")
     if manifest["api_version"] != "1": raise ValueError("unsupported extension API version")
     entry = manifest["entrypoint"]
-    if not isinstance(entry, str) or not entry or len(entry) > 160 or ".." in entry or entry.startswith(("/", "\\\\")):
+    if not isinstance(entry, str) or not entry or len(entry) > 160 or ".." in entry or entry.startswith(("/", "\\")):
         raise ValueError("entrypoint must be a safe relative identifier")
     digest = manifest["artifact_sha256"]
     if not isinstance(digest, str) or not re.fullmatch(r"[a-f0-9]{64}", digest): raise ValueError("artifact_sha256 must be a lowercase SHA-256 digest")
