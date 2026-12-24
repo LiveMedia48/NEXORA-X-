@@ -46,6 +46,41 @@ class Settings(BaseSettings):
     ollama_base_url: str = "http://127.0.0.1:11434"
     ollama_model: str = "qwen2.5:3b"
 
+
+    # Outbound technology gateway settings are read from the same .env file
+    # as the rest of the application. Tokens remain SecretStr values.
+    bridge_robotics_url: str | None = None
+    bridge_robotics_token: SecretStr | None = None
+    bridge_quantum_url: str | None = None
+    bridge_quantum_token: SecretStr | None = None
+    bridge_bci_url: str | None = None
+    bridge_bci_token: SecretStr | None = None
+    bridge_xr_url: str | None = None
+    bridge_xr_token: SecretStr | None = None
+    bridge_iot_url: str | None = None
+    bridge_iot_token: SecretStr | None = None
+    bridge_lab_url: str | None = None
+    bridge_lab_token: SecretStr | None = None
+    bridge_space_url: str | None = None
+    bridge_space_token: SecretStr | None = None
+    bridge_siem_url: str | None = None
+    bridge_siem_token: SecretStr | None = None
+    bridge_cybersecurity_url: str | None = None
+    bridge_cybersecurity_token: SecretStr | None = None
+    bridge_biotech_url: str | None = None
+    bridge_biotech_token: SecretStr | None = None
+    bridge_materials_url: str | None = None
+    bridge_materials_token: SecretStr | None = None
+    bridge_energy_url: str | None = None
+    bridge_energy_token: SecretStr | None = None
+    bridge_digital_twins_url: str | None = None
+    bridge_digital_twins_token: SecretStr | None = None
+    bridge_advanced_computing_url: str | None = None
+    bridge_advanced_computing_token: SecretStr | None = None
+    reference_gateway_token: SecretStr | None = None
+    reference_gateway_host: str = "127.0.0.1"
+    reference_gateway_port: int = Field(default=9000, ge=1, le=65535)
+
     def scim_role_mapping_data(self) -> dict[str, str]:
         raw = self.scim_role_mapping.strip()
         if not raw:
