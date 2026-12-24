@@ -1,3 +1,10 @@
+## [0.45.0] - 2026-12-24
+
+- Integrated saved digital-twin state vectors as initial conditions for bounded state-space simulation without mutating stored snapshots.
+- Added provider-neutral embedding ingestion/search and enforced embedding provider/model consistency within each named vector index.
+- Added multi-provider AI tool-agent dashboard controls and bounded Ollama/OpenAI-compatible tool calling.
+- Updated release and implementation documentation; newest code-only additions still await automated tests.
+
 ## [0.44.0] - 2026-12-24
 
 - Added provider-neutral text embeddings for OpenAI, Ollama, Gemini and OpenAI-compatible endpoints.
