@@ -137,13 +137,13 @@ class DeviceConfig:
             if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
                 raise ValueError("Hardware HTTP endpoint must be HTTPS without embedded credentials")
         if driver == "ble-gatt":
-            if not re.fullmatch(r"(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}|[0-9A-Fa-f-]{36}", endpoint):
+            if not re.fullmatch(r"(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}|[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}", endpoint):
                 raise ValueError("BLE endpoint must be an explicit Bluetooth MAC address or device UUID")
             for key in ("read_characteristics", "write_characteristics"):
                 values = options.get(key, [])
                 if (not isinstance(values, list) or len(values) > 128
                         or any(not isinstance(value, str) or not re.fullmatch(
-                            r"(?:[0-9A-Fa-f]{4}|[0-9A-Fa-f]{8}|[0-9A-Fa-f]{8}-[0-9A-Fa-f-]{27})", value)
+                            r"(?:[0-9A-Fa-f]{4}|[0-9A-Fa-f]{8}|[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12})", value)
                             for value in values)):
                     raise ValueError(f"{key} must contain at most 128 valid GATT UUIDs")
         if driver == "can-bus":
