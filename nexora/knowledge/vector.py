@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 from datetime import datetime, timezone
 from typing import Any
 
@@ -58,6 +59,9 @@ def add_document(document_id: str, content: str, vector: list[float], *,
                  embedding_provider: str | None = None,
                  embedding_model: str | None = None) -> dict[str, Any]:
     owner = _owner(owner_id)
+    backend = os.getenv("NEXORA_VECTOR_BACKEND", "sqlite").strip().lower()
+    if backend not in {"sqlite", "qdrant"}:
+        raise ValueError("NEXORA_VECTOR_BACKEND must be sqlite or qdrant")
     if not isinstance(document_id, str) or not document_id.strip() or len(document_id) > 160:
         raise ValueError("document_id must contain 1 to 160 characters")
     if not isinstance(index_name, str) or not index_name.strip() or len(index_name) > 80:
@@ -72,6 +76,13 @@ def add_document(document_id: str, content: str, vector: list[float], *,
     if len(encoded_metadata.encode("utf-8")) > 8192:
         raise ValueError("metadata must not exceed 8 KiB")
     values = _vector(vector)
+    if backend == "qdrant":
+        from nexora.knowledge.qdrant import QdrantVectorStore
+        return QdrantVectorStore().add_document(
+            owner_id=owner, index_name=index_name.strip(), document_id=document_id.strip(),
+            content=content.strip(), vector=values, metadata=metadata,
+            embedding_provider=embedding_provider, embedding_model=embedding_model,
+        )
     for note in store.list_notes():
         if _TAG not in note.get("tags", []) or f"owner:{owner}" not in note.get("tags", []):
             continue
@@ -102,7 +113,8 @@ def add_document(document_id: str, content: str, vector: list[float], *,
 
 
 def search(query_vector: list[float], *, owner_id: str, index_name: str = "default",
-           limit: int = 10) -> list[dict[str, Any]]:
+           limit: int = 10, embedding_provider: str | None = None,
+           embedding_model: str | None = None) -> list[dict[str, Any]]:
     owner = _owner(owner_id)
     if not isinstance(index_name, str) or not index_name.strip() or len(index_name) > 80:
         raise ValueError("index_name must contain 1 to 80 characters")
@@ -130,6 +142,13 @@ def search(query_vector: list[float], *, owner_id: str, index_name: str = "defau
     if not candidates:
         return []
     query = _vector(query_vector, expected_dimensions=dimensions)
+    if os.getenv("NEXORA_VECTOR_BACKEND", "sqlite").strip().lower() == "qdrant":
+        from nexora.knowledge.qdrant import QdrantVectorStore
+        return QdrantVectorStore().search(
+            owner_id=owner, index_name=index_name.strip(), vector=query,
+            limit=bounded, embedding_provider=embedding_provider,
+            embedding_model=embedding_model,
+        )
     query_norm = math.sqrt(sum(item * item for item in query))
     results = []
     for record, vector in candidates:
@@ -144,8 +163,20 @@ def search(query_vector: list[float], *, owner_id: str, index_name: str = "defau
     results.sort(key=lambda item: (item["score"], item["created_at"]), reverse=True)
     return results[:bounded]
 
-def index_info(*, owner_id: str, index_name: str = "default") -> dict[str, Any]:
+def index_info(*, owner_id: str, index_name: str = "default",
+               dimensions: int | None = None,
+               embedding_provider: str | None = None,
+               embedding_model: str | None = None) -> dict[str, Any]:
     owner = _owner(owner_id)
+    if os.getenv("NEXORA_VECTOR_BACKEND", "sqlite").strip().lower() == "qdrant":
+        if dimensions is None or not 1 <= dimensions <= 4096:
+            raise ValueError("dimensions are required for Qdrant index inspection")
+        from nexora.knowledge.qdrant import QdrantVectorStore
+        return QdrantVectorStore().index_info(
+            owner_id=owner, index_name=index_name,
+            dimensions=dimensions, embedding_provider=embedding_provider,
+            embedding_model=embedding_model,
+        )
     if not isinstance(index_name, str) or not index_name.strip() or len(index_name) > 80:
         raise ValueError("index_name must contain 1 to 80 characters")
     dimensions: set[int] = set()
@@ -171,7 +202,7 @@ def index_info(*, owner_id: str, index_name: str = "default") -> dict[str, Any]:
         else:
             has_unlabelled = True
     return {
-        "index_name": index_name.strip(), "document_count": count,
+        "backend": "sqlite", "index_name": index_name.strip(), "document_count": count,
         "dimensions": sorted(dimensions),
         "embedding_models": [{"provider": p, "model": m} for p, m in sorted(embedding_models)],
         "has_unlabelled_vectors": has_unlabelled,
