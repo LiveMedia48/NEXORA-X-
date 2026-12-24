@@ -6,7 +6,7 @@ Created by **Mani Thrissur 48** · GitHub: [@LiveMedia48](https://github.com/Liv
 
 NEXORA-X is a modular platform for researching and integrating emerging technologies: AI, AGI research, autonomous agents, robotics, quantum computing, cybersecurity, biotechnology, spatial computing, digital twins, brain-computer interfaces, edge AI/IoT, advanced materials, future energy, space technology and advanced computing.
 
-> **Version: 0.35.0.** The repository contains a runnable FastAPI backend, browser dashboard, SQLite persistence, durable agent task history, a permission-gated local tool runtime, optional bearer-token API protection, Ollama/OpenAI/Anthropic/Gemini AI adapters, digital-twin history, dependency-aware agent workflow DAGs with bounded parallel execution, research calculators across multiple technology domains, secure Docker deployment and automated CI tests.
+> **Version: 0.36.0.** The repository contains a runnable FastAPI backend, browser dashboard, SQLite persistence, durable agent task history, a permission-gated local tool runtime, optional bearer-token API protection, Ollama/OpenAI/Anthropic/Gemini AI adapters, digital-twin history, dependency-aware agent workflow DAGs with bounded parallel execution, research calculators across multiple technology domains, secure Docker deployment and automated CI tests.
 
 ## Current features
 
@@ -339,3 +339,12 @@ Contributions are welcome under AGPL-3.0-only. Do not submit API keys, passwords
 
 Run `python -m nexora.agents.worker --concurrency 4` to start four queue consumers in one process. Docker Compose includes an optional worker service with two consumers: `docker compose --profile workers up -d`; scale it on the same host with `docker compose --profile workers up -d --scale nexora-worker=3`. All worker containers must use the same local persistent volume. SQLite multi-worker coordination is intended for a single host/local disk; do not place the SQLite database on NFS or use it for multi-host coordination. For distributed queue delivery, configure POSTGRES_QUEUE_URL and use the optional PostgreSQL Compose profile described in docs/DEPLOYMENT.md. PostgreSQL stores queue tasks only; tenant application data and identity remain SQLite and still require a shared application-storage migration before horizontally scaling the full API/identity plane.
 
+
+## Universal hardware connectivity
+
+NEXORA-X includes configurable Bluetooth Classic/BLE, USB serial/HID, Wi-Fi/Ethernet TCP/UDP/HTTPS, UVC video capture (including HDMI-to-USB capture cards), OS audio-input metering, industrial protocols and vendor plugin adapters. See [Universal Hardware Connectivity](docs/UNIVERSAL_HARDWARE_CONNECTIVITY.md) and [Hardware Driver Guide](docs/HARDWARE_DRIVERS.md). These are protocol adapters, not automatic compatibility with every device: exact model, firmware, interface profile and command contract must be configured and later verified on real hardware.
+
+
+### Local hardware discovery
+
+Use `nexora-hardware-discover --json` to list local network interfaces, serial ports, USB HID devices and OS audio devices without sending commands. BLE advertisement scanning (`--scan-bluetooth`) and video capture-device identification (`--probe-video`) are separate explicit options. See [Universal Hardware Connectivity](docs/UNIVERSAL_HARDWARE_CONNECTIVITY.md).

@@ -126,3 +126,17 @@ This page describes the actual behavior present in the repository. "Implemented"
 - Patent-office data ingestion from authoritative WIPO/EPO/USPTO/IP India and other jurisdictional sources still requires approved API/data access, source-specific adapters, rate limits and provenance checks.
 - Patent legal status, claim scope, ownership, term adjustments, annuities, licensing and freedom-to-operate require authoritative register verification and qualified legal review.
 - Evidence references and approval references are governance metadata, not cryptographic signatures or proof of scientific validity. Production-grade signed approvals and independent sandboxed plugin execution remain separate work.
+
+
+### Universal physical connectivity adapters (0.36.0)
+
+- Added generic TCP JSON and UDP JSON network transports for operator-configured Wi-Fi/Ethernet devices. TCP uses bounded newline-delimited JSON request/response; UDP is one-way and never claims delivery confirmation.
+- Added Bluetooth Classic RFCOMM for devices that explicitly expose SPP/RFCOMM, alongside the existing BLE GATT driver.
+- Added USB HID report transport with explicit VID:PID, report-length and write-report allow-lists; existing USB serial support remains available through serial-json.
+- Added read-only UVC video capture metadata for webcams and HDMI-to-USB capture devices, behind explicit capture opt-in. HDMI itself is not a generic command protocol; direct display output, CEC and EDID require separate OS/vendor adapters.
+- Added opt-in OS audio input RMS metering for USB sound cards and audio interfaces. No playback or tone generation is exposed by this adapter.
+- Added deterministic mock tests for configuration validation, TCP/UDP behavior, approval gates, Bluetooth address configuration, USB HID identity and audio/video privacy opt-ins.
+- Optional runtime packages are isolated in the hardware extra. Startup performs no discovery, pairing, scanning or capture.
+- Remaining per-device work: manufacturer SDKs, proprietary protocol profiles, exact HID report schemas, Bluetooth pairing flows on platform-specific stacks, HDMI CEC/EDID/display routing, video capture formats, and hardware-in-the-loop validation require actual models and vendor documentation.
+
+- Added `nexora-hardware-discover` to inventory local network interfaces, serial ports, USB HID and OS audio devices without commands. BLE advertisement scanning and UVC device opening require separate explicit CLI flags; the discovery tool never pairs, writes, captures audio or reads video frames.
