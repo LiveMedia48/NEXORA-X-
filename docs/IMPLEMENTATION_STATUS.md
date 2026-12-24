@@ -16,7 +16,7 @@ The following code and APIs have been added after the last fully documented base
 
 ## Added in 0.42.0 — implementation present; automated verification pending
 
-- Optional `nexora-extension-run` CLI for signed extensions in Docker/Podman containers with a digest-pinned preloaded image, no network, read-only mounts, dropped Linux capabilities, no-new-privileges, unprivileged UID, CPU/memory/PID/time limits and bounded JSON I/O. OCI runtime and host kernel remain trusted; extension capability labels are not yet enforced by a broker; in-process vendor drivers are not sandboxed by this runner.
+- Optional `nexora-extension-run` CLI for signed extensions in Docker/Podman containers with a digest-pinned preloaded image, no network, read-only mounts, dropped Linux capabilities, no-new-privileges, unprivileged UID, CPU/memory/PID/time limits and bounded JSON I/O. The optional stdio JSON-lines capability broker mediates explicitly granted memory, research, simulation, AI-inference and read-only hardware-inventory methods; outbound networking and physical writes remain unavailable to extensions. The OCI runtime and host kernel remain trusted; in-process vendor drivers are not sandboxed by this runner.
 - Dashboard panels are wired to the authenticated APIs for knowledge graph, research sources/claims, vector retrieval and state-space simulation. OpenAI-compatible gateway is selectable in the AI panel.
 - Research source detail endpoint returns the stored evidence excerpt to authorized workspace members.
 
@@ -62,7 +62,7 @@ Automated tests for this discovery connector and its dashboard integration remai
 - Administrator-only provider probes make one fixed minimal generation request, record latency/error class and do not return generated output. Provider probes may incur API usage charges.
 - Added deterministic tests for Crossref/arXiv normalization and parsing, Qdrant request contracts, provider transport and AI tool-agent publication search.
 
-The latest automated CI run must be checked before treating this release as verified. Live Crossref/arXiv service reachability, provider credentials/model access and live Qdrant availability remain deployment checks.
+The 0.48.0 release CI run passed the configured Linux/Python, Windows, container, Redis, PostgreSQL queue and SQLCipher jobs. Live Crossref/arXiv service reachability, provider credentials/model access and live Qdrant availability remain deployment checks.
 
 ## Implemented and testable locally
 

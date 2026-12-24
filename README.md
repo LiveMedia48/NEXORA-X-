@@ -406,3 +406,7 @@ certified by this code-only implementation pass.
 ## 0.48.0
 
 Research discovery, AI provider connectivity and safer provider transport are integrated into the platform. Selected Crossref/arXiv records can be imported into workspace evidence, and AI agents can perform bounded read-only publication searches. See [research evidence](docs/RESEARCH_EVIDENCE.md).
+
+
+- Signed OCI extensions can optionally use an explicit host-side capability broker for workspace memory/research, bounded simulation, AI inference and read-only hardware inventory. Physical writes and arbitrary outbound networking remain unavailable to extension processes. See [extension sandbox and broker](docs/EXTENSION_SANDBOX.md).
+

@@ -182,6 +182,7 @@ def _run_brokered(command: list[str], *, payload: dict[str, Any],
     deadline = time.monotonic() + timeout_seconds
     total_output = 0
     calls = 0
+    total_broker_output = 0
     final_result: dict[str, Any] | None = None
     try:
         while final_result is None:
@@ -231,8 +232,12 @@ def _run_brokered(command: list[str], *, payload: dict[str, Any],
                                     "message": str(exc)[:500],
                                 }}
                 encoded = json.dumps(response, allow_nan=False, separators=(",", ":"))
-                if len(encoded.encode("utf-8")) > _MAX_RPC_LINE:
+                encoded_size = len(encoded.encode("utf-8"))
+                total_broker_output += encoded_size
+                if encoded_size > _MAX_RPC_LINE:
                     raise RuntimeError("capability broker response exceeds 1 MiB")
+                if total_broker_output > _MAX_RPC_TOTAL:
+                    raise RuntimeError("total capability broker responses exceed 2 MiB")
                 process.stdin.write(encoded + "\n")
                 process.stdin.flush()
                 continue
@@ -252,6 +257,11 @@ def _run_brokered(command: list[str], *, payload: dict[str, Any],
         if remaining <= 0:
             raise TimeoutError("extension execution exceeded its time limit")
         return_code = process.wait(timeout=remaining)
+        reader.join(timeout=1)
+        while not messages.empty():
+            extra = messages.get_nowait()
+            if extra is not None:
+                raise ValueError("extension wrote additional data after its final result")
         if return_code != 0:
             raise RuntimeError(f"extension process failed with exit code {return_code}")
         if len(json.dumps(final_result, allow_nan=False).encode("utf-8")) > _MAX_OUTPUT_BYTES:
@@ -322,15 +332,17 @@ def run_extension(manifest: dict[str, Any], artifact_root: str | Path,
     staged_root = root
     if grants:
         staged_root = Path(temp_context.name) / "artifact"
-        shutil.copytree(root, staged_root)
-        sdk_path = staged_root / "nexora_sdk.py"
-        if sdk_path.exists():
+        try:
+            shutil.copytree(root, staged_root)
+            sdk_path = staged_root / "nexora_sdk.py"
+            if sdk_path.exists():
+                raise ValueError("nexora_sdk.py is a reserved extension artifact filename")
+            sdk_path.write_text(_SDK_SOURCE, encoding="utf-8")
+            if "," in str(staged_root):
+                raise ValueError("staged extension path must not contain commas")
+        except Exception:
             temp_context.cleanup()
-            raise ValueError("nexora_sdk.py is a reserved extension artifact filename")
-        sdk_path.write_text(_SDK_SOURCE, encoding="utf-8")
-        if "," in str(staged_root):
-            temp_context.cleanup()
-            raise ValueError("staged extension path must not contain commas")
+            raise
 
     command = _container_command(runtime, image, staged_root, entry, container_name)
     try:
