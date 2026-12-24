@@ -67,6 +67,9 @@ jobs:
         run: |
           docker compose config --quiet
           docker compose -f docker-compose.yml -f docker-compose.simulation.yml config --quiet
+      - name: Verify production worker and secret mounts
+        run: |
+          docker compose --profile workers config --format json | python -c "import json,sys; c=json.load(sys.stdin); s=c['services']; assert s['nexora-worker']['image']=='nexora-x:0.27.0'; assert any(v.get('target')=='/run/secrets' and v.get('read_only') for v in s['nexora']['volumes']); assert any(v.get('target')=='/run/secrets' and v.get('read_only') for v in s['nexora-worker']['volumes']); print('worker image and read-only secret mounts verified')"
       - name: Build production container
         run: docker build --tag nexora-x:ci .
       - name: Smoke-test production container authentication
