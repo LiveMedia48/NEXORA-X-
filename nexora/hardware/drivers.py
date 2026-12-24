@@ -524,8 +524,13 @@ class CanBusDriver:
             import can
         except ImportError as exc:
             raise HardwareError("Install NEXORA-X hardware extras: python-can") from exc
-        return can.Bus(interface=d.settings.get("interface", "socketcan"),
-                       channel=d.endpoint, bitrate=int(d.settings.get("bitrate", 500000)))
+        interface = d.settings.get("interface", "socketcan")
+        options = {"interface": interface, "channel": d.endpoint}
+        # SocketCAN bitrate is configured on the host network interface (ip link);
+        # python-can must not try to set it during Bus construction.
+        if interface not in {"socketcan", "virtual"}:
+            options["bitrate"] = int(d.settings.get("bitrate", 500000))
+        return can.Bus(**options)
 
     def health(self, d):
         bus = self._bus(d)
