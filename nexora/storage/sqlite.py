@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import json
-import sqlite3
+from nexora.storage.database import sqlite3, connect
 from datetime import datetime, timedelta, timezone
 from contextlib import contextmanager
 from pathlib import Path
@@ -22,14 +22,14 @@ class SQLiteStore:
         self.path = (f"file:nexora_{uuid4().hex}?mode=memory&cache=shared"
                      if self._uri else database_path)
         self._lock = RLock()
-        self._anchor = (sqlite3.connect(self.path, uri=True, check_same_thread=False)
+        self._anchor = (connect(self.path, uri=True, check_same_thread=False)
                         if self._uri else None)
         if not self._uri:
             Path(database_path).parent.mkdir(parents=True, exist_ok=True)
         self._initialize()
 
     def _connect(self) -> sqlite3.Connection:
-        connection = sqlite3.connect(self.path, uri=self._uri,
+        connection = connect(self.path, uri=self._uri,
                                      check_same_thread=False, timeout=10)
         connection.row_factory = sqlite3.Row
         connection.execute("PRAGMA foreign_keys=ON")
