@@ -151,6 +151,7 @@ def index_info(*, owner_id: str, index_name: str = "default") -> dict[str, Any]:
     dimensions: set[int] = set()
     embedding_models: set[tuple[str, str]] = set()
     count = 0
+    has_unlabelled = False
     for note in store.list_notes():
         tags = note.get("tags", [])
         if _TAG not in tags or f"owner:{owner}" not in tags:
@@ -167,15 +168,11 @@ def index_info(*, owner_id: str, index_name: str = "default") -> dict[str, Any]:
         model = record.get("embedding_model")
         if provider and model:
             embedding_models.add((str(provider), str(model)))
+        else:
+            has_unlabelled = True
     return {
         "index_name": index_name.strip(), "document_count": count,
         "dimensions": sorted(dimensions),
         "embedding_models": [{"provider": p, "model": m} for p, m in sorted(embedding_models)],
-        "has_unlabelled_vectors": count > 0 and any(
-            not item.get("embedding_provider") or not item.get("embedding_model")
-            for note in store.list_notes()
-            if _TAG in note.get("tags", []) and f"owner:{owner}" in note.get("tags", [])
-            for item in [json.loads(note["body"])]
-            if item.get("index_name", "default") == index_name.strip()
-        ),
+        "has_unlabelled_vectors": has_unlabelled,
     }
