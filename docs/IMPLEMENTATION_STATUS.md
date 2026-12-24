@@ -1,6 +1,6 @@
 # NEXORA-X implementation status
 
-Last updated: 2026-12-24 · Package version: 0.45.0
+Last updated: 2026-12-24 · Package version: 0.46.0
 
 This page describes the actual behavior present in the repository. "Implemented" means a local function or API exists and is covered by automated tests; it does not imply a live connection to external equipment or a certified engineering model.
 
@@ -37,6 +37,13 @@ Automated tests for these newest additions are pending. Provider compatibility, 
 - Dashboard includes the multi-provider AI tool-agent panel. Ollama and OpenAI-compatible providers use their respective chat tool-call protocols with the same safe-tool allow-list and call ceiling.
 
 Automated tests for these newest additions remain pending.
+
+## Added in 0.46.0 — implementation present; automated verification pending
+
+- Dashboard now exposes personal memory create/list/recall, evidence-gated technology evolution, future roadmap/technology transitions, patent record triage, AI model registry/evaluation, and the previously added graph/vector/research/simulation controls.
+- Corrected memory list ownership to match the user ID used by memory creation and recall.
+
+Automated dashboard and API regression tests for the newest additions are pending.
 
 ## Implemented and testable locally
 
