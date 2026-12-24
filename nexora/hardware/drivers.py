@@ -58,6 +58,9 @@ class DeviceConfig:
             raise ValueError("Hardware domain or driver is unsupported")
         if not isinstance(endpoint, str) or not endpoint or len(endpoint) > 512:
             raise ValueError("Hardware endpoint is required")
+        enabled = raw.get("enabled", True)
+        if not isinstance(enabled, bool):
+            raise ValueError("enabled must be boolean")
         port = raw.get("port")
         if port is not None and (not isinstance(port, int) or isinstance(port, bool) or not 1 <= port <= 65535):
             raise ValueError("Hardware port must be between 1 and 65535")
@@ -80,6 +83,7 @@ class DeviceConfig:
                 port = parsed.port
             if port is None:
                 raise ValueError("TCP hardware port is required")
+            endpoint = parsed.hostname
         if driver == "serial-json":
             if not endpoint.startswith(("/dev/", "COM")):
                 raise ValueError("Serial endpoint must be an explicit /dev path or COM port")
@@ -88,9 +92,11 @@ class DeviceConfig:
                 raise ValueError("Serial baudrate must be between 300 and 4000000")
         if driver == "mqtt":
             parsed = urlparse(endpoint)
-            if parsed.scheme not in {"mqtt", "mqtts"} or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
-                raise ValueError("MQTT endpoint must use mqtt:// or mqtts:// without embedded credentials")
+            if parsed.scheme not in {"mqtt", "mqtts"} or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment or parsed.path not in ("", "/"):
+                raise ValueError("MQTT endpoint must use mqtt:// or mqtts:// without embedded credentials or paths")
             prefix = options.get("topic_prefix")
+            if options.get("username") and not options.get("password_env"):
+                raise ValueError("MQTT password_env is required when username authentication is configured")
             if not isinstance(prefix, str) or not prefix or len(prefix) > 200 or "+" in prefix or "#" in prefix:
                 raise ValueError("MQTT requires a non-empty, literal topic_prefix allow-list")
         if driver == "opcua":
@@ -105,7 +111,7 @@ class DeviceConfig:
             if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
                 raise ValueError("Hardware HTTP endpoint must be HTTPS without embedded credentials")
         return cls(device_id, domain, driver, endpoint, port, float(timeout), unit,
-                   bool(raw.get("enabled", True)), dict(options))
+                   enabled, dict(options))
 
 
 class DeviceDriver(Protocol):
