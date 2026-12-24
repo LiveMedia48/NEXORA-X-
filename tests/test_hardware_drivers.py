@@ -1,6 +1,7 @@
 import json
 import pytest
 from nexora.hardware import drivers
+from nexora.technology_catalog import list_capabilities
 
 def test_device_config_validates_domains_protocols_and_tcp_port():
  d=drivers.DeviceConfig.parse({"id":"plc-1","domain":"edge-iot","driver":"modbus-tcp","endpoint":"10.0.0.4","port":502})
@@ -77,3 +78,9 @@ def test_tcp_scheme_is_normalized_to_host():
 def test_mqtt_username_requires_password_reference():
  with pytest.raises(ValueError,match="password_env"):
   drivers.DeviceConfig.parse({"id":"broker","domain":"edge-iot","driver":"mqtt","endpoint":"mqtts://broker.example","settings":{"topic_prefix":"nexora/","username":"device"}})
+
+def test_hardware_domain_allowlist_matches_all_fourteen_catalog_domains():
+ assert drivers.DOMAINS == {item["id"] for item in list_capabilities()}
+ for domain in drivers.DOMAINS:
+  cfg=drivers.DeviceConfig.parse({"id":"device-"+domain,"domain":domain,"driver":"serial-json","endpoint":"COM3"})
+  assert cfg.domain==domain
