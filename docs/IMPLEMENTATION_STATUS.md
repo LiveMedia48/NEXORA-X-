@@ -1,6 +1,6 @@
 # NEXORA-X implementation status
 
-Last updated: 2026-12-24 · Package version: 0.46.0
+Last updated: 2026-12-24 · Package version: 0.47.0
 
 This page describes the actual behavior present in the repository. "Implemented" means a local function or API exists and is covered by automated tests; it does not imply a live connection to external equipment or a certified engineering model.
 
@@ -32,6 +32,7 @@ Automated tests for these newest additions are pending. Provider compatibility, 
 
 ## Added in 0.45.0 — implementation present; automated verification pending
 
+- Vector memory now supports SQLite exact search by default and an optional operator-managed Qdrant REST backend. Qdrant collections are partitioned by named index, dimensions and embedding provider/model, with owner filters on every search. Qdrant must be provisioned, secured and backed up separately.
 - Text vector documents now record their embedding provider/model. Text queries are rejected when the selected embedding provider/model does not match the named index, preventing silent comparisons across incompatible vector spaces. Manually supplied vectors remain available through the explicit vector API.
 - Saved digital-twin snapshots can supply a `state_vector` to the state-space simulator; simulation is read-only and does not update the saved snapshot or control hardware.
 - Dashboard includes the multi-provider AI tool-agent panel. Ollama and OpenAI-compatible providers use their respective chat tool-call protocols with the same safe-tool allow-list and call ceiling.

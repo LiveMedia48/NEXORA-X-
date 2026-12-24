@@ -1,3 +1,11 @@
+## [0.47.0] - 2026-12-24
+
+- Added optional Qdrant vector backend for persistent scalable vector storage, retaining SQLite as the default.
+- Added owner-filtered Qdrant cosine search and collection separation by named index, vector dimensions and embedding model.
+- Added strict Qdrant endpoint transport policy, redirect blocking, bounded responses and API-key header authentication.
+- Updated dashboard and vector-memory documentation for selectable backends.
+- Automated verification of the newest Qdrant integration remains pending.
+
 ## [0.46.0] - 2026-12-24
 
 - Added dashboard interfaces for personal memory, technology evolution governance, future technology roadmap and patent records.
