@@ -51,10 +51,12 @@ def saml_settings() -> dict:
 def build_saml_auth(request, *, post_data: dict | None=None):
     try: from onelogin.saml2.auth import OneLogin_Saml2_Auth
     except ImportError as exc: raise RuntimeError("Install SAML support with pip install -e '.[saml]'") from exc
-    forwarded=request.headers.get("x-forwarded-proto","")
-    scheme="https" if forwarded=="https" else request.url.scheme
-    host=request.url.hostname or "localhost"; port=request.url.port
-    http_host=host+(f":{port}" if port and port not in (80,443) else "")
+    # Derive the canonical origin from the configured ACS URL, never from
+    # caller-controlled Host or X-Forwarded-* headers.
+    acs=urlparse(settings.saml_acs_url)
+    scheme=acs.scheme
+    host=acs.hostname or "localhost"; port=acs.port
+    http_host=host+(f":{port}" if port else "")
     data={"https":"on" if scheme=="https" else "off","http_host":http_host,
       "server_port":str(port or (443 if scheme=="https" else 80)),"script_name":request.url.path,
       "get_data":dict(request.query_params),"post_data":post_data or {},"query_string":request.url.query}
