@@ -218,27 +218,33 @@ class ModbusTcpDriver:
         if operation not in self.capabilities(d)["operations"]:
             raise ValueError("Unsupported Modbus operation")
         address = _bounded_int(payload.get("address"), "address", 0, 65535)
+        count = None
+        values = None
+        coil_value = None
+        if operation in {"read_holding", "read_input", "read_coils"}:
+            count = _bounded_int(payload.get("count", 1), "count", 1, 125 if operation != "read_coils" else 2000)
+        elif operation == "write_registers":
+            _approved(approved, d)
+            values = _bounded_values(payload.get("values"))
+            _address_allowed(d, "write_register_ranges", address, len(values))
+        else:
+            _approved(approved, d)
+            coil_value = payload.get("value")
+            if not isinstance(coil_value, bool):
+                raise ValueError("coil value must be boolean")
+            _address_allowed(d, "write_coil_ranges", address, 1)
         client = self._client(d)
         try:
             if not client.connect():
                 raise HardwareError("Modbus TCP device is unreachable")
             kwargs = {"device_id": d.unit_id}
             if operation in {"read_holding", "read_input", "read_coils"}:
-                count = _bounded_int(payload.get("count", 1), "count", 1, 125 if operation != "read_coils" else 2000)
                 method = {"read_holding": client.read_holding_registers, "read_input": client.read_input_registers, "read_coils": client.read_coils}[operation]
                 result = method(address, count=count, **kwargs)
             elif operation == "write_registers":
-                _approved(approved, d)
-                values = _bounded_values(payload.get("values"))
-                _address_allowed(d, "write_register_ranges", address, len(values))
                 result = client.write_registers(address, values, **kwargs)
             else:
-                _approved(approved, d)
-                value = payload.get("value")
-                if not isinstance(value, bool):
-                    raise ValueError("coil value must be boolean")
-                _address_allowed(d, "write_coil_ranges", address, 1)
-                result = client.write_coil(address, value, **kwargs)
+                result = client.write_coil(address, coil_value, **kwargs)
             if result.isError():
                 raise HardwareError("Modbus device returned an error response")
             data = getattr(result, "registers", getattr(result, "bits", None))
@@ -539,19 +545,11 @@ class CanBusDriver:
     def execute(self, d, operation, payload, approved):
         if operation not in {"receive", "send"}:
             raise ValueError("Unsupported CAN operation")
-        bus = self._bus(d)
-        try:
-            if operation == "receive":
-                timeout = payload.get("timeout_seconds", 1.0)
-                if not isinstance(timeout, (int, float)) or isinstance(timeout, bool) or not 0.1 <= timeout <= 5:
-                    raise ValueError("CAN receive timeout must be between 0.1 and 5 seconds")
-                message = bus.recv(timeout=float(timeout))
-                if message is None:
-                    return {"protocol": "CAN bus", "received": False}
-                return {"protocol": "CAN bus", "received": True,
-                        "arbitration_id": message.arbitration_id,
-                        "is_extended_id": message.is_extended_id,
-                        "data": list(message.data), "timestamp": message.timestamp}
+        if operation == "receive":
+            timeout = payload.get("timeout_seconds", 1.0)
+            if not isinstance(timeout, (int, float)) or isinstance(timeout, bool) or not 0.1 <= timeout <= 5:
+                raise ValueError("CAN receive timeout must be between 0.1 and 5 seconds")
+        else:
             _approved(approved, d)
             arbitration_id = _bounded_int(payload.get("arbitration_id"), "arbitration_id", 0, 0x1FFFFFFF)
             if arbitration_id not in d.settings.get("tx_arbitration_ids", []):
@@ -560,6 +558,16 @@ class CanBusDriver:
             if (not isinstance(data, list) or len(data) > 8
                     or any(not isinstance(byte, int) or isinstance(byte, bool) or not 0 <= byte <= 255 for byte in data)):
                 raise ValueError("Classic CAN data must contain 0 to 8 byte values")
+        bus = self._bus(d)
+        try:
+            if operation == "receive":
+                message = bus.recv(timeout=float(timeout))
+                if message is None:
+                    return {"protocol": "CAN bus", "received": False}
+                return {"protocol": "CAN bus", "received": True,
+                        "arbitration_id": message.arbitration_id,
+                        "is_extended_id": message.is_extended_id,
+                        "data": list(message.data), "timestamp": message.timestamp}
             try:
                 import can
                 message = can.Message(arbitration_id=arbitration_id, data=bytes(data),
