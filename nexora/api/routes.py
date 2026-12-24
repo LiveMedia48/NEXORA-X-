@@ -903,6 +903,91 @@ def disable_mfa(payload: MFADisableInput, request: Request) -> dict[str, bool]:
     return {"enabled": False}
 
 
+@router.get("/auth/saml/login", tags=["identity"])
+async def saml_login(request: Request):
+    from fastapi.responses import RedirectResponse
+    from nexora.security.saml import build_saml_auth, saml_configured
+    if not saml_configured():
+        raise HTTPException(status_code=503, detail="SAML is not configured")
+    try:
+        auth = build_saml_auth(request)
+        target = auth.login()
+        request.session["saml_request_id"] = auth.get_last_request_id()
+        return RedirectResponse(target, status_code=303)
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="SAML authentication could not start") from exc
+
+
+@router.get("/auth/saml/metadata", tags=["identity"])
+def saml_metadata(request: Request) -> Response:
+    from nexora.security.saml import build_saml_auth, saml_configured
+    if not saml_configured():
+        raise HTTPException(status_code=503, detail="SAML is not configured")
+    try:
+        auth = build_saml_auth(request)
+        metadata = auth.get_settings().get_sp_metadata()
+        errors = auth.get_settings().validate_metadata(metadata)
+        if errors:
+            raise ValueError("Generated SAML metadata failed validation")
+        return Response(content=metadata, media_type="application/samlmetadata+xml")
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="SAML metadata is unavailable") from exc
+
+
+@router.post("/auth/saml/acs", tags=["identity"])
+async def saml_acs(request: Request):
+    from urllib.parse import quote
+    from fastapi.responses import RedirectResponse
+    from nexora.config import settings
+    from nexora.security.saml import build_saml_auth, saml_configured, verified_attribute
+    if not saml_configured():
+        raise HTTPException(status_code=503, detail="SAML is not configured")
+    try:
+        form = await request.form()
+        post_data = {key: str(value) for key, value in form.items()
+                     if isinstance(value, (str, int, float))}
+        if "SAMLResponse" not in post_data:
+            raise PermissionError("SAML response is missing")
+        request_id = request.session.pop("saml_request_id", None)
+        if not request_id:
+            raise PermissionError("SAML login request state is missing or expired")
+        auth = build_saml_auth(request, post_data=post_data)
+        auth.process_response(request_id=request_id)
+        errors = auth.get_errors()
+        if errors or not auth.is_authenticated():
+            raise PermissionError("SAML assertion validation failed")
+        attributes = auth.get_attributes()
+        email_values = attributes.get(settings.saml_email_attribute, [])
+        if not isinstance(email_values, list):
+            email_values = [email_values]
+        email = next((str(value).strip() for value in email_values
+                      if isinstance(value, str) and value.strip()), "")
+        verified = settings.saml_trust_idp_email_verification or verified_attribute(
+            attributes, settings.saml_email_verified_attribute)
+        if not email or not verified:
+            raise PermissionError("SAML assertion must provide an explicitly trusted verified email")
+        subject = auth.get_nameid()
+        issuer = settings.saml_idp_entity_id
+        if not subject or len(subject) > 255:
+            raise PermissionError("SAML NameID is missing or invalid")
+        mfa = verified_attribute(attributes, settings.saml_mfa_attribute)
+        result = identity_store.login_oidc(
+            issuer, str(subject), email, True,
+            settings.saml_default_workspace_id, mfa)
+        request.session.clear()
+        return RedirectResponse(
+            url=f"/dashboard#saml_access_token={quote(result['access_token'])}",
+            status_code=303)
+    except PermissionError as exc:
+        request.session.clear()
+        raise HTTPException(status_code=401, detail=str(exc)) from exc
+    except HTTPException:
+        raise
+    except Exception as exc:
+        request.session.clear()
+        raise HTTPException(status_code=401, detail="SAML assertion could not be accepted") from exc
+
+
 @router.get("/workspaces/current", tags=["workspaces"])
 def current_workspace(request: Request) -> dict[str, object]:
     workspace_id = getattr(request.state, "principal", {}).get("workspace_id", "default")
