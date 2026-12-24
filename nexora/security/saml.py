@@ -28,6 +28,7 @@ def validate_saml_settings() -> None:
 
 def saml_settings() -> dict:
     validate_saml_settings()
+    cert=settings.saml_idp_x509_cert.replace("-----BEGIN CERTIFICATE-----","").replace("-----END CERTIFICATE-----","").replace("\\n","").strip()
     return {
       "strict":True,"debug":False,
       "sp":{"entityId":settings.saml_sp_entity_id,
