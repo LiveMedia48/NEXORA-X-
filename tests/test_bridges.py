@@ -27,8 +27,12 @@ def test_bridge_blocks_unapproved_device_operations(monkeypatch):
 
 def test_bridge_rejects_non_tls_remote_url(monkeypatch):
     monkeypatch.setenv("NEXORA_BRIDGE_ROBOTICS_URL", "http://robot-gateway.example")
+    items = bridges.bridge_status()
+    robotics = next(item for item in items if item["provider"] == "robotics")
+    assert robotics["configured"] is False
+    assert "HTTPS" in robotics["configuration_error"]
     with pytest.raises(ValueError, match="HTTPS"):
-        bridges.bridge_status()
+        bridges._base_url("robotics")
 
 
 def test_bridge_rejects_unknown_operation(monkeypatch):
@@ -80,8 +84,12 @@ def test_bridge_status_api_is_available():
 def test_remote_bridge_requires_bearer_token(monkeypatch):
     monkeypatch.setenv("NEXORA_BRIDGE_QUANTUM_URL", "https://quantum-gateway.example")
     monkeypatch.delenv("NEXORA_BRIDGE_QUANTUM_TOKEN", raising=False)
+    items = bridges.bridge_status()
+    quantum = next(item for item in items if item["provider"] == "quantum")
+    assert quantum["configured"] is False
+    assert "bearer token" in quantum["configuration_error"]
     with pytest.raises(ValueError, match="bearer token"):
-        bridges.bridge_status()
+        bridges._base_url("quantum")
 
 
 def test_cybersecurity_scan_requires_explicit_approval(monkeypatch):
