@@ -63,7 +63,10 @@ jobs:
       - name: Validate Docker Compose configuration
         env:
           API_ACCESS_TOKEN: ci-test-token-0123456789-abcdefghijklmnopqrstuvwxyz
-        run: docker compose config --quiet
+          NEXORA_REFERENCE_GATEWAY_TOKEN: ci-reference-gateway-token-0123456789-abcdefghijklmnopqrstuvwxyz
+        run: |
+          docker compose config --quiet
+          docker compose -f docker-compose.yml -f docker-compose.simulation.yml config --quiet
       - name: Build production container
         run: docker build --tag nexora-x:ci .
       - name: Smoke-test production container authentication
