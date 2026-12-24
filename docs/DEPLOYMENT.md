@@ -96,7 +96,7 @@ docker compose -f docker-compose.yml -f docker-compose.simulation.yml up -d --bu
 docker compose -f docker-compose.yml -f docker-compose.simulation.yml ps
 ```
 
-The gateway is private to the Compose network and is not published on a host port. Its responses explicitly identify simulation mode and `executed=false`. This validates the application-to-gateway protocol, not real hardware operations. Stop the stack with:
+The gateway is private to the Compose network and is not published on a host port. The overlay adds only the exact hostname `nexora-reference-gateway` to `NEXORA_BRIDGE_HTTP_ALLOWLIST`; all other non-loopback gateway destinations continue to require HTTPS. Do not add public or untrusted hosts to this allow-list. Its responses explicitly identify simulation mode and `executed=false`. This validates the application-to-gateway protocol, not real hardware operations. Stop the stack with:
 
 ```powershell
 docker compose -f docker-compose.yml -f docker-compose.simulation.yml down
