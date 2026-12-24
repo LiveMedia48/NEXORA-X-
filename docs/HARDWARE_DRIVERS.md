@@ -37,7 +37,7 @@ Configure the container-side serial endpoint as `/dev/nexora-serial`. The overri
 
 ## Configure devices
 
-Copy `examples/hardware/devices.example.json` to a protected deployment file and set its JSON content as `NEXORA_HARDWARE_DEVICES`. The value is an array of device objects with unique IDs, one of the 14 domain names, a driver, operator-owned endpoint, timeout and optional settings. Set `workspace_id` to scope a device to one workspace; it defaults to `default`. All roles, including administrators, see and control only devices assigned to their own workspace.
+Copy `examples/hardware/devices.example.json` to a protected deployment file and set its JSON content as `NEXORA_HARDWARE_DEVICES`. The value is an array of device objects with unique IDs, one of the 14 core domain names or the optional `pro-av` domain, a driver, operator-owned endpoint, timeout and optional settings. Set `workspace_id` to scope a device to one workspace; it defaults to `default`. All roles, including administrators, see and control only devices assigned to their own workspace.
 
 A minimal Modbus TCP entry:
 
@@ -91,7 +91,7 @@ The factory must return an object implementing `health(device)`, `capabilities(d
 
 ## Important physical integration boundary
 
-The generic transports are implemented and tested with mocked devices. BLE requires an explicitly configured peripheral address and characteristic UUID allow-lists. CAN requires an explicitly configured host interface/channel and transmit arbitration-ID allow-list. Classic CAN payloads are limited to 8 bytes; CAN-FD is not enabled by this driver. They do not supply a universal register map or vendor command set. Before enabling writes, match the configuration and driver commands to the exact manufacturer/model/firmware manual, verify electrical and mechanical interlocks, and test on a safe isolated bench. Do not set `allow_writes=true` until the device-specific safety review is complete. A successful HTTP response is not proof of a safe or calibrated physical system.
+The generic transports are implemented and tested with mocked devices. The optional `pro-av` domain adds OSC UDP, Art-Net ArtDMX and MIDI output adapters. BLE requires an explicitly configured peripheral address and characteristic UUID allow-lists. CAN requires an explicitly configured host interface/channel and transmit arbitration-ID allow-list. Classic CAN payloads are limited to 8 bytes; CAN-FD is not enabled by this driver. They do not supply a universal register map or vendor command set. Before enabling writes, match the configuration and driver commands to the exact manufacturer/model/firmware manual, verify electrical and mechanical interlocks, and test on a safe isolated bench. Do not set `allow_writes=true` until the device-specific safety review is complete. A successful HTTP response is not proof of a safe or calibrated physical system.
 
 
 ## Live audio and lighting protocols
