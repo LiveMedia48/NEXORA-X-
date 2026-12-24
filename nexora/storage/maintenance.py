@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import argparse
 import os
-import sqlite3
+from nexora.storage.database import sqlite3, connect
 from contextlib import closing
 from pathlib import Path
 from uuid import uuid4
@@ -12,7 +12,7 @@ from nexora.storage.schema_version import SCHEMA_VERSION
 
 
 def _integrity(path: Path) -> tuple[str, int, int]:
-    with closing(sqlite3.connect(str(path))) as connection:
+    with closing(connect(str(path))) as connection:
         result = connection.execute("PRAGMA integrity_check").fetchone()
         foreign_keys = connection.execute("PRAGMA foreign_key_check").fetchall()
         version = int(connection.execute("PRAGMA user_version").fetchone()[0])
@@ -30,8 +30,8 @@ def backup_database(source_path: str, destination_path: str) -> dict[str, str | 
     with destination.open("xb"):
         pass
     try:
-        with closing(sqlite3.connect(str(source))) as source_db:
-            with closing(sqlite3.connect(str(destination))) as backup_db:
+        with closing(connect(str(source))) as source_db:
+            with closing(connect(str(destination))) as backup_db:
                 source_db.backup(backup_db)
                 backup_db.commit()
         integrity, violations, _ = _integrity(destination)
@@ -72,7 +72,7 @@ def restore_database(backup_path: str, destination_path: str,
     lock_connection = None
     if destination.exists():
         try:
-            lock_connection = sqlite3.connect(
+            lock_connection = connect(
                 str(destination), timeout=0.25, isolation_level=None
             )
             lock_connection.execute("PRAGMA busy_timeout=250")
@@ -89,8 +89,8 @@ def restore_database(backup_path: str, destination_path: str,
     sidecars = [Path(f"{destination}-wal"), Path(f"{destination}-shm")]
     quarantined: list[tuple[Path, Path]] = []
     try:
-        with closing(sqlite3.connect(str(source))) as source_db:
-            with closing(sqlite3.connect(str(temporary))) as target_db:
+        with closing(connect(str(source))) as source_db:
+            with closing(connect(str(temporary))) as target_db:
                 source_db.backup(target_db)
                 target_db.commit()
         copied_integrity, copied_violations, copied_version = _integrity(temporary)
