@@ -29,3 +29,9 @@ Each user can maintain multiple named indexes; all vectors within one index
 must share dimensions. Use a different `index_name` when changing embedding
 models or dimensions. The current retrieval backend is exact SQLite cosine
 search, not an ANN/vector database.
+
+
+Text search validates that the requested provider/model matches the provider/model
+recorded for every document in the selected named index. Unlabelled manually
+supplied vectors cannot be mixed with provider-embedded text documents in a
+text-search index; use a separate `index_name` for each embedding space.
