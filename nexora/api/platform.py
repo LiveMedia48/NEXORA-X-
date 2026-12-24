@@ -5,6 +5,7 @@ from nexora.evolution.governance import create_candidate, get_candidate, list_ca
 from nexora.knowledge.memory import list_memories, recall, remember
 from nexora.knowledge.graph import create_entity, create_relation, get_subgraph, list_entities, list_relations
 from nexora.knowledge.vector import add_document, search as search_vectors
+from nexora.ai.embeddings import embed_text
 from nexora.research.evidence import assess_claim, create_claim, get_source, list_claims, list_sources, register_source
 router = APIRouter(prefix="/api/v1/platform", tags=["platform"])
 class MemoryInput(BaseModel):
@@ -208,3 +209,43 @@ def research_source_detail(source_id: str, request: Request) -> dict:
     if item is None:
         raise HTTPException(status_code=404, detail="Research source not found")
     return item
+
+class VectorIngestTextInput(BaseModel):
+    document_id: str = Field(min_length=1, max_length=160)
+    content: str = Field(min_length=1, max_length=20000)
+    provider: str = Field(pattern="^(openai|ollama|gemini|openai-compatible)$")
+    model: str | None = Field(default=None, max_length=160)
+    metadata: dict[str, object] = Field(default_factory=dict)
+
+class VectorSearchTextInput(BaseModel):
+    query: str = Field(min_length=1, max_length=20000)
+    provider: str = Field(pattern="^(openai|ollama|gemini|openai-compatible)$")
+    model: str | None = Field(default=None, max_length=160)
+    limit: int = Field(default=10, ge=1, le=50)
+
+@router.post("/vector-memory/ingest-text", status_code=201)
+def vector_ingest_text(payload: VectorIngestTextInput, request: Request) -> dict:
+    try:
+        embedded = embed_text(payload.content, provider=payload.provider, model=payload.model)
+        document = add_document(payload.document_id, payload.content, embedded["vector"],
+            owner_id=str(_principal(request).get("user_id", "")), metadata=payload.metadata)
+        return {**document, "embedding_provider": embedded["provider"],
+                "embedding_model": embedded["model"], "dimensions": len(embedded["vector"])}
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+@router.post("/vector-memory/search-text")
+def vector_search_text(payload: VectorSearchTextInput, request: Request) -> dict:
+    try:
+        embedded = embed_text(payload.query, provider=payload.provider, model=payload.model)
+        items = search_vectors(embedded["vector"],
+            owner_id=str(_principal(request).get("user_id", "")), limit=payload.limit)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return {"count": len(items), "items": items,
+            "embedding_provider": embedded["provider"], "embedding_model": embedded["model"],
+            "retrieval": "provider_embedding_plus_exact_cosine_similarity"}
