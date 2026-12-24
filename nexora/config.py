@@ -89,6 +89,7 @@ class Settings(BaseSettings):
     reference_gateway_host: str = Field(default="127.0.0.1", validation_alias="NEXORA_REFERENCE_GATEWAY_HOST")
     reference_gateway_port: int = Field(default=9000, ge=1, le=65535, validation_alias="NEXORA_REFERENCE_GATEWAY_PORT")
     bridge_http_allowlist: list[str] = Field(default_factory=list, validation_alias="NEXORA_BRIDGE_HTTP_ALLOWLIST")
+    hardware_devices_json: str = Field(default="[]", validation_alias="NEXORA_HARDWARE_DEVICES")
 
     def scim_role_mapping_data(self) -> dict[str, str]:
         raw = self.scim_role_mapping.strip()
