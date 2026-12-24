@@ -50,5 +50,5 @@ def load_vault_secrets(settings, *, transport=None)->int:
   value=values.get(external)
   if value is None or getattr(settings,field) is not None: continue
   if not isinstance(value,str) or not value: raise RuntimeError(f"Vault secret {external} must be a non-empty string")
-  setattr(settings,field,SecretStr(value)); loaded+=1
+  setattr(settings,field,value if field=="api_access_token" else SecretStr(value)); loaded+=1
  return loaded
