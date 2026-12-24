@@ -22,9 +22,9 @@ from nexora.config import settings
 DOMAINS = frozenset({
     "ai", "agents", "robotics", "quantum", "cybersecurity", "biotech",
     "spatial", "digital-twins", "bci", "edge-iot", "nanotechnology",
-    "energy", "space", "advanced-computing",
+    "energy", "space", "advanced-computing", "pro-av",
 })
-DRIVERS = frozenset({"modbus-tcp", "mqtt", "opcua", "scpi-tcp", "serial-json", "http-json", "ble-gatt", "can-bus", "plugin"})
+DRIVERS = frozenset({"modbus-tcp", "mqtt", "opcua", "scpi-tcp", "serial-json", "http-json", "ble-gatt", "can-bus", "osc-udp", "artnet", "midi", "plugin"})
 _ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
 _NODE = re.compile(r"^[A-Za-z0-9_:/;.= -]{1,240}$")
 _SCPI_SAFE = frozenset({"*IDN?", "*OPC?", "*STB?", "SYST:ERR?", "MEAS:VOLT?", "MEAS:CURR?", "MEAS:POW?", "OUTP?", "SYST:VERS?"})
@@ -147,6 +147,39 @@ class DeviceConfig:
                             r"(?:[0-9A-Fa-f]{4}|[0-9A-Fa-f]{8}|[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12})", value)
                             for value in values)):
                     raise ValueError(f"{key} must contain at most 128 valid GATT UUIDs")
+        if driver == "osc-udp":
+            parsed = urlparse(endpoint)
+            if (parsed.scheme != "udp" or not parsed.hostname or not parsed.port
+                    or parsed.username or parsed.password or parsed.path not in ("", "/")
+                    or parsed.query or parsed.fragment):
+                raise ValueError("OSC endpoint must be udp://host:port without credentials or paths")
+            addresses = options.get("address_allowlist", [])
+            if (not isinstance(addresses, list) or not 1 <= len(addresses) <= 128
+                    or any(not isinstance(value, str) or not re.fullmatch(r"/[A-Za-z0-9_./-]{1,127}", value)
+                           for value in addresses)
+                    or len(addresses) != len(set(addresses))):
+                raise ValueError("OSC address_allowlist must contain 1 to 128 unique OSC paths")
+        if driver == "artnet":
+            parsed = urlparse("udp://" + endpoint if "://" not in endpoint else endpoint)
+            if (parsed.scheme != "udp" or not parsed.hostname or parsed.username or parsed.password
+                    or parsed.path not in ("", "/") or parsed.query or parsed.fragment):
+                raise ValueError("Art-Net endpoint must be a host or UDP URL without credentials or paths")
+            universes = options.get("universe_allowlist", [])
+            if (not isinstance(universes, list) or not 1 <= len(universes) <= 128
+                    or any(not isinstance(value, int) or isinstance(value, bool) or not 0 <= value <= 32767
+                           for value in universes)
+                    or len(universes) != len(set(universes))):
+                raise ValueError("Art-Net universe_allowlist must contain 1 to 128 unique universes")
+            endpoint = parsed.hostname
+        if driver == "midi":
+            if not endpoint.strip() or len(endpoint) > 128 or any(ord(ch) < 32 for ch in endpoint):
+                raise ValueError("MIDI endpoint must be an exact configured output port name")
+            allowed_messages = options.get("message_allowlist", ["note_on", "note_off", "control_change", "program_change"])
+            valid_messages = {"note_on", "note_off", "control_change", "program_change", "pitchwheel", "clock", "start", "stop"}
+            if (not isinstance(allowed_messages, list) or not 1 <= len(allowed_messages) <= len(valid_messages)
+                    or any(value not in valid_messages for value in allowed_messages)
+                    or len(allowed_messages) != len(set(allowed_messages))):
+                raise ValueError("MIDI message_allowlist contains unsupported or duplicate message types")
         if driver == "can-bus":
             interface = options.get("interface", "socketcan")
             if not isinstance(interface, str) or interface not in {"socketcan", "pcan", "vector", "kvaser", "slcan", "virtual", "gs_usb", "usb2can"}:
@@ -589,6 +622,132 @@ class CanBusDriver:
             bus.shutdown()
 
 
+class OscUdpDriver:
+    """Allow-listed OSC-over-UDP output. UDP delivery cannot be remotely confirmed."""
+    def health(self, d):
+        return {"reachable": False, "protocol": "OSC over UDP",
+                "probe": "not_supported", "reason": "OSC has no standard health acknowledgement"}
+
+    def capabilities(self, d):
+        return {"protocol": "OSC over UDP", "operations": ["send"],
+                "address_allowlist": d.settings.get("address_allowlist", []),
+                "delivery_confirmation": "not_available"}
+
+    def execute(self, d, operation, payload, approved):
+        if operation != "send":
+            raise ValueError("OSC supports only send")
+        _approved(approved, d)
+        address = payload.get("address")
+        if not isinstance(address, str) or address not in d.settings.get("address_allowlist", []):
+            raise PermissionError("OSC address is not in the configured allow-list")
+        args = payload.get("args", [])
+        if (not isinstance(args, list) or len(args) > 32
+                or any(not isinstance(v, (str, int, float, bool)) or isinstance(v, float) and not math.isfinite(v)
+                       for v in args)):
+            raise ValueError("OSC args must contain at most 32 finite scalar values")
+        try:
+            from pythonosc.udp_client import SimpleUDPClient
+            parsed = urlparse(d.settings.get("_endpoint", ""))
+            host = d.endpoint
+            port = d.port or d.settings.get("port")
+            if not port:
+                raise ValueError("OSC UDP port is required")
+            client = SimpleUDPClient(host, int(port), timeout=d.timeout_seconds)
+            client.send_message(address, args)
+        except ImportError as exc:
+            raise HardwareError("Install NEXORA-X hardware extras: python-osc") from exc
+        except HardwareError:
+            raise
+        except Exception as exc:
+            raise HardwareError("OSC UDP send failed") from exc
+        return {"protocol": "OSC over UDP", "address": address,
+                "arguments": len(args), "delivery": "unconfirmed_udp_send"}
+
+
+class ArtNetDriver:
+    """Minimal Art-Net ArtDMX sender with a strict universe allow-list."""
+    def health(self, d):
+        return {"reachable": False, "protocol": "Art-Net",
+                "probe": "not_supported", "reason": "ArtDMX has no standard delivery acknowledgement"}
+
+    def capabilities(self, d):
+        return {"protocol": "Art-Net ArtDMX", "operations": ["send_dmx"],
+                "universe_allowlist": d.settings.get("universe_allowlist", []),
+                "maximum_channels": 512, "delivery_confirmation": "not_available"}
+
+    def execute(self, d, operation, payload, approved):
+        if operation != "send_dmx":
+            raise ValueError("Art-Net supports only send_dmx")
+        _approved(approved, d)
+        universe = _bounded_int(payload.get("universe"), "universe", 0, 32767)
+        if universe not in d.settings.get("universe_allowlist", []):
+            raise PermissionError("Art-Net universe is not in the configured allow-list")
+        values = payload.get("values")
+        if (not isinstance(values, list) or not 2 <= len(values) <= 512
+                or len(values) % 2 != 0
+                or any(not isinstance(v, int) or isinstance(v, bool) or not 0 <= v <= 255 for v in values)):
+            raise ValueError("Art-Net DMX values must contain an even 2 to 512 byte values")
+        length = len(values)
+        packet = (b"Art-Net\\x00" + (0x5000).to_bytes(2, "little")
+                  + (14).to_bytes(2, "big") + bytes([0, 0])
+                  + universe.to_bytes(2, "little") + length.to_bytes(2, "big")
+                  + bytes(values))
+        import socket
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+                sock.settimeout(d.timeout_seconds)
+                sent = sock.sendto(packet, (d.endpoint, d.port or 6454))
+        except OSError as exc:
+            raise HardwareError("Art-Net UDP send failed") from exc
+        return {"protocol": "Art-Net ArtDMX", "universe": universe,
+                "channels": length, "bytes_sent": sent,
+                "delivery": "unconfirmed_udp_send"}
+
+
+class MidiDriver:
+    """Send only explicitly allow-listed MIDI messages to one configured output."""
+    def health(self, d):
+        try:
+            import mido
+            port = mido.open_output(d.endpoint)
+            port.close()
+            return {"reachable": True, "protocol": "MIDI", "port_opened": True}
+        except ImportError as exc:
+            raise HardwareError("Install NEXORA-X hardware extras: mido and python-rtmidi") from exc
+        except Exception as exc:
+            raise HardwareError("Configured MIDI output could not be opened") from exc
+
+    def capabilities(self, d):
+        return {"protocol": "MIDI", "operations": ["send"],
+                "configured_output": d.endpoint,
+                "message_allowlist": d.settings.get("message_allowlist",
+                    ["note_on", "note_off", "control_change", "program_change"]),
+                "delivery_confirmation": "local_output_only"}
+
+    def execute(self, d, operation, payload, approved):
+        if operation != "send":
+            raise ValueError("MIDI supports only send")
+        _approved(approved, d)
+        message_type = payload.get("type")
+        if message_type not in d.settings.get("message_allowlist",
+                ["note_on", "note_off", "control_change", "program_change"]):
+            raise PermissionError("MIDI message type is not in the configured allow-list")
+        try:
+            import mido
+            fields = {key: value for key, value in payload.items() if key != "type"}
+            message = mido.Message(message_type, **fields)
+            with mido.open_output(d.endpoint) as port:
+                port.send(message)
+        except ImportError as exc:
+            raise HardwareError("Install NEXORA-X hardware extras: mido and python-rtmidi") from exc
+        except (ValueError, TypeError) as exc:
+            raise ValueError("Invalid MIDI message fields") from exc
+        except Exception as exc:
+            raise HardwareError("MIDI output send failed") from exc
+        return {"protocol": "MIDI", "message_type": message_type,
+                "delivery": "unconfirmed_local_output"}
+
+
 class PluginDriver:
     """Vendor drivers register via the nexora.hardware.drivers entry-point group."""
     def __init__(self):
@@ -616,7 +775,8 @@ class PluginDriver:
 
 _DRIVER_IMPL={"modbus-tcp":ModbusTcpDriver(),"scpi-tcp":ScpiTcpDriver(),
               "serial-json":SerialJsonDriver(),"mqtt":MqttDriver(),
-              "opcua":OpcUaDriver(),"http-json":HttpJsonDriver(),"ble-gatt":BleGattDriver(),"can-bus":CanBusDriver(),"plugin":PluginDriver()}
+              "opcua":OpcUaDriver(),"http-json":HttpJsonDriver(),"ble-gatt":BleGattDriver(),"can-bus":CanBusDriver(),"osc-udp":OscUdpDriver(),
+              "artnet":ArtNetDriver(),"midi":MidiDriver(),"plugin":PluginDriver()}
 
 
 def configured_devices() -> list[DeviceConfig]:
@@ -667,6 +827,8 @@ def execute_device(device_id: str, operation: str, payload: dict[str,Any], appro
     except (HardwareError,ValueError,PermissionError): raise
     except (OSError,TimeoutError,ConnectionError) as exc: raise HardwareError("Hardware transport failed") from exc
     except Exception as exc: raise HardwareError("Hardware driver operation failed") from exc
+    unconfirmed = result.get("delivery") in {"unconfirmed_udp_send", "unconfirmed_local_output"}
     return {"device_id":d.device_id,"domain":d.domain,"driver":d.driver,
-            "operation":operation,"hardware_connected":True,"executed":True,
+            "operation":operation,"hardware_connected":not unconfirmed,"executed":True,
+            "delivery_confirmed":not unconfirmed,
             "duration_ms":round((time.monotonic()-started)*1000,2),"result":result}
