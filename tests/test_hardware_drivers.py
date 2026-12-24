@@ -371,3 +371,44 @@ def test_pro_av_configuration_rejects_unsafe_destinations_and_allowlists():
   drivers.DeviceConfig.parse({"id":"art","domain":"pro-av","driver":"artnet","endpoint":"192.0.2.1","settings":{"universe_allowlist":[-1]}})
  with pytest.raises(ValueError,match="message_allowlist"):
   drivers.DeviceConfig.parse({"id":"midi","domain":"pro-av","driver":"midi","endpoint":"MIDI OUT","settings":{"message_allowlist":["system_exclusive"]}})
+
+
+
+def test_sacn_e131_packet_layout_and_universe_allowlist(monkeypatch):
+ d=drivers.DeviceConfig.parse({
+  "id":"sacn-node","domain":"pro-av","driver":"sacn","endpoint":"239.255.0.1",
+  "settings":{
+   "allow_writes":True,
+   "source_cid":"12345678-1234-5678-1234-567812345678",
+   "source_name":"NEXORA-X test",
+   "universe_allowlist":[1,2]
+  }
+ })
+ assert d.port == 5568
+ sent={}
+ class FakeSocket:
+  def __enter__(self): return self
+  def __exit__(self,*args): return False
+  def settimeout(self,value): pass
+  def setsockopt(self,*args): pass
+  def sendto(self,packet,address):
+   sent["packet"],sent["address"]=packet,address
+   return len(packet)
+ monkeypatch.setattr("socket.socket",lambda *args,**kwargs:FakeSocket())
+ result=drivers.SacnDriver().execute(d,"send_dmx",{"universe":2,"values":[0,255,128]},True)
+ packet=sent["packet"]
+ assert packet[4:16] == bytes.fromhex("4153432d45312e3137000000")
+ assert packet[40:44] == (2).to_bytes(4,"big")
+ assert packet[113:115] == (2).to_bytes(2,"big")
+ assert len(packet) == 129
+ assert result["delivery"] == "unconfirmed_udp_send"
+ assert sent["address"] == ("239.255.0.1",5568)
+ with pytest.raises(PermissionError,match="universe"):
+  drivers.SacnDriver().execute(d,"send_dmx",{"universe":3,"values":[0]},True)
+
+
+def test_sacn_requires_source_cid_and_valid_universes():
+ with pytest.raises(ValueError,match="source_cid"):
+  drivers.DeviceConfig.parse({"id":"sacn","domain":"pro-av","driver":"sacn","endpoint":"239.255.0.1","settings":{"universe_allowlist":[1]}})
+ with pytest.raises(ValueError,match="universe_allowlist"):
+  drivers.DeviceConfig.parse({"id":"sacn","domain":"pro-av","driver":"sacn","endpoint":"239.255.0.1","settings":{"source_cid":"12345678-1234-5678-1234-567812345678","universe_allowlist":[0]}})
