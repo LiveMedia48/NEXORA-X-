@@ -60,10 +60,13 @@ def _base_url(provider: str) -> str | None:
     parsed = urlparse(raw)
     hostname = (parsed.hostname or "").lower()
     local = hostname in {"localhost", "127.0.0.1", "::1"}
-    if (parsed.scheme not in ({"https", "http"} if local else {"https"})
+    http_allowed = local or hostname in {
+        item.strip().lower() for item in settings.bridge_http_allowlist if item.strip()
+    }
+    if (parsed.scheme not in ({"https", "http"} if http_allowed else {"https"})
             or not hostname or parsed.username or parsed.password
             or parsed.query or parsed.fragment):
-        raise ValueError("Bridge URL must use HTTPS (HTTP is allowed only for loopback)")
+        raise ValueError("Bridge URL must use HTTPS unless its exact hostname is loopback or explicitly allow-listed for private HTTP")
     if not local and not _configured_value(provider, "TOKEN"):
         raise ValueError("Remote bridge requires a bearer token")
     return raw.rstrip("/")
