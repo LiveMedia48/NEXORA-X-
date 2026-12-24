@@ -5,7 +5,7 @@ from nexora.evolution.governance import create_candidate, get_candidate, list_ca
 from nexora.knowledge.memory import list_memories, recall, remember
 from nexora.knowledge.graph import create_entity, create_relation, get_subgraph, list_entities, list_relations
 from nexora.knowledge.vector import add_document, search as search_vectors
-from nexora.research.evidence import assess_claim, create_claim, list_claims, list_sources, register_source
+from nexora.research.evidence import assess_claim, create_claim, get_source, list_claims, list_sources, register_source
 router = APIRouter(prefix="/api/v1/platform", tags=["platform"])
 class MemoryInput(BaseModel):
     title: str = Field(default="Memory", min_length=1, max_length=200)
@@ -201,3 +201,10 @@ def research_assess_claim(claim_id: str, payload: ResearchClaimAssessmentInput,
         raise HTTPException(status_code=403, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+@router.get("/research/sources/{source_id}")
+def research_source_detail(source_id: str, request: Request) -> dict:
+    item = get_source(source_id, owner_id=str(_principal(request).get("workspace_id", "")))
+    if item is None:
+        raise HTTPException(status_code=404, detail="Research source not found")
+    return item

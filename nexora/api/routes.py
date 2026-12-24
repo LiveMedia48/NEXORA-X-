@@ -1209,7 +1209,7 @@ def create_workspace(payload: WorkspaceCreateInput, request: Request) -> dict[st
 
 
 class AIToolAgentInput(APIInput):
-    provider: str = Field(pattern="^(openai|anthropic|gemini)$")
+    provider: str = Field(pattern="^(openai|anthropic|gemini|ollama|openai-compatible)$")
     prompt: str = Field(min_length=1, max_length=12000)
     max_tool_calls: int = Field(default=5, ge=1, le=5)
     allowed_tools: list[str] | None = Field(default=None, max_length=12)
@@ -1270,7 +1270,7 @@ def confirm_password_reset(payload: PasswordResetConfirmInput) -> dict[str, str]
 
 
 class AIModelRegisterInput(APIInput):
-    provider: str = Field(pattern="^(openai|anthropic|gemini|ollama)$")
+    provider: str = Field(pattern="^(openai|anthropic|gemini|ollama|openai-compatible)$")
     model_name: str = Field(min_length=1, max_length=120)
     version: str = Field(min_length=1, max_length=64)
     metadata: dict[str, object] = Field(default_factory=dict)
