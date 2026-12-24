@@ -326,13 +326,14 @@ class OpcUaDriver:
         allowed=d.settings.get("node_allowlist",[])
         if not isinstance(node_id,str) or node_id not in allowed or not _NODE.fullmatch(node_id):
             raise PermissionError("OPC UA node is not in the configured allow-list")
+        if operation=="write":
+            _approved(approved, d)
         client=self._client(d)
         try:
             client.connect()
             node=client.get_node(node_id)
             if operation=="read": value=node.read_value()
             else:
-                _approved(approved, d)
                 value=payload.get("value")
                 if not isinstance(value,(str,int,float,bool)) or isinstance(value,float) and not math.isfinite(value):
                     raise ValueError("OPC UA write value must be a finite scalar")
