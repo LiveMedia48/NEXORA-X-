@@ -75,6 +75,22 @@ class DeviceConfig:
             raise ValueError("Hardware settings must be a small JSON object")
         if "allow_writes" in options and not isinstance(options["allow_writes"], bool):
             raise ValueError("allow_writes must be boolean and defaults to false")
+        if "allow_output_enable" in options and not isinstance(options["allow_output_enable"], bool):
+            raise ValueError("allow_output_enable must be boolean and defaults to false")
+        for range_key in ("write_register_ranges", "write_coil_ranges"):
+            ranges=options.get(range_key, [])
+            if not isinstance(ranges,list) or len(ranges)>128:
+                raise ValueError(f"{range_key} must be a list of at most 128 address ranges")
+            for address_range in ranges:
+                if (not isinstance(address_range,list) or len(address_range)!=2
+                    or any(not isinstance(v,int) or isinstance(v,bool) for v in address_range)
+                    or not 0<=address_range[0]<=address_range[1]<=65535):
+                    raise ValueError(f"{range_key} entries must be [start,end] within 0..65535")
+        for limit_key in ("scpi_max_voltage", "scpi_max_current"):
+            if limit_key in options and (not isinstance(options[limit_key],(int,float))
+                    or isinstance(options[limit_key],bool) or not math.isfinite(options[limit_key])
+                    or options[limit_key]<=0):
+                raise ValueError(f"{limit_key} must be a positive finite number")
         if driver in {"modbus-tcp", "scpi-tcp"}:
             parsed = urlparse("tcp://" + endpoint if "://" not in endpoint else endpoint)
             if parsed.scheme != "tcp" or not parsed.hostname or parsed.username or parsed.password or parsed.path not in ("", "/"):
@@ -139,6 +155,13 @@ def _approved(approved: bool, device: DeviceConfig) -> None:
         raise PermissionError("Physical device writes require explicit operator approval")
 
 
+def _address_allowed(device: DeviceConfig, range_key: str, address: int, count: int) -> None:
+    ranges=device.settings.get(range_key, [])
+    end=address+count-1
+    if not any(start<=address and end<=stop for start,stop in ranges):
+        raise PermissionError(f"Physical write is outside configured {range_key}")
+
+
 class ModbusTcpDriver:
     def _client(self, d: DeviceConfig):
         try:
@@ -174,12 +197,14 @@ class ModbusTcpDriver:
             elif operation == "write_registers":
                 _approved(approved, d)
                 values = _bounded_values(payload.get("values"))
+                _address_allowed(d, "write_register_ranges", address, len(values))
                 result = client.write_registers(address, values, **kwargs)
             else:
                 _approved(approved, d)
                 value = payload.get("value")
                 if not isinstance(value, bool):
                     raise ValueError("coil value must be boolean")
+                _address_allowed(d, "write_coil_ranges", address, 1)
                 result = client.write_coil(address, value, **kwargs)
             if result.isError():
                 raise HardwareError("Modbus device returned an error response")
@@ -219,6 +244,18 @@ class ScpiTcpDriver:
             if not _SCPI_WRITE.fullmatch(command):
                 raise ValueError("SCPI command is not allow-listed")
             _approved(approved, d)
+            if command == "OUTP ON" and d.settings.get("allow_output_enable") is not True:
+                raise PermissionError("SCPI output enable is disabled in device configuration")
+            if command.startswith("VOLT"):
+                match=re.search(r" ([0-9]+(?:\\.[0-9]+)?)$",command)
+                limit=d.settings.get("scpi_max_voltage")
+                if not match or limit is None or float(match.group(1))>float(limit):
+                    raise PermissionError("SCPI voltage command exceeds or lacks configured scpi_max_voltage")
+            if command.startswith("CURR"):
+                match=re.search(r" ([0-9]+(?:\\.[0-9]+)?)$",command)
+                limit=d.settings.get("scpi_max_current")
+                if not match or limit is None or float(match.group(1))>float(limit):
+                    raise PermissionError("SCPI current command exceeds or lacks configured scpi_max_current")
         return {"protocol": "SCPI over TCP", "command": command, "response": self._exchange(d, command)}
 
 
