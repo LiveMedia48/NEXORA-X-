@@ -164,6 +164,8 @@ def get_hardware_capabilities(device_id: str) -> dict[str, object]:
         return device_capabilities(device_id)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail="Hardware device not found or disabled") from exc
+    except HardwareError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
     except (ValueError, RuntimeError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
@@ -175,9 +177,9 @@ def check_hardware_device(device_id: str) -> dict[str, object]:
         return device_health(device_id)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail="Hardware device not found or disabled") from exc
-    except (ValueError, RuntimeError) as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
     except HardwareError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except (ValueError, RuntimeError) as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
