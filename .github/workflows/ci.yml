@@ -113,6 +113,9 @@ jobs:
           API_ACCESS_TOKEN=ci-config-token-0123456789-abcdefghijklmnopqrstuvwxyz docker compose --profile workers config --format json | python -c "import json,sys; c=json.load(sys.stdin); e=c['services']['nexora']['environment']; assert e['API_ACCESS_TOKEN']=='ci-config-token-0123456789-abcdefghijklmnopqrstuvwxyz'; assert json.loads(e['AI_PROVIDER_ORDER'])==['openai','anthropic','gemini','ollama']; assert json.loads(e['NEXORA_BRIDGE_HTTP_ALLOWLIST'])==[]; print('Compose token forwarding and JSON settings verified')"
       - name: Build production container
         run: docker build --tag nexora-x:ci .
+      - name: Verify physical protocol, SAML and SQLCipher runtimes
+        run: |
+          docker run --rm nexora-x:ci python -c "import serial, sqlcipher3, paho.mqtt.client, onelogin.saml2.auth; from pymodbus.client import ModbusTcpClient; from asyncua.sync import Client; print('hardware, SAML and SQLCipher runtime imports passed')"
       - name: Smoke-test production container authentication
         env:
           API_ACCESS_TOKEN: ci-test-token-0123456789-abcdefghijklmnopqrstuvwxyz
