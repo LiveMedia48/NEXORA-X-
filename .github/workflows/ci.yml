@@ -94,6 +94,31 @@ jobs:
       - name: Remove smoke-test container
         if: always()
         run: docker rm --force nexora-ci || true
+      - name: Smoke-test production authentication with a mounted secret file
+        run: |
+          mkdir -p ci-secrets
+          printf '%s' 'ci-file-secret-token-0123456789-abcdefghijklmnopqrstuvwxyz' > ci-secrets/api_access_token
+          docker run --detach --name nexora-ci-secret --publish 127.0.0.1:8001:8000 \
+            --env APP_ENV=production --env DATABASE_PATH=/data/nexora.db \
+            --volume "$PWD/ci-secrets:/run/secrets:ro" --volume nexora-ci-secret-data:/data \
+            --read-only --tmpfs /tmp:rw,noexec,nosuid,size=32m \
+            --security-opt no-new-privileges:true nexora-x:ci
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:8001/health >/dev/null; then break; fi
+            sleep 1
+          done
+          curl --fail --silent http://127.0.0.1:8001/health
+          code=$(curl --silent --output /dev/null --write-out "%{http_code}" http://127.0.0.1:8001/api/v1/capabilities)
+          test "$code" = "401"
+          curl --fail --silent \
+            -H "Authorization: Bearer ci-file-secret-token-0123456789-abcdefghijklmnopqrstuvwxyz" \
+            http://127.0.0.1:8001/api/v1/capabilities >/dev/null
+          echo "file-backed production authentication verified"
+      - name: Remove file-secret smoke-test container and files
+        if: always()
+        run: |
+          docker rm --force nexora-ci-secret || true
+          rm -rf ci-secrets
       - name: End-to-end test all 14 bridge domains against the Compose reference gateway
         env:
           API_ACCESS_TOKEN: ci-test-token-0123456789-abcdefghijklmnopqrstuvwxyz
