@@ -55,7 +55,8 @@ class DeviceConfig:
         device_id, domain, driver, endpoint = (raw.get(k) for k in ("id", "domain", "driver", "endpoint"))
         if not isinstance(device_id, str) or not _ID.fullmatch(device_id):
             raise ValueError("Hardware device id is invalid")
-        if domain not in DOMAINS or driver not in DRIVERS:
+        if (not isinstance(domain, str) or domain not in DOMAINS
+                or not isinstance(driver, str) or driver not in DRIVERS):
             raise ValueError("Hardware domain or driver is unsupported")
         if not isinstance(endpoint, str) or not endpoint or len(endpoint) > 512:
             raise ValueError("Hardware endpoint is required")
@@ -148,7 +149,7 @@ class DeviceConfig:
                     raise ValueError(f"{key} must contain at most 128 valid GATT UUIDs")
         if driver == "can-bus":
             interface = options.get("interface", "socketcan")
-            if interface not in {"socketcan", "pcan", "vector", "kvaser", "slcan", "virtual", "gs_usb", "usb2can"}:
+            if not isinstance(interface, str) or interface not in {"socketcan", "pcan", "vector", "kvaser", "slcan", "virtual", "gs_usb", "usb2can"}:
                 raise ValueError("CAN interface is unsupported")
             bitrate = options.get("bitrate", 500000)
             if not isinstance(bitrate, int) or isinstance(bitrate, bool) or not 10000 <= bitrate <= 1000000:
