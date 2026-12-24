@@ -247,12 +247,12 @@ class ScpiTcpDriver:
             if command == "OUTP ON" and d.settings.get("allow_output_enable") is not True:
                 raise PermissionError("SCPI output enable is disabled in device configuration")
             if command.startswith("VOLT"):
-                match=re.search(r" ([0-9]+(?:\\.[0-9]+)?)$",command)
+                match=re.search(r" ([0-9]+(?:\.[0-9]+)?)$",command)
                 limit=d.settings.get("scpi_max_voltage")
                 if not match or limit is None or float(match.group(1))>float(limit):
                     raise PermissionError("SCPI voltage command exceeds or lacks configured scpi_max_voltage")
             if command.startswith("CURR"):
-                match=re.search(r" ([0-9]+(?:\\.[0-9]+)?)$",command)
+                match=re.search(r" ([0-9]+(?:\.[0-9]+)?)$",command)
                 limit=d.settings.get("scpi_max_current")
                 if not match or limit is None or float(match.group(1))>float(limit):
                     raise PermissionError("SCPI current command exceeds or lacks configured scpi_max_current")
