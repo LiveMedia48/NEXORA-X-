@@ -315,3 +315,59 @@ def test_av_udp_delivery_is_never_reported_as_confirmed(monkeypatch):
  assert result["executed"] is True
  assert result["hardware_connected"] is False
  assert result["delivery_confirmed"] is False
+
+
+
+def test_osc_udp_sends_only_allowlisted_address(monkeypatch):
+ d=drivers.DeviceConfig.parse({
+  "id":"osc-console","domain":"pro-av","driver":"osc-udp",
+  "endpoint":"udp://192.0.2.20:9000",
+  "settings":{"allow_writes":True,"address_allowlist":["/console/mute"]}
+ })
+ calls={}
+ class FakeClient:
+  def __init__(self,host,port): calls["destination"]=(host,port)
+  def send_message(self,address,args): calls["message"]=(address,args)
+ package=types.ModuleType("pythonosc")
+ udp=types.ModuleType("pythonosc.udp_client")
+ udp.SimpleUDPClient=FakeClient
+ monkeypatch.setitem(sys.modules,"pythonosc",package)
+ monkeypatch.setitem(sys.modules,"pythonosc.udp_client",udp)
+ result=drivers.OscUdpDriver().execute(d,"send",{"address":"/console/mute","args":[1,0]},True)
+ assert calls["destination"]==("192.0.2.20",9000)
+ assert calls["message"]==("/console/mute",[1,0])
+ assert result["delivery"]=="unconfirmed_udp_send"
+
+
+def test_midi_sends_to_only_the_configured_output(monkeypatch):
+ d=drivers.DeviceConfig.parse({
+  "id":"midi-out","domain":"pro-av","driver":"midi","endpoint":"USB MIDI Interface",
+  "settings":{"allow_writes":True,"message_allowlist":["control_change"]}
+ })
+ calls={}
+ class FakeMessage:
+  def __init__(self,kind,**fields): calls["message"]=(kind,fields)
+ class FakePort:
+  def send(self,message): calls["sent"]=True
+  def close(self): calls["closed"]=True
+ def open_output(name):
+  calls["port"]=name
+  return FakePort()
+ mido=types.ModuleType("mido")
+ mido.Message=FakeMessage
+ mido.open_output=open_output
+ monkeypatch.setitem(sys.modules,"mido",mido)
+ result=drivers.MidiDriver().execute(d,"send",{"type":"control_change","channel":0,"control":7,"value":100},True)
+ assert calls["port"]=="USB MIDI Interface"
+ assert calls["message"]==("control_change",{"channel":0,"control":7,"value":100})
+ assert calls["sent"] and calls["closed"]
+ assert result["delivery"]=="unconfirmed_local_output"
+
+
+def test_pro_av_configuration_rejects_unsafe_destinations_and_allowlists():
+ with pytest.raises(ValueError,match="OSC endpoint"):
+  drivers.DeviceConfig.parse({"id":"osc","domain":"pro-av","driver":"osc-udp","endpoint":"http://127.0.0.1:9000","settings":{"address_allowlist":["/ok"]}})
+ with pytest.raises(ValueError,match="universe_allowlist"):
+  drivers.DeviceConfig.parse({"id":"art","domain":"pro-av","driver":"artnet","endpoint":"192.0.2.1","settings":{"universe_allowlist":[-1]}})
+ with pytest.raises(ValueError,match="message_allowlist"):
+  drivers.DeviceConfig.parse({"id":"midi","domain":"pro-av","driver":"midi","endpoint":"MIDI OUT","settings":{"message_allowlist":["system_exclusive"]}})
