@@ -47,6 +47,19 @@ docker compose down
 
 To stop without deleting the persistent database volume, do not add `-v`. Back up the named volume before upgrades or migration work.
 
+### File-based Docker secrets
+
+For deployments where credentials should not be passed as environment variables, create a local `secrets\` directory beside `docker-compose.yml` and put one secret per file. Pydantic loads files from `/run/secrets`; filenames are the lowercase setting names (for example `api_access_token`, `openai_api_key`, `mfa_encryption_key`, `smtp_password`, `oidc_client_secret`, `scim_token`, and `reference_gateway_token`). The Compose service mounts this directory read-only. Keep the directory out of Git (it is ignored), restrict host permissions to the deployment account, and back up recovery keys separately. Environment variables retain higher priority if the same setting is also supplied there. For local development, set `NEXORA_SECRETS_DIR` only if you add a custom settings source; the default file location applies inside the Compose container.
+
+Example PowerShell setup:
+
+```powershell
+New-Item -ItemType Directory -Force secrets | Out-Null
+python -c "import secrets,pathlib; pathlib.Path('secrets/api_access_token').write_text(secrets.token_urlsafe(48))"
+# Then remove API_ACCESS_TOKEN from the shell/.env so the mounted file is the source.
+docker compose up -d --build
+```
+
 ## SQLite backup and integrity check
 
 From the repository root on Windows, run:
