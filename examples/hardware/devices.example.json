@@ -1,7 +1,7 @@
 [
   {
     "id": "plc-main",
-    "domain": "iot",
+    "domain": "edge-iot",
     "driver": "modbus-tcp",
     "endpoint": "192.0.2.10",
     "port": 502,
@@ -57,7 +57,7 @@
   },
   {
     "id": "lab-instrument-api",
-    "domain": "lab",
+    "domain": "nanotechnology",
     "driver": "http-json",
     "endpoint": "https://instrument-gateway.example.invalid",
     "timeout_seconds": 5,
