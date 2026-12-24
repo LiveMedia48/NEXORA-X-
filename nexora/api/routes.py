@@ -140,6 +140,17 @@ def invoke_external_bridge(provider: str, payload: BridgeRequest) -> dict[str, o
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
+def _authorize_hardware_workspace(device_id: str, principal: dict[str, object]) -> None:
+    if principal.get("role") == "admin":
+        return
+    from nexora.hardware.drivers import configured_devices
+    workspace_id = str(principal.get("workspace_id", "default"))
+    device = next((item for item in configured_devices() if item.device_id == device_id), None)
+    if device is None or device.workspace_id != workspace_id:
+        # Hide devices owned by another workspace.
+        raise HTTPException(status_code=404, detail="Hardware device not found")
+
+
 class HardwareOperationInput(APIInput):
     operation: str = Field(min_length=1, max_length=48)
     payload: dict[str, object] = Field(default_factory=dict)
@@ -147,10 +158,14 @@ class HardwareOperationInput(APIInput):
 
 
 @router.get("/hardware/devices", tags=["hardware"])
-def list_hardware_devices() -> dict[str, object]:
+def list_hardware_devices(request: Request) -> dict[str, object]:
     from nexora.hardware.drivers import device_status
+    principal = getattr(request.state, "principal", {})
     try:
         items = device_status()
+        if principal.get("role") != "admin":
+            workspace_id = str(principal.get("workspace_id", "default"))
+            items = [item for item in items if item["workspace_id"] == workspace_id]
     except (ValueError, RuntimeError) as exc:
         raise HTTPException(status_code=503, detail="Hardware configuration is invalid") from exc
     return {"count": len(items), "items": items,
@@ -158,8 +173,9 @@ def list_hardware_devices() -> dict[str, object]:
 
 
 @router.get("/hardware/devices/{device_id}/capabilities", tags=["hardware"])
-def get_hardware_capabilities(device_id: str) -> dict[str, object]:
+def get_hardware_capabilities(device_id: str, request: Request) -> dict[str, object]:
     from nexora.hardware.drivers import HardwareError, device_capabilities
+    _authorize_hardware_workspace(device_id, getattr(request.state, "principal", {}))
     try:
         return device_capabilities(device_id)
     except KeyError as exc:
@@ -171,8 +187,9 @@ def get_hardware_capabilities(device_id: str) -> dict[str, object]:
 
 
 @router.post("/hardware/devices/{device_id}/health", tags=["hardware"])
-def check_hardware_device(device_id: str) -> dict[str, object]:
+def check_hardware_device(device_id: str, request: Request) -> dict[str, object]:
     from nexora.hardware.drivers import HardwareError, device_health
+    _authorize_hardware_workspace(device_id, getattr(request.state, "principal", {}))
     try:
         return device_health(device_id)
     except KeyError as exc:
@@ -192,6 +209,7 @@ def execute_hardware_operation(device_id: str, payload: HardwareOperationInput,
     principal = getattr(request.state, "principal", {})
     if principal.get("role") not in {"admin", "operator"}:
         raise HTTPException(status_code=403, detail="operator role required")
+    _authorize_hardware_workspace(device_id, principal)
     try:
         result = execute_device(device_id, payload.operation, payload.payload,
                                 approved=payload.approved)
