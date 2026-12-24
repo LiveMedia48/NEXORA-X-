@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.34.0
+
+- Added workspace ownership to physical hardware device configuration and enforced workspace-level inventory and operation isolation.
+- Tightened physical write controls with Modbus register/coil ranges, SCPI voltage/current ceilings and separate output-enable permission.
+- Completed production Docker extras for hardware transports, SAML, SQLCipher and OpenTelemetry; CI smoke-tests all runtime imports and optional serial passthrough.
+- Added integration coverage for hardware API access control and all 14 catalog domains.
+
+# Changelog
+
 ## 0.33.0
 
 - Added physical hardware transport drivers for Modbus TCP, SCPI/TCP, MQTT, OPC UA, serial JSON, HTTPS JSON and vendor SDK plugins, with operator-configured inventory, capability and health APIs.
