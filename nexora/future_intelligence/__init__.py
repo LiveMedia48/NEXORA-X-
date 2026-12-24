@@ -1,0 +1,1 @@
+"""Future technology intelligence package."""
