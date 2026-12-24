@@ -43,7 +43,7 @@ def test_patent_metadata_and_cautious_assessment():
         "Example invention", "IN", "2020-02-29", "granted", "Example Labs",
         "https://example.org/patent", grant_number="IN12345",
     )
-    assert patent["estimated_expiry_date"] == "2040-02-28"
+    assert patent["estimated_expiry_date"] == "2040-02-29"
     assessment = assess_patent(patent)
     assert assessment["freedom_to_operate"] == "not_assessed"
     assert assessment["status_signal"] == "specialist_review_required"
