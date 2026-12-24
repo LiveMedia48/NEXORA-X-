@@ -12,7 +12,7 @@ from nexora.config import settings
 from nexora.storage.sqlite import store
 
 
-PROVIDERS = ("openai", "anthropic", "gemini", "ollama", "local")
+PROVIDERS = ("openai", "anthropic", "gemini", "ollama", "openai-compatible", "local")
 
 
 def _secret_configured(value: Any) -> bool:
@@ -31,6 +31,10 @@ def provider_registry() -> list[dict[str, Any]]:
         "openai": _secret_configured(settings.openai_api_key),
         "anthropic": _secret_configured(settings.anthropic_api_key),
         "gemini": _secret_configured(settings.google_ai_api_key),
+        "openai-compatible": bool(
+            __import__("os").getenv("NEXORA_OPENAI_COMPAT_BASE_URL", "").strip()
+            and __import__("os").getenv("NEXORA_OPENAI_COMPAT_MODEL", "").strip()
+        ),
     }
     models = {
         "local": "echo-v1",
@@ -38,12 +42,13 @@ def provider_registry() -> list[dict[str, Any]]:
         "openai": "gpt-4.1-mini",
         "anthropic": settings.anthropic_model,
         "gemini": settings.google_ai_model,
+        "openai-compatible": __import__("os").getenv("NEXORA_OPENAI_COMPAT_MODEL", "not-configured"),
     }
     return [{
         "provider": name,
         "model": models[name],
         "configured": configured[name],
-        "kind": "demo" if name == "local" else ("local" if name == "ollama" else "cloud"),
+        "kind": "demo" if name == "local" else ("local" if name in {"ollama", "openai-compatible"} else "cloud"),
         "credential_source": "none" if name == "local" else (
             "local service configuration" if name == "ollama" else "server environment"
         ),
