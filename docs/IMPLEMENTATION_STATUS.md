@@ -1,68 +1,39 @@
 # NEXORA-X implementation status
 
-Last updated: 2026-12-24 · Package version: 0.48.0
+Last updated: 2026-12-24 · Package version: 0.49.0
 
 This page describes the actual behavior present in the repository. "Implemented" means a local function or API exists and is covered by automated tests; it does not imply a live connection to external equipment or a certified engineering model.
 
-## Added in 0.38.0–0.41.0 — implementation present; automated verification pending
+## Verified software implementation baseline (0.38.0–0.48.0)
 
-The following code and APIs have been added after the last fully documented baseline. Automated tests were intentionally deferred; these items must not be interpreted as CI-verified or production-certified until the pending test and integration pass is completed.
+The following modules and API workflows are implemented in the repository and covered by automated regression tests. CI verification is not a substitute for live provider credentials, real devices, independent safety certification or browser-based acceptance testing.
 
-- OpenAI-compatible chat-completions provider for operator-configured local and hosted endpoints. Public endpoints require HTTPS; plain HTTP is loopback-only; redirects are blocked; response size is bounded. Configuration does not prove endpoint reachability.
-- Append-only, user-scoped knowledge graph entities and relations with one-hop subgraph retrieval. Uses existing SQLite research-note storage, not a dedicated graph database.
-- SQLite-backed vector retrieval using caller-supplied embeddings and exact cosine similarity, bounded to 5,000 indexed records per search. No embedding model or approximate-nearest-neighbour engine is bundled.
-- Continuous-time linear state-space simulator using explicit Euler integration, bounded dimensions and steps. It is a numerical model primitive, not a validated solver or safety-critical controller.
-- Workspace-scoped research source records with URL/publisher provenance, SHA-256 content fingerprints, claims linked to evidence, and append-only administrator assessments. URLs are recorded but not crawled; assessments are human review records, not automated fact verification.
+- **AI providers and agents:** local echo, Ollama, OpenAI, Anthropic, Gemini and OpenAI-compatible chat providers; provider-neutral text embeddings; bounded function calling with a five-call ceiling, allow-listed tools, audit events and policy controls. Native provider HTTP requests use bounded responses, disabled redirects and explicit timeouts.
+- **Knowledge and memory:** explicit append-only user memory with lexical recall and provenance; workspace-scoped knowledge graph; SQLite exact cosine vector retrieval and optional Qdrant REST backend. Qdrant remains an operator-managed service.
+- **Research and future intelligence:** workspace-scoped evidence sources and claims, append-only administrator assessments, Crossref/arXiv discovery and explicit publication import with connector provenance; maturity/evidence-gated technology evolution and conservative patent triage.
+- **Simulation and digital twins:** bounded linear state-space simulation, saved digital-twin snapshots and read-only state-vector simulation. Numerical outputs are not certified safety models and do not control hardware.
+- **Hardware and Pro AV:** generic industrial/network transports, Bluetooth LE/Classic, USB HID/serial, UVC capture, OS audio metering and OSC/Art-Net/sACN/MIDI output; two-person approval records for physical writes. Discovery is passive by default and hardware writes remain approval-gated.
+- **Security and operations:** workspace isolation, user/session lifecycle, MFA, OIDC/SAML/SCIM integrations, API rate limits, optional Redis distributed limiting, optional PostgreSQL task queue, SQLCipher, Vault KV v2, audit events, OTLP export, health/readiness endpoints and verified SQLite backup/restore.
+- **Dashboard:** authenticated controls for AI registry/evaluations, provider-backed tool agents, memory, knowledge graph, vector memory, research evidence/discovery, future technology/patents, digital-twin simulation, hardware inventory and approvals. API regression tests cover these workflows; a separate browser-driven dashboard acceptance suite is not part of the CI matrix.
+- **Signed extension execution:** OCI sandbox with digest-pinned image, no network, read-only artifact mount, dropped capabilities, no-new-privileges, resource limits and bounded I/O. Version 0.49 adds the explicit host-side capability broker described below.
 
-## Added in 0.42.0 — implementation present; automated verification pending
+### Verified release and deployment boundaries
 
-- Optional `nexora-extension-run` CLI for signed extensions in Docker/Podman containers with a digest-pinned preloaded image, no network, read-only mounts, dropped Linux capabilities, no-new-privileges, unprivileged UID, CPU/memory/PID/time limits and bounded JSON I/O. The optional stdio JSON-lines capability broker mediates explicitly granted memory, research, simulation, AI-inference and read-only hardware-inventory methods; outbound networking and physical writes remain unavailable to extensions. The OCI runtime and host kernel remain trusted; in-process vendor drivers are not sandboxed by this runner.
-- Dashboard panels are wired to the authenticated APIs for knowledge graph, research sources/claims, vector retrieval and state-space simulation. OpenAI-compatible gateway is selectable in the AI panel.
-- Research source detail endpoint returns the stored evidence excerpt to authorized workspace members.
+- The 0.48.0 CI matrix passed on Python 3.11/3.12/3.13, Windows, container build/smoke, Redis, PostgreSQL queue, SQLCipher and the 14-domain reference-gateway integration; the security workflow passed.
+- Live provider reachability and quality require operator credentials and model access. Crossref/arXiv reachability requires external service availability. Qdrant requires a separately provisioned, secured and backed-up service.
+- Hardware transports require exact device models, manufacturer protocols, register maps, firmware and hardware-in-the-loop validation. Reference gateway results are explicitly simulation-only.
+- Patent-office ingestion requires approved authoritative data access. Legal status and freedom-to-operate require authoritative register verification and qualified legal review.
+- OCI extension execution requires a digest-pinned preloaded image and installed Docker/Podman runtime. The OCI runtime and host kernel remain trusted components.
 
-Automated tests for these newest additions are pending. The existence of the code and dashboard controls does not imply that an OCI image, external AI endpoint, embedding model or physical device is configured.
+## Added in 0.49.0 — implementation present; automated verification passed
 
-## Added in 0.43.0–0.44.0 — implementation present; automated verification pending
+- Signed OCI extensions can use an explicit stdio JSON-lines host capability broker. Each per-run grant must be declared in the signed manifest; the verified artifact is copied to a staging directory and rehashed before the host-owned SDK is injected.
+- Brokered methods cover user-scoped knowledge recall/write, workspace-scoped research source read, bounded state-space simulation, workspace-scoped policy-routed AI inference, read-only hardware inventory and pending two-person hardware approval requests.
+- Hardware approval requests require an active, verified workspace operator or administrator, validate the configured device and operation allow-list, reject secret-like payload keys, expire after 15 minutes and create a pending approval only. A different workspace administrator must review it; no physical command is executed by the extension.
+- Outbound networking and direct hardware writes remain unavailable to extensions. The runner caps input/output, RPC line and total sizes, 50 broker calls, one hardware approval request per run and wall-clock execution time.
+- The 0.49 code CI passed on Python 3.11/3.12/3.13, Windows, container build/smoke, Redis, PostgreSQL queue, SQLCipher and the 14-domain reference-gateway integration; the security workflow passed.
 
-- Provider-neutral text embeddings for OpenAI, Ollama, Gemini and OpenAI-compatible embeddings endpoints. Text ingest and query APIs connect these embeddings to named per-user vector indexes. The default backend remains exact SQLite cosine similarity; this is not an ANN-scale vector database. Provider calls transmit text externally or to the configured local model.
-- Bounded model-driven function calling is now implemented for OpenAI Responses, Anthropic Messages, Gemini, Ollama chat and OpenAI-compatible Chat Completions. The runtime retains the five-call ceiling, allow-listed tools, excludes approval-required physical actions, records audit events, and disables redirects/bounds provider response sizes.
-- Dashboard controls expose multi-provider AI tool-agent runs, safe tool discovery, and provider-backed vector ingest/search.
-
-Automated tests for these newest additions are pending. Provider compatibility, model availability, embedding dimensions and costs still require deployment-level verification.
-
-## Added in 0.45.0 — implementation present; automated verification pending
-
-- Vector memory now supports SQLite exact search by default and an optional operator-managed Qdrant REST backend. Qdrant collections are partitioned by named index, dimensions and embedding provider/model, with owner filters on every search. Qdrant must be provisioned, secured and backed up separately.
-- Text vector documents now record their embedding provider/model. Text queries are rejected when the selected embedding provider/model does not match the named index, preventing silent comparisons across incompatible vector spaces. Manually supplied vectors remain available through the explicit vector API.
-- Saved digital-twin snapshots can supply a `state_vector` to the state-space simulator; simulation is read-only and does not update the saved snapshot or control hardware.
-- Dashboard includes the multi-provider AI tool-agent panel. Ollama and OpenAI-compatible providers use their respective chat tool-call protocols with the same safe-tool allow-list and call ceiling.
-
-Automated tests for these newest additions remain pending.
-
-## Added in 0.46.0 — implementation present; automated verification pending
-
-- Dashboard now exposes personal memory create/list/recall, evidence-gated technology evolution, future roadmap/technology transitions, patent record triage, AI model registry/evaluation, and the previously added graph/vector/research/simulation controls.
-- Corrected memory list ownership to match the user ID used by memory creation and recall.
-
-Automated dashboard and API regression tests for the newest additions are pending.
-
-## Added after 0.47.0 — implementation present; automated verification pending
-
-- Added bounded Crossref and arXiv publication discovery through fixed HTTPS API endpoints, with redirect blocking, response-size limits, normalized bibliographic metadata and abstracts.
-- Added explicit import of a selected publication into the workspace-scoped research evidence registry, preserving connector provenance.
-- Added dashboard search/import controls. Search results remain unverified references until human review; no claim is automatically marked scientifically valid.
-
-Automated tests for this discovery connector and its dashboard integration remain pending.
-
-## Added in 0.48.0 — implementation present; verification status
-
-- Crossref and arXiv discovery use fixed HTTPS endpoints, disabled redirects, 2 MiB response caps, bounded query/result limits and normalized source metadata. XML DTD/entity declarations are rejected.
-- Selected search results can be imported into the workspace evidence registry with Crossref/arXiv provenance. AI tool agents can invoke the same connectors through a read-only tool capped at five results; inputs are validated again inside the tool handler.
-- Native OpenAI, Anthropic, Gemini and Ollama generation requests use a shared bounded HTTP client with redirects disabled, explicit timeouts, prompt/model validation and sanitized errors.
-- Administrator-only provider probes make one fixed minimal generation request, record latency/error class and do not return generated output. Provider probes may incur API usage charges.
-- Added deterministic tests for Crossref/arXiv normalization and parsing, Qdrant request contracts, provider transport and AI tool-agent publication search.
-
-The 0.48.0 release CI run passed the configured Linux/Python, Windows, container, Redis, PostgreSQL queue and SQLCipher jobs. Live Crossref/arXiv service reachability, provider credentials/model access and live Qdrant availability remain deployment checks.
+Live extension execution still depends on an operator-provisioned digest-pinned OCI image and installed Docker/Podman runtime. Actual vendor hardware operations still require real devices, vendor-specific profiles and separate two-person approval.
 
 ## Implemented and testable locally
 

@@ -6,7 +6,7 @@ Created by **Mani Thrissur 48** · GitHub: [@LiveMedia48](https://github.com/Liv
 
 NEXORA-X is a modular platform for researching and integrating emerging technologies: AI, AGI research, autonomous agents, robotics, quantum computing, cybersecurity, biotechnology, spatial computing, digital twins, brain-computer interfaces, edge AI/IoT, advanced materials, future energy, space technology and advanced computing.
 
-> **Version: 0.48.0.** The repository contains a runnable FastAPI backend, browser dashboard, SQLite persistence, durable agent task history, a permission-gated local tool runtime, optional bearer-token API protection, Ollama/OpenAI/Anthropic/Gemini and OpenAI-compatible AI adapters, digital-twin history, dependency-aware agent workflow DAGs with bounded parallel execution, research calculators across multiple technology domains, secure Docker deployment and automated CI tests.
+> **Version: 0.49.0.** The repository contains a runnable FastAPI backend, browser dashboard, SQLite persistence, durable agent task history, a permission-gated local tool runtime, optional bearer-token API protection, Ollama/OpenAI/Anthropic/Gemini and OpenAI-compatible AI adapters, digital-twin history, dependency-aware agent workflow DAGs with bounded parallel execution, research calculators across multiple technology domains, secure Docker deployment and automated CI tests.
 
 ## Current features
 
@@ -410,3 +410,8 @@ Research discovery, AI provider connectivity and safer provider transport are in
 
 - Signed OCI extensions can optionally use an explicit host-side capability broker for workspace memory/research, bounded simulation, AI inference, read-only hardware inventory and pending two-person hardware approval requests. Physical write execution and arbitrary outbound networking remain unavailable to extension processes. See [extension sandbox and broker](docs/EXTENSION_SANDBOX.md).
 
+
+
+## 0.49.0
+
+Signed OCI extensions can now call a small, explicitly granted set of NEXORA-X host capabilities through a bounded JSON-lines broker. Hardware write requests only create pending two-person approvals; no extension can directly execute a physical write. See [extension sandbox and capability broker](docs/EXTENSION_SANDBOX.md).

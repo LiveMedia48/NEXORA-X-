@@ -1,3 +1,13 @@
+## [0.49.0] - 2026-12-24
+
+- Added an explicit host-side JSON-lines capability broker for signed OCI extensions.
+- Added per-execution grants that must be declared in the signed manifest; the runner exposes no container network or host filesystem.
+- Added brokered workspace memory read/write, research source read, bounded state-space simulation, policy-routed AI inference, and read-only hardware inventory.
+- Added a hardware approval request method for active verified workspace operators/admins. It creates a pending two-person approval record only; extensions cannot approve or execute hardware writes.
+- Added one hardware approval request per extension run, strict workspace scoping, secret-key rejection and bounded RPC message/call/timeout limits.
+- Added an injected SDK and verified staging-copy rehash before extension execution.
+- Added regression coverage for broker grants, tenant scoping, operator role enforcement, approval request safety and JSON-lines protocol handshake.
+
 ## [0.48.0] - 2026-12-24
 
 - Added Crossref and arXiv publication discovery with bounded HTTPS requests, redirect blocking, DTD/entity rejection and normalized metadata.
