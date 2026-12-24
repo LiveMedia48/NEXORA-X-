@@ -191,3 +191,18 @@ Supported drivers: `modbus-tcp`, `scpi-tcp`, `mqtt`, `opcua`, `serial-json`, `ht
 Install the SAML extra (`python -m pip install -e ".[saml]"`), configure the IdP entity ID, HTTPS SSO URL and X.509 signing certificate, then set the SP entity ID and exact ACS URL. Set `SESSION_SECRET` to a persistent random value of at least 32 characters. Publish `GET /api/v1/auth/saml/metadata` to the IdP and register `POST /api/v1/auth/saml/acs` as the assertion consumer endpoint. The login entry point is `GET /api/v1/auth/saml/login`.
 
 The SP requires signed SAML responses and assertions, rejects unsolicited responses, binds the ACS response to the initiating request ID and requires a verified-email attribute unless the operator explicitly sets `SAML_TRUST_IDP_EMAIL_VERIFICATION=true`. The IdP certificate must be rotated deliberately with the identity-provider configuration. Production requires HTTPS. SAML MFA is honored only when the configured `SAML_MFA_ATTRIBUTE` contains a truthy value. SAML account provisioning uses the configured default workspace and viewer role; local MFA enforcement remains active.
+
+
+## Optional live database encryption with SQLCipher
+
+The container image installs the SQLCipher runtime. Set `DATABASE_ENCRYPTION_KEY` to a random secret of at least 32 characters and provide the same key to every API and worker process (prefer a mounted secret file named `database_encryption_key`). Losing or changing this key makes the encrypted databases unreadable.
+
+For an existing plaintext installation, stop every API and worker first, take and verify a separate backup, then run the one-time migration command in an environment with SQLCipher installed and the key set:
+
+```powershell
+python -m pip install -e ".[sqlcipher]"
+$env:DATABASE_ENCRYPTION_KEY = "replace-with-a-long-random-secret"
+nexora-db-encrypt --database-path "data/nexora.db"
+```
+
+The migration converts the central identity database and each existing workspace database in place using a verified temporary encrypted copy. Do not run it while the application is active. The same key must be used by backup/restore utilities. SQLCipher is optional; without the key, the application continues to use standard SQLite. Backups should still be stored on encrypted, access-controlled storage.
