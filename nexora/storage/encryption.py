@@ -19,31 +19,36 @@ def encrypt_database_file(path: Path, key: str) -> dict[str, object]:
     try: import sqlcipher3
     except ImportError as exc: raise RuntimeError("Install SQLCipher with pip install -e '.[sqlcipher]'") from exc
     temporary=path.with_name(f".{path.name}.{uuid4().hex}.sqlcipher")
-    source=None
+    source=None; target=None
     try:
-        # Open the legacy plaintext database through SQLCipher's empty-key mode,
-        # then export into a separately keyed attached database. Python's stdlib
-        # sqlite3 backup API rejects SQLCipher connection objects.
-        source=sqlcipher3.connect(str(path),timeout=5)
-        source.execute("PRAGMA key = ''")
-        source.execute("SELECT count(*) FROM sqlite_master").fetchone()
-        source.execute("PRAGMA cipher_memory_security = ON")
-        escaped_path=str(temporary).replace("'","''")
+        source=plain_sqlite.connect(str(path),timeout=5)
+        target=sqlcipher3.connect(str(temporary),timeout=5)
         hex_key=key.encode("utf-8").hex()
-        source.execute(f"ATTACH DATABASE '{escaped_path}' AS encrypted KEY \"x'{hex_key}'\"")
-        source.execute("SELECT sqlcipher_export('encrypted')")
-        source.execute("DETACH DATABASE encrypted")
+        target.execute(f"PRAGMA key = \\\"x'{hex_key}'\\\"")
+        target.execute("PRAGMA cipher_memory_security = ON")
+        # Use sqlite3.iterdump: backup() rejects connections from different C extensions.
+        target.executescript("\n".join(source.iterdump()))
+        user_version=int(source.execute("PRAGMA user_version").fetchone()[0])
+        application_id=int(source.execute("PRAGMA application_id").fetchone()[0])
+        target.execute(f"PRAGMA user_version = {user_version}")
+        target.execute(f"PRAGMA application_id = {application_id}")
+        target.commit()
+        check=target.execute("PRAGMA integrity_check").fetchone()
+        violations=target.execute("PRAGMA foreign_key_check").fetchall()
+        if not check or check[0]!="ok" or violations: raise RuntimeError("SQLCipher integrity validation failed")
+        target.close(); target=None
         source.close(); source=None
         verify=sqlcipher3.connect(str(temporary))
         try:
-            verify.execute(f"PRAGMA key = \"x'{hex_key}'\"")
-            check=verify.execute("PRAGMA integrity_check").fetchone()
-            if not check or check[0]!="ok": raise RuntimeError(f"SQLCipher verification failed for {path.name}")
+            verify.execute(f"PRAGMA key = \\\"x'{hex_key}'\\\"")
             verify.execute("SELECT count(*) FROM sqlite_master").fetchone()
+            check=verify.execute("PRAGMA integrity_check").fetchone()
+            if not check or check[0]!="ok": raise RuntimeError("Encrypted database could not be reopened")
         finally: verify.close()
         os.replace(temporary,path)
         return {"path":str(path),"encrypted":True,"size_bytes":path.stat().st_size}
     except Exception:
+        if target is not None: target.close()
         if source is not None: source.close()
         temporary.unlink(missing_ok=True)
         raise
