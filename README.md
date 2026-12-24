@@ -6,7 +6,7 @@ Created by **Mani Thrissur 48** · GitHub: [@LiveMedia48](https://github.com/Liv
 
 NEXORA-X is a modular platform for researching and integrating emerging technologies: AI, AGI research, autonomous agents, robotics, quantum computing, cybersecurity, biotechnology, spatial computing, digital twins, brain-computer interfaces, edge AI/IoT, advanced materials, future energy, space technology and advanced computing.
 
-> **Version: 0.36.0.** The repository contains a runnable FastAPI backend, browser dashboard, SQLite persistence, durable agent task history, a permission-gated local tool runtime, optional bearer-token API protection, Ollama/OpenAI/Anthropic/Gemini AI adapters, digital-twin history, dependency-aware agent workflow DAGs with bounded parallel execution, research calculators across multiple technology domains, secure Docker deployment and automated CI tests.
+> **Version: 0.41.0.** The repository contains a runnable FastAPI backend, browser dashboard, SQLite persistence, durable agent task history, a permission-gated local tool runtime, optional bearer-token API protection, Ollama/OpenAI/Anthropic/Gemini and OpenAI-compatible AI adapters, digital-twin history, dependency-aware agent workflow DAGs with bounded parallel execution, research calculators across multiple technology domains, secure Docker deployment and automated CI tests.
 
 ## Current features
 
@@ -348,3 +348,22 @@ NEXORA-X includes configurable Bluetooth Classic/BLE, USB serial/HID, Wi-Fi/Ethe
 ### Local hardware discovery
 
 Use `nexora-hardware-discover --json` to list local network interfaces, serial ports, USB HID devices and OS audio devices without sending commands. BLE advertisement scanning (`--scan-bluetooth`) and video capture-device identification (`--probe-video`) are separate explicit options. See [Universal Hardware Connectivity](docs/UNIVERSAL_HARDWARE_CONNECTIVITY.md).
+
+
+## Recent implementation additions (0.38.0–0.41.0)
+
+- OpenAI-compatible inference gateways (local and hosted), with endpoint transport restrictions.
+- Persistent user-scoped knowledge graph and caller-supplied vector retrieval.
+- Bounded linear state-space simulation for digital-twin modelling.
+- Workspace research source provenance and human-reviewed evidence claims.
+
+See [implementation status](docs/IMPLEMENTATION_STATUS.md) and the focused
+guides: [OpenAI-compatible provider](docs/OPENAI_COMPATIBLE_PROVIDER.md),
+[knowledge graph/vector memory](docs/KNOWLEDGE_GRAPH_VECTOR_MEMORY.md),
+[state-space simulation](docs/STATE_SPACE_SIMULATION.md), and
+[research evidence](docs/RESEARCH_EVIDENCE.md).
+
+**Verification note:** Automated tests for these newest additions are pending.
+Their presence in the repository does not imply that external providers are
+configured, that embeddings are generated, that simulation models are
+validated, or that hardware has been connected.

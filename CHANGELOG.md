@@ -1,3 +1,13 @@
+## [0.41.0] - 2026-12-24
+
+- Added configurable OpenAI-compatible chat-completions adapter for local inference servers and hosted gateways, with HTTPS/loopback policy, redirect blocking and bounded responses.
+- Added owner-scoped append-only knowledge graph entities/relations and one-hop subgraph API.
+- Added SQLite-backed caller-supplied vector memory with exact cosine similarity search; embedding generation remains pluggable.
+- Added bounded continuous-time linear state-space simulation using explicit Euler integration; no hardware actuation.
+- Added workspace-scoped research source provenance, content fingerprints, linked claims and administrator-reviewed assessments.
+- Added documentation describing capability boundaries and external integration requirements.
+- Automated tests for these newly added modules are pending and are not represented as passing.
+
 ## [0.37.0] - 2026-12-24
 
 - Add workspace-scoped explicit memory storage and lexical recall with provenance.
