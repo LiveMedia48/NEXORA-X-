@@ -78,8 +78,23 @@ class DeviceConfig:
                 port = parsed.port
             if port is None:
                 raise ValueError("TCP hardware port is required")
-        if driver == "serial-json" and not endpoint.startswith(("/dev/", "COM")):
-            raise ValueError("Serial endpoint must be an explicit /dev path or COM port")
+        if driver == "serial-json":
+            if not endpoint.startswith(("/dev/", "COM")):
+                raise ValueError("Serial endpoint must be an explicit /dev path or COM port")
+            baud = options.get("baudrate", 115200)
+            if not isinstance(baud, int) or isinstance(baud, bool) or not 300 <= baud <= 4_000_000:
+                raise ValueError("Serial baudrate must be between 300 and 4000000")
+        if driver == "mqtt":
+            parsed = urlparse(endpoint)
+            if parsed.scheme not in {"mqtt", "mqtts"} or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
+                raise ValueError("MQTT endpoint must use mqtt:// or mqtts:// without embedded credentials")
+        if driver == "opcua":
+            parsed = urlparse(endpoint)
+            if parsed.scheme != "opc.tcp" or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
+                raise ValueError("OPC UA endpoint must use opc.tcp:// without embedded credentials")
+            nodes = options.get("node_allowlist", [])
+            if not isinstance(nodes, list) or len(nodes) > 512 or any(not isinstance(n, str) or not _NODE.fullmatch(n) for n in nodes):
+                raise ValueError("OPC UA node_allowlist must contain at most 512 valid node IDs")
         if driver == "http-json":
             parsed = urlparse(endpoint)
             if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
@@ -249,6 +264,13 @@ class MqttDriver:
         client = self._client(d)
         client.connect(parsed.hostname, parsed.port or (8883 if parsed.scheme == "mqtts" else 1883), int(d.timeout_seconds))
         client.loop_start()
+        deadline=time.monotonic()+d.timeout_seconds
+        while not client.is_connected() and time.monotonic()<deadline:
+            time.sleep(0.02)
+        if not client.is_connected():
+            client.loop_stop()
+            client.disconnect()
+            raise HardwareError("MQTT broker did not complete the connection handshake")
         return client
     def health(self, d):
         client = self._connect(d)
@@ -338,15 +360,23 @@ class HttpJsonDriver:
 class PluginDriver:
     """Vendor drivers register via the nexora.hardware.drivers entry-point group."""
     def __init__(self):
-        self._plugins={}
-        for entry in importlib.metadata.entry_points(group="nexora.hardware.drivers"):
-            if entry.name in self._plugins: raise RuntimeError("Duplicate hardware driver plugin")
-            factory=entry.load()
-            self._plugins[entry.name]=factory()
+        self._plugins=None
+        self._lock=threading.Lock()
+    def _load(self):
+        with self._lock:
+            if self._plugins is None:
+                plugins={}
+                for entry in importlib.metadata.entry_points(group="nexora.hardware.drivers"):
+                    if entry.name in plugins: raise HardwareError("Duplicate hardware driver plugin")
+                    factory=entry.load()
+                    plugins[entry.name]=factory()
+                self._plugins=plugins
+        return self._plugins
     def _get(self,d):
         name=str(d.settings.get("plugin",""))
-        if name not in self._plugins: raise HardwareError("Configured vendor hardware plugin is not installed")
-        return self._plugins[name]
+        plugins=self._load()
+        if name not in plugins: raise HardwareError("Configured vendor hardware plugin is not installed")
+        return plugins[name]
     def health(self,d): return self._get(d).health(d)
     def capabilities(self,d): return self._get(d).capabilities(d)
     def execute(self,d,operation,payload,approved): return self._get(d).execute(d,operation,payload,approved)
