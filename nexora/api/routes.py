@@ -1938,7 +1938,6 @@ def probe_ai_provider(payload: AIProviderProbeInput, request: Request) -> dict[s
     """Perform one explicit minimal generation request to verify provider reachability."""
     from time import perf_counter
     from datetime import datetime, timezone
-    from nexora.ai.providers import get_provider
     from nexora.security.audit import audit_log
     from nexora.ai.governance import _record_runtime_event
 
