@@ -10,6 +10,8 @@ from urllib.parse import urlparse
 
 import httpx
 
+from nexora.config import settings
+
 
 PROVIDERS: dict[str, dict[str, object]] = {
     "robotics": {"env": "ROBOTICS", "operations": ("health", "capabilities", "submit", "telemetry")},
@@ -33,11 +35,26 @@ class BridgeError(RuntimeError):
     """A safe, user-displayable bridge failure."""
 
 
+def _configured_value(provider: str, suffix: str) -> str:
+    spec = PROVIDERS.get(provider)
+    if spec is None:
+        raise ValueError("Unsupported bridge provider")
+    env_name = f"NEXORA_BRIDGE_{spec['env']}_{suffix.upper()}"
+    # Explicit process environment values override the .env-backed settings.
+    raw = os.getenv(env_name)
+    if raw is not None:
+        return raw.strip()
+    value = getattr(settings, f"bridge_{str(spec['env']).lower()}_{suffix.lower()}", None)
+    if hasattr(value, "get_secret_value"):
+        value = value.get_secret_value()
+    return str(value or "").strip()
+
+
 def _base_url(provider: str) -> str | None:
     spec = PROVIDERS.get(provider)
     if spec is None:
         raise ValueError("Unsupported bridge provider")
-    raw = os.getenv(f"NEXORA_BRIDGE_{spec['env']}_URL", "").strip()
+    raw = _configured_value(provider, "URL")
     if not raw:
         return None
     parsed = urlparse(raw)
@@ -47,7 +64,7 @@ def _base_url(provider: str) -> str | None:
             or not hostname or parsed.username or parsed.password
             or parsed.query or parsed.fragment):
         raise ValueError("Bridge URL must use HTTPS (HTTP is allowed only for loopback)")
-    if not local and not os.getenv(f"NEXORA_BRIDGE_{spec['env']}_TOKEN", "").strip():
+    if not local and not _configured_value(provider, "TOKEN"):
         raise ValueError("Remote bridge requires a bearer token")
     return raw.rstrip("/")
 
@@ -63,8 +80,7 @@ def bridge_status() -> list[dict[str, object]]:
         result.append({
             "provider": provider,
             "configured": configured,
-            "authentication_configured": bool(os.getenv(
-                f"NEXORA_BRIDGE_{spec['env']}_TOKEN", "").strip()),
+            "authentication_configured": bool(_configured_value(provider, "TOKEN")),
             "configuration_error": configuration_error,
             "supported_operations": list(spec["operations"]),
             "hardware_validation": "required" if configured else "not_configured",
@@ -84,7 +100,7 @@ def call_bridge(provider: str, operation: str, payload: dict[str, object] | None
     base = _base_url(provider)
     if not base:
         raise BridgeError(f"{provider} bridge is not configured")
-    token = os.getenv(f"NEXORA_BRIDGE_{spec['env']}_TOKEN", "").strip()
+    token = _configured_value(provider, "TOKEN")
     headers = {"Accept": "application/json", "Content-Type": "application/json"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
