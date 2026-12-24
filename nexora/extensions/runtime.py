@@ -145,7 +145,8 @@ def _container_command(runtime: str, image: str, root: Path, entry: PurePosixPat
         "--user", "65534:65534", "--workdir", "/tmp",
         "--tmpfs", "/tmp:rw,noexec,nosuid,nodev,size=16m",
         "--mount", f"type=bind,src={root},dst=/extension,readonly",
-        image, "python", "-I", "/extension/" + entry.as_posix(),
+        image, "python", "-I", "-c",
+        "import runpy,sys;sys.path.insert(0,'/extension');runpy.run_path('/extension/" + entry.as_posix() + "',run_name='__main__')",
     ]
 
 

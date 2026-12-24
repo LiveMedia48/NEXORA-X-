@@ -6,6 +6,7 @@ protocol on its standard input/output streams.
 """
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from nexora.storage.tenancy import reset_current_workspace, set_current_workspace
@@ -42,7 +43,7 @@ def validate_grants(manifest_capabilities: list[str], grants: list[str] | None,
     if set(selected) & {"read:knowledge", "write:knowledge", "read:research", "read:hardware"}:
         if (not isinstance(workspace_id, str) or not workspace_id.strip()
                 or len(workspace_id) > 64
-                or not __import__("re").fullmatch(r"[A-Za-z0-9_-]{1,64}", workspace_id)):
+                or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", workspace_id)):
             raise ValueError("a valid workspace_id is required for workspace capabilities")
     return sorted(selected)
 
