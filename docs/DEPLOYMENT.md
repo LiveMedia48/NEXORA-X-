@@ -184,3 +184,10 @@ Configure `NEXORA_HARDWARE_DEVICES` as a JSON array in the server environment. E
 ```
 
 Supported drivers: `modbus-tcp`, `scpi-tcp`, `mqtt`, `opcua`, `serial-json`, `http-json`, and separately installed `plugin` drivers. Do not expose device networks directly to public clients. Restrict network egress, use VPN/private network segmentation, and set exact node/topic/register allow-lists. Device write calls require an authenticated admin/operator and explicit approval. Read/write semantics and safe limits must be confirmed against the manufacturer's documentation before use. No device discovery or connection occurs until the operator invokes a health or operation endpoint.
+
+
+## Optional SAML 2.0 single sign-on
+
+Install the SAML extra (`python -m pip install -e ".[saml]"`), configure the IdP entity ID, HTTPS SSO URL and X.509 signing certificate, then set the SP entity ID and exact ACS URL. Set `SESSION_SECRET` to a persistent random value of at least 32 characters. Publish `GET /api/v1/auth/saml/metadata` to the IdP and register `POST /api/v1/auth/saml/acs` as the assertion consumer endpoint. The login entry point is `GET /api/v1/auth/saml/login`.
+
+The SP requires signed SAML responses and assertions, rejects unsolicited responses, binds the ACS response to the initiating request ID and requires a verified-email attribute unless the operator explicitly sets `SAML_TRUST_IDP_EMAIL_VERIFICATION=true`. The IdP certificate must be rotated deliberately with the identity-provider configuration. Production requires HTTPS. SAML MFA is honored only when the configured `SAML_MFA_ATTRIBUTE` contains a truthy value. SAML account provisioning uses the configured default workspace and viewer role; local MFA enforcement remains active.
