@@ -42,3 +42,10 @@ def test_api_access_token_keeps_string_type():
  s=cfg()
  assert load_vault_secrets(s,transport=httpx.MockTransport(handler))==1
  assert isinstance(s.api_access_token,str) and s.api_access_token=="x"*40
+
+def test_database_encryption_key_can_be_loaded_from_vault():
+ def handler(request):
+  return httpx.Response(200,json={"data":{"data":{"DATABASE_ENCRYPTION_KEY":"k"*48}}})
+ s=cfg()
+ assert load_vault_secrets(s,transport=httpx.MockTransport(handler))==1
+ assert s.database_encryption_key.get_secret_value()=="k"*48
