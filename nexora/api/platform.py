@@ -30,7 +30,7 @@ def create_memory(payload: MemoryInput, request: Request) -> dict:
     except ValueError as exc: raise HTTPException(status_code=422, detail=str(exc)) from exc
 @router.get("/memory")
 def get_memories(request: Request, limit: int = Query(default=50, ge=1, le=100)) -> dict:
-    items = list_memories(owner_id=str(_principal(request).get("workspace_id", "")), limit=limit)
+    items = list_memories(owner_id=str(_principal(request).get("user_id", "")), limit=limit)
     return {"count": len(items), "items": items}
 @router.get("/memory/recall")
 def recall_memories(request: Request, q: str = Query(min_length=1, max_length=1000), limit: int = Query(default=10, ge=1, le=50)) -> dict:
