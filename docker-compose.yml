@@ -78,6 +78,7 @@ services:
       - "127.0.0.1:8000:8000"
     volumes:
       - nexora_data:/data
+      - ./secrets:/run/secrets:ro
     security_opt:
       - no-new-privileges:true
     read_only: true
