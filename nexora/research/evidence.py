@@ -87,9 +87,11 @@ def list_sources(*, owner_id: str, limit: int = 100) -> list[dict[str, Any]]:
             for item in records[:bounded]]
 
 
-def create_claim(*, owner_id: str, statement: str,
+def create_claim(*, owner_id: str, created_by: str, statement: str,
                  evidence: list[dict[str, str]]) -> dict[str, Any]:
     owner = _owner(owner_id)
+    if not isinstance(created_by, str) or not created_by.strip() or len(created_by) > 160:
+        raise ValueError("created_by must contain 1 to 160 characters")
     if not isinstance(statement, str) or not statement.strip() or len(statement) > 4000:
         raise ValueError("statement must contain 1 to 4000 characters")
     if not isinstance(evidence, list) or not 1 <= len(evidence) <= 30:
@@ -116,7 +118,7 @@ def create_claim(*, owner_id: str, statement: str,
         "independent_publisher_count": len(publishers),
         "assessment_status": "unreviewed",
         "created_at": datetime.now(timezone.utc).isoformat(),
-        "created_by": owner,
+        "created_by": created_by.strip(),
     }
     store.create_note(
         "Research claim: " + claim["statement"][:160],

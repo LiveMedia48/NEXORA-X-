@@ -29,7 +29,7 @@ def create_memory(payload: MemoryInput, request: Request) -> dict:
     except ValueError as exc: raise HTTPException(status_code=422, detail=str(exc)) from exc
 @router.get("/memory")
 def get_memories(request: Request, limit: int = Query(default=50, ge=1, le=100)) -> dict:
-    items = list_memories(owner_id=str(_principal(request).get("user_id", "")), limit=limit)
+    items = list_memories(owner_id=str(_principal(request).get("workspace_id", "")), limit=limit)
     return {"count": len(items), "items": items}
 @router.get("/memory/recall")
 def recall_memories(request: Request, q: str = Query(min_length=1, max_length=1000), limit: int = Query(default=10, ge=1, le=50)) -> dict:
@@ -158,7 +158,7 @@ class ResearchClaimAssessmentInput(BaseModel):
 def research_register_source(payload: ResearchSourceInput, request: Request) -> dict:
     try:
         return register_source(**payload.model_dump(),
-            owner_id=str(_principal(request).get("user_id", "")))
+            owner_id=str(_principal(request).get("workspace_id", "")))
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
@@ -172,7 +172,8 @@ def research_create_claim(payload: ResearchClaimInput, request: Request) -> dict
     try:
         return create_claim(statement=payload.statement,
             evidence=[item.model_dump() for item in payload.evidence],
-            owner_id=str(_principal(request).get("user_id", "")))
+            owner_id=str(_principal(request).get("workspace_id", "")),
+            created_by=str(_principal(request).get("user_id", "")))
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
@@ -192,7 +193,7 @@ def research_assess_claim(claim_id: str, payload: ResearchClaimAssessmentInput,
     try:
         return assess_claim(claim_id=claim_id, status=payload.status,
             rationale=payload.rationale,
-            owner_id=str(principal.get("user_id", "")),
+            owner_id=str(principal.get("workspace_id", "")),
             reviewer_id=str(principal.get("user_id", "")))
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
