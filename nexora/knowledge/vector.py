@@ -119,6 +119,18 @@ def search(query_vector: list[float], *, owner_id: str, index_name: str = "defau
     if not isinstance(index_name, str) or not index_name.strip() or len(index_name) > 80:
         raise ValueError("index_name must contain 1 to 80 characters")
     bounded = max(1, min(int(limit), 50))
+    backend = os.getenv("NEXORA_VECTOR_BACKEND", "sqlite").strip().lower()
+    if backend not in {"sqlite", "qdrant"}:
+        raise ValueError("NEXORA_VECTOR_BACKEND must be sqlite or qdrant")
+    query = _vector(query_vector)
+    if backend == "qdrant":
+        from nexora.knowledge.qdrant import QdrantVectorStore
+        return QdrantVectorStore().search(
+            owner_id=owner, index_name=index_name.strip(), vector=query,
+            limit=bounded, embedding_provider=embedding_provider,
+            embedding_model=embedding_model,
+        )
+
     candidates = []
     dimensions = None
     for note in store.list_notes():
@@ -129,31 +141,24 @@ def search(query_vector: list[float], *, owner_id: str, index_name: str = "defau
             record = json.loads(note["body"])
             if record.get("index_name", "default") != index_name.strip():
                 continue
-            vector = _vector(record.get("vector", []))
+            stored_vector = _vector(record.get("vector", []))
         except (ValueError, TypeError, KeyError):
             continue
         if dimensions is None:
-            dimensions = len(vector)
-        if len(vector) != dimensions:
+            dimensions = len(stored_vector)
+        if len(stored_vector) != dimensions:
             continue
-        candidates.append((record, vector))
+        candidates.append((record, stored_vector))
         if len(candidates) >= _MAX_DOCUMENTS_SCANNED:
             break
     if not candidates:
         return []
     query = _vector(query_vector, expected_dimensions=dimensions)
-    if os.getenv("NEXORA_VECTOR_BACKEND", "sqlite").strip().lower() == "qdrant":
-        from nexora.knowledge.qdrant import QdrantVectorStore
-        return QdrantVectorStore().search(
-            owner_id=owner, index_name=index_name.strip(), vector=query,
-            limit=bounded, embedding_provider=embedding_provider,
-            embedding_model=embedding_model,
-        )
     query_norm = math.sqrt(sum(item * item for item in query))
     results = []
-    for record, vector in candidates:
-        norm = math.sqrt(sum(item * item for item in vector))
-        score = sum(a * b for a, b in zip(query, vector)) / (query_norm * norm)
+    for record, stored_vector in candidates:
+        norm = math.sqrt(sum(item * item for item in stored_vector))
+        score = sum(a * b for a, b in zip(query, stored_vector)) / (query_norm * norm)
         results.append({
             "document_id": record["document_id"], "index_name": record.get("index_name", "default"),
             "content": record["content"],
@@ -168,7 +173,10 @@ def index_info(*, owner_id: str, index_name: str = "default",
                embedding_provider: str | None = None,
                embedding_model: str | None = None) -> dict[str, Any]:
     owner = _owner(owner_id)
-    if os.getenv("NEXORA_VECTOR_BACKEND", "sqlite").strip().lower() == "qdrant":
+    backend = os.getenv("NEXORA_VECTOR_BACKEND", "sqlite").strip().lower()
+    if backend not in {"sqlite", "qdrant"}:
+        raise ValueError("NEXORA_VECTOR_BACKEND must be sqlite or qdrant")
+    if backend == "qdrant":
         if dimensions is None or not 1 <= dimensions <= 4096:
             raise ValueError("dimensions are required for Qdrant index inspection")
         from nexora.knowledge.qdrant import QdrantVectorStore

@@ -131,12 +131,15 @@ def vector_search(payload: VectorSearchInput, request: Request) -> dict:
     try:
         items = search_vectors(payload.vector,
             owner_id=str(_principal(request).get("user_id", "")),
-            index_name=payload.index_name, limit=payload.limit,
-            embedding_provider=embedded["provider"], embedding_model=embedded["model"])
+            index_name=payload.index_name, limit=payload.limit)
+        info = index_info(owner_id=str(_principal(request).get("user_id", "")),
+                          index_name=payload.index_name, dimensions=len(payload.vector))
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
     return {"count": len(items), "items": items,
-            "retrieval": "exact_cosine_similarity",
+            "retrieval": info["backend"] + "_cosine_similarity",
             "limitations": ["Caller must supply embeddings; no embedding model is bundled.",
                             "SQLite exact search is intended for small indexes, not ANN-scale workloads."]}
 
@@ -258,7 +261,8 @@ def vector_search_text(payload: VectorSearchTextInput, request: Request) -> dict
             raise ValueError("query embedding provider/model must match every document in this named index")
         items = search_vectors(embedded["vector"],
             owner_id=str(_principal(request).get("user_id", "")),
-            index_name=payload.index_name, limit=payload.limit)
+            index_name=payload.index_name, limit=payload.limit,
+            embedding_provider=embedded["provider"], embedding_model=embedded["model"])
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except RuntimeError as exc:

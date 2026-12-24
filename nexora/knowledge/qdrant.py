@@ -186,5 +186,3 @@ class QdrantVectorStore:
                 "embedding_models": models,
                 "has_unlabelled_vectors": bool(count and not models)}
 
-
-qdrant_store = QdrantVectorStore
