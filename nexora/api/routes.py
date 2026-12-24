@@ -141,8 +141,8 @@ def invoke_external_bridge(provider: str, payload: BridgeRequest) -> dict[str, o
 
 
 def _authorize_hardware_workspace(device_id: str, principal: dict[str, object]) -> None:
-    if principal.get("role") == "admin":
-        return
+    # Roles are workspace-scoped. Administrators have elevated privileges only
+    # inside their own workspace; they must not bypass tenant boundaries.
     from nexora.hardware.drivers import configured_devices
     workspace_id = str(principal.get("workspace_id", "default"))
     try:
@@ -173,9 +173,8 @@ def list_hardware_devices(request: Request) -> dict[str, object]:
     principal = getattr(request.state, "principal", {})
     try:
         items = device_status()
-        if principal.get("role") != "admin":
-            workspace_id = str(principal.get("workspace_id", "default"))
-            items = [item for item in items if item["workspace_id"] == workspace_id]
+        workspace_id = str(principal.get("workspace_id", "default"))
+        items = [item for item in items if item["workspace_id"] == workspace_id]
     except (ValueError, RuntimeError) as exc:
         raise HTTPException(status_code=503, detail="Hardware configuration is invalid") from exc
     return {"count": len(items), "items": items,
