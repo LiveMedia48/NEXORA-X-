@@ -111,7 +111,7 @@ def test_ai_inference_capability_uses_provider_policy_without_exposing_secrets(m
     result = dispatch_capability(
         "ai.generate", {"prompt": "summarize the system"},
         granted_capabilities=["ai:inference"], owner_id=None,
-        workspace_id=None,
+        workspace_id="ai-workspace",
     )
     assert result["text"] == "safe result"
     with pytest.raises(PermissionError):

@@ -43,7 +43,7 @@ def validate_grants(manifest_capabilities: list[str], grants: list[str] | None,
     if set(selected) & {"read:knowledge", "write:knowledge", "write:hardware"}:
         if not isinstance(owner_id, str) or not owner_id.strip() or len(owner_id) > 160:
             raise ValueError("owner_id is required for user-scoped knowledge and hardware approval capabilities")
-    if set(selected) & {"read:knowledge", "write:knowledge", "read:research", "read:hardware", "write:hardware"}:
+    if set(selected) & {"read:knowledge", "write:knowledge", "read:research", "read:hardware", "write:hardware", "ai:inference"}:
         if (not isinstance(workspace_id, str) or not workspace_id.strip()
                 or len(workspace_id) > 64
                 or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", workspace_id)):

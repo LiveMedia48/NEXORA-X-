@@ -69,7 +69,8 @@ nexora_sdk.finish({"matches": matches["items"]})
 ```
 
 Pass grants explicitly, for example `--grant read:knowledge --owner-id user-123 --workspace-id workspace-123`
-or `--grant read:research --workspace-id workspace-123`. The IDs are
+or `--grant read:research --workspace-id workspace-123`, or
+`--grant ai:inference --workspace-id workspace-123`. The IDs are
 operator-supplied local context identifiers and are not inferred from the
 extension.
 
