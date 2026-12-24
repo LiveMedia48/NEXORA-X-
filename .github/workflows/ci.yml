@@ -113,16 +113,19 @@ jobs:
           for item in robotics:submit bci:stream xr:session iot:submit space:commands cybersecurity:scan; do
             provider="${item%%:*}"
             operation="${item##*:}"
+            printf -v request_body '{"operation":"%s","payload":{}}' "$operation"
             status=$(curl --silent --output /dev/null --write-out "%{http_code}" \
               -H "Authorization: Bearer $API_ACCESS_TOKEN" \
               -H "Content-Type: application/json" \
-              -d "{\\"operation\\":\\"$operation\\",\\"payload\\":{}}" \
+              -d "$request_body" \
               "http://127.0.0.1:8000/api/v1/integrations/bridges/$provider")
+            echo "approval-required check $provider:$operation returned HTTP $status"
             test "$status" = "403"
+            printf -v approved_body '{"operation":"%s","payload":{},"approved":true}' "$operation"
             result=$(curl --fail --silent --show-error \
               -H "Authorization: Bearer $API_ACCESS_TOKEN" \
               -H "Content-Type: application/json" \
-              -d "{\\"operation\\":\\"$operation\\",\\"payload\\":{},\\"approved\\":true}" \
+              -d "$approved_body" \
               "http://127.0.0.1:8000/api/v1/integrations/bridges/$provider")
             echo "$result" | grep -q '"mode":"simulation"'
             echo "PASS approval-gate $provider:$operation"
