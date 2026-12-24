@@ -1,6 +1,7 @@
 services:
   nexora:
     environment:
+      NEXORA_BRIDGE_HTTP_ALLOWLIST: '["nexora-reference-gateway"]'
       NEXORA_BRIDGE_ROBOTICS_URL: http://nexora-reference-gateway:9000
       NEXORA_BRIDGE_ROBOTICS_TOKEN: ${NEXORA_REFERENCE_GATEWAY_TOKEN:?Set NEXORA_REFERENCE_GATEWAY_TOKEN to a random secret of at least 32 characters}
       NEXORA_BRIDGE_QUANTUM_URL: http://nexora-reference-gateway:9000
