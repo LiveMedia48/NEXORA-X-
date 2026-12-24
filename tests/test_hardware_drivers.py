@@ -65,3 +65,15 @@ def test_device_registry_status_does_not_connect(monkeypatch):
 def test_get_device_rejects_disabled(monkeypatch):
  monkeypatch.setenv("NEXORA_HARDWARE_DEVICES",json.dumps([{"id":"disabled","domain":"iot","driver":"serial-json","endpoint":"COM3","enabled":False}]))
  with pytest.raises(KeyError): drivers.get_device("disabled")
+
+def test_device_enabled_flag_must_be_boolean():
+ with pytest.raises(ValueError,match="enabled must be boolean"):
+  drivers.DeviceConfig.parse({"id":"bad","domain":"iot","driver":"serial-json","endpoint":"COM3","enabled":"false"})
+
+def test_tcp_scheme_is_normalized_to_host():
+ d=drivers.DeviceConfig.parse({"id":"meter","domain":"energy","driver":"scpi-tcp","endpoint":"tcp://192.0.2.5:5025"})
+ assert d.endpoint=="192.0.2.5" and d.port==5025
+
+def test_mqtt_username_requires_password_reference():
+ with pytest.raises(ValueError,match="password_env"):
+  drivers.DeviceConfig.parse({"id":"broker","domain":"iot","driver":"mqtt","endpoint":"mqtts://broker.example","settings":{"topic_prefix":"nexora/","username":"device"}})
