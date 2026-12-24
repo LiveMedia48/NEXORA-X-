@@ -20,9 +20,9 @@ from urllib.parse import urlparse
 from nexora.config import settings
 
 DOMAINS = frozenset({
-    "robotics", "quantum", "bci", "xr", "iot", "lab", "space", "siem",
-    "cybersecurity", "biotech", "materials", "energy", "digital-twins",
-    "advanced-computing",
+    "ai", "agents", "robotics", "quantum", "cybersecurity", "biotech",
+    "spatial", "digital-twins", "bci", "edge-iot", "nanotechnology",
+    "energy", "space", "advanced-computing",
 })
 DRIVERS = frozenset({"modbus-tcp", "mqtt", "opcua", "scpi-tcp", "serial-json", "http-json", "plugin"})
 _ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
