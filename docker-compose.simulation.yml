@@ -34,7 +34,7 @@ services:
         condition: service_healthy
 
   nexora-reference-gateway:
-    image: nexora-x:0.25.0
+    image: nexora-x:0.26.0
     container_name: nexora-reference-gateway
     restart: unless-stopped
     command: ["nexora-reference-gateway"]
