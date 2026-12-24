@@ -14,6 +14,10 @@ NEXORA-X supports operator-configured physical device connections. This framewor
 | `http-json` | HTTPS vendor/device gateways | Health, read and approved command API |
 | `ble-gatt` | Bluetooth Low Energy sensors and peripherals | Allow-listed GATT characteristic reads and approved writes; no scanning/pairing |
 | `can-bus` | CAN / SocketCAN / USB-CAN adapters | Bounded frame receive and allow-listed, approved classic-CAN transmit |
+| `osc-udp` | Digital mixers, audio processors, control surfaces and networked AV systems | Allow-listed OSC address output over UDP; delivery is not acknowledged |
+| `artnet` | Lighting consoles, DMX nodes and fixtures | Approved ArtDMX output to allow-listed universes; delivery is not acknowledged |
+| `sacn` | E1.31 lighting networks and DMX gateways | Approved sACN E1.31 output to allow-listed universes; delivery is not acknowledged |
+| `midi` | MIDI controllers, synthesizers, interfaces and show-control systems | Approved allow-listed MIDI messages to one exact output port |
 | `plugin` | Manufacturer-specific SDKs | Installed Python entry-point driver |
 
 Install the optional packages with:
