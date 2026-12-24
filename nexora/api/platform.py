@@ -5,6 +5,7 @@ from nexora.evolution.governance import create_candidate, get_candidate, list_ca
 from nexora.knowledge.memory import list_memories, recall, remember
 from nexora.knowledge.graph import create_entity, create_relation, get_subgraph, list_entities, list_relations
 from nexora.knowledge.vector import add_document, search as search_vectors
+from nexora.research.evidence import assess_claim, create_claim, list_claims, list_sources, register_source
 router = APIRouter(prefix="/api/v1/platform", tags=["platform"])
 class MemoryInput(BaseModel):
     title: str = Field(default="Memory", min_length=1, max_length=200)
@@ -132,3 +133,70 @@ def vector_search(payload: VectorSearchInput, request: Request) -> dict:
             "retrieval": "exact_cosine_similarity",
             "limitations": ["Caller must supply embeddings; no embedding model is bundled.",
                             "SQLite exact search is intended for small indexes, not ANN-scale workloads."]}
+
+class ResearchSourceInput(BaseModel):
+    title: str = Field(min_length=1, max_length=300)
+    url: str = Field(min_length=1, max_length=2048)
+    publisher: str = Field(min_length=1, max_length=200)
+    source_type: str = Field(min_length=1, max_length=80)
+    evidence_text: str = Field(min_length=1, max_length=30000)
+    published_at: str | None = Field(default=None, max_length=64)
+
+class ResearchEvidenceRef(BaseModel):
+    source_id: str = Field(min_length=1, max_length=64)
+    stance: str = Field(default="supports", pattern="^(supports|contradicts|context)$")
+
+class ResearchClaimInput(BaseModel):
+    statement: str = Field(min_length=1, max_length=4000)
+    evidence: list[ResearchEvidenceRef] = Field(min_length=1, max_length=30)
+
+class ResearchClaimAssessmentInput(BaseModel):
+    status: str = Field(pattern="^(supported|contradicted|inconclusive)$")
+    rationale: str = Field(min_length=10, max_length=4000)
+
+@router.post("/research/sources", status_code=201)
+def research_register_source(payload: ResearchSourceInput, request: Request) -> dict:
+    try:
+        return register_source(**payload.model_dump(),
+            owner_id=str(_principal(request).get("user_id", "")))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+@router.get("/research/sources")
+def research_sources(request: Request, limit: int = Query(default=100, ge=1, le=500)) -> dict:
+    items = list_sources(owner_id=str(_principal(request).get("user_id", "")), limit=limit)
+    return {"count": len(items), "items": items}
+
+@router.post("/research/claims", status_code=201)
+def research_create_claim(payload: ResearchClaimInput, request: Request) -> dict:
+    try:
+        return create_claim(statement=payload.statement,
+            evidence=[item.model_dump() for item in payload.evidence],
+            owner_id=str(_principal(request).get("user_id", "")))
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+@router.get("/research/claims")
+def research_claims(request: Request, limit: int = Query(default=100, ge=1, le=500)) -> dict:
+    items = list_claims(owner_id=str(_principal(request).get("user_id", "")), limit=limit)
+    return {"count": len(items), "items": items}
+
+@router.post("/research/claims/{claim_id}/assess")
+def research_assess_claim(claim_id: str, payload: ResearchClaimAssessmentInput,
+                          request: Request) -> dict:
+    principal = _principal(request)
+    if principal.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Workspace administrator role required")
+    try:
+        return assess_claim(claim_id=claim_id, status=payload.status,
+            rationale=payload.rationale,
+            owner_id=str(principal.get("user_id", "")),
+            reviewer_id=str(principal.get("user_id", "")))
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
