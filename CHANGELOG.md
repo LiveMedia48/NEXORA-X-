@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.31.0
+
+- Added opt-in physical hardware transports for Modbus TCP, SCPI/TCP, MQTT, OPC UA, serial JSON and HTTPS JSON.
+- Added vendor driver extension points, operator-configured device inventory/capabilities/health/operation APIs, role checks, approval gates and audit events.
+- Added bounded configuration and transport tests; documented the vendor-specific setup requirements.
+- Hardware connections remain opt-in and unvalidated against actual physical models until operator device details are configured.
+
+# Changelog
+
 ## 0.30.0
 
 - Added optional HashiCorp Vault KV v2 startup secret loading with production HTTPS enforcement, namespace support, explicit secret-key allow-listing, bounded timeouts and environment/mounted-secret precedence.
