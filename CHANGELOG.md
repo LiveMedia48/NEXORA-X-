@@ -8,6 +8,7 @@
 - Reference gateway responses clearly identify simulation mode and confirm that no physical hardware is connected or executed.
 - Added tests for gateway authentication, readiness, provider and operation allow-lists, simulation-only semantics and all registered provider health operations.
 - Configured branch-scoped workflow concurrency so superseded queued CI runs are cancelled instead of consuming the runner queue.
+- Added a Docker Compose simulation overlay that wires all 14 gateway domains to a private authenticated reference gateway, and CI now validates the overlay configuration.
 - Added the `nexora-reference-gateway` command and deployment documentation.
 
 ## 0.24.0 — 2026-12-23
