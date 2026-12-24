@@ -1,0 +1,67 @@
+[
+  {
+    "id": "plc-main",
+    "domain": "iot",
+    "driver": "modbus-tcp",
+    "endpoint": "192.0.2.10",
+    "port": 502,
+    "unit_id": 1,
+    "timeout_seconds": 3,
+    "enabled": true,
+    "settings": {"allow_writes": false}
+  },
+  {
+    "id": "lab-psu",
+    "domain": "energy",
+    "driver": "scpi-tcp",
+    "endpoint": "192.0.2.11",
+    "port": 5025,
+    "timeout_seconds": 3,
+    "enabled": true,
+    "settings": {"allow_writes": false}
+  },
+  {
+    "id": "energy-broker",
+    "domain": "energy",
+    "driver": "mqtt",
+    "endpoint": "mqtts://broker.example.invalid",
+    "timeout_seconds": 5,
+    "enabled": true,
+    "settings": {
+      "topic_prefix": "nexora/energy/",
+      "username": "nexora-device",
+      "password_env": "MQTT_PASSWORD",
+      "allow_writes": false
+    }
+  },
+  {
+    "id": "plant-opcua",
+    "domain": "digital-twins",
+    "driver": "opcua",
+    "endpoint": "opc.tcp://192.0.2.12:4840",
+    "timeout_seconds": 5,
+    "enabled": true,
+    "settings": {
+      "node_allowlist": ["ns=2;s=Plant.Power", "ns=2;s=Plant.Temperature"],
+      "allow_writes": false
+    }
+  },
+  {
+    "id": "robot-controller",
+    "domain": "robotics",
+    "driver": "serial-json",
+    "endpoint": "COM4",
+    "timeout_seconds": 2,
+    "enabled": false,
+    "settings": {"baudrate": 115200, "allow_writes": false}
+  },
+  {
+    "id": "lab-instrument-api",
+    "domain": "lab",
+    "driver": "http-json",
+    "endpoint": "https://instrument-gateway.example.invalid",
+    "timeout_seconds": 5,
+    "enabled": true,
+    "settings": {"token_env": "NEXORA_DEVICE_API_TOKEN", "allow_writes": false}
+  }
+]
