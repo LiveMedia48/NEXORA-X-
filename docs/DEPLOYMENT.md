@@ -183,7 +183,7 @@ Configure `NEXORA_HARDWARE_DEVICES` as a JSON array in the server environment. E
 [{"id":"plc-1","domain":"iot","driver":"modbus-tcp","endpoint":"192.0.2.10","port":502,"unit_id":1,"enabled":true}]
 ```
 
-Supported drivers: `modbus-tcp`, `scpi-tcp`, `mqtt`, `opcua`, `serial-json`, `http-json`, and separately installed `plugin` drivers. Do not expose device networks directly to public clients. Restrict network egress, use VPN/private network segmentation, and set exact node/topic/register allow-lists. Device write calls require an authenticated admin/operator and explicit approval. Read/write semantics and safe limits must be confirmed against the manufacturer's documentation before use. No device discovery or connection occurs until the operator invokes a health or operation endpoint.
+Supported drivers: `modbus-tcp`, `scpi-tcp`, `mqtt`, `opcua`, `serial-json`, `http-json`, `ble-gatt`, `can-bus`, and separately installed `plugin` drivers. The canonical domain identifiers include `edge-iot` (not `iot`). Do not expose device networks directly to public clients. Restrict network egress, use VPN/private network segmentation, and set exact node/topic/register/characteristic/CAN-ID allow-lists. Device write calls require `allow_writes=true` in the device configuration and an authenticated administrator's explicit `approved=true` request; operators cannot self-approve physical writes. Read/write semantics and safe limits must be confirmed against the manufacturer's documentation before use. No device discovery or connection occurs until the operator invokes a health or operation endpoint. BLE and CAN additionally require the host Bluetooth adapter/BlueZ access or a configured CAN interface/vendor adapter.
 
 
 ## Optional SAML 2.0 single sign-on
