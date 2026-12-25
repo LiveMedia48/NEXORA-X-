@@ -94,6 +94,8 @@ def test_security_events_redact_secrets_and_strip_log_injection(caplog):
     })
     assert fields["api_token"] == "[REDACTED]"
     assert fields["message"] == "login failed forged event"
+    nested = redact_event_fields({"details": {"authorization": "Bearer secret", "count": 2}})
+    assert nested["details"]["authorization"] == "[REDACTED]"
     with caplog.at_level("WARNING", logger="nexora.security.events"):
         emit_security_event("auth.login_failed", actor_id="user-1",
                             workspace_id="ws-1", password="do-not-log")
