@@ -183,7 +183,7 @@ class PostgresQueueStore:
                     error='Cancelled by user',updated_at=%s
                 WHERE task_id=%s AND workspace_id=%s AND status='queued'
                 RETURNING task_id
-            """, (datetime.now(timezone.utc), datetime.now(timezone.utc), task_id, get_current_workspace())).fetchone()
+            """, (datetime.now(timezone.utc), task_id, get_current_workspace())).fetchone()
         return row is not None
 
     def retry_task(self, task_id: str) -> bool:
