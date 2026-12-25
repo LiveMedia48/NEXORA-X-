@@ -191,3 +191,6 @@ Live extension execution still depends on an operator-provisioned digest-pinned 
 - Added a bounded non-blocking work queue primitive that rejects overload rather than allowing unbounded memory growth.
 - Added an authenticated on-demand performance endpoint and dashboard panel; it does not start polling or scan hardware at startup.
 - Frontend route splitting/tab suspension, live GPU/NPU telemetry, automatic worker-pool enforcement, distributed resource scheduling and hardware-specific benchmarks remain follow-up integration work. Profile budgets are exposed policy defaults and are not yet wired into every existing worker or AI runtime.
+
+
+- Adaptive performance: resource snapshots, bounded admission primitive, CPU/profile-limited agent workflow parallelism, and adaptive default standalone worker concurrency are implemented on `feature/adaptive-performance-engine`. AI inference admission, database-pool sizing, dashboard route suspension, distributed node scheduling and GPU/NPU telemetry remain unimplemented integration work; do not represent them as active controls.
