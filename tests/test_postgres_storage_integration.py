@@ -6,6 +6,7 @@ from uuid import uuid4
 
 import psycopg
 import pytest
+from psycopg.types.json import Jsonb
 
 from nexora.storage.postgres import PostgresApplicationStore
 
@@ -39,7 +40,7 @@ def test_migrations_tenant_rls_and_transactional_record_lifecycle():
                     INSERT INTO nexora_app_records
                         (workspace_id,namespace,record_id,payload)
                     VALUES (%s,%s,%s,%s)
-                """, (workspace_a, namespace, record_id, psycopg.types.json.Jsonb({"bad": True})))
+                """, (workspace_a, namespace, record_id, Jsonb({"bad": True})))
     finally:
         store.close()
 
