@@ -202,3 +202,62 @@ def test_entrypoint_plugin_contract_requires_version_and_vendor_metadata():
 
     with pytest.raises(HardwareError, match="driver contract"):
         PluginDriver._validate(IncompleteAdapter())
+
+
+def test_fleet_inventory_is_metadata_only_until_explicit_probe():
+    driver = FakeDriver()
+    runtimes = {}
+    def factory(device):
+        runtime = DeviceRuntime(device, driver)
+        runtimes[device.device_id] = runtime
+        return runtime
+
+    from nexora.hardware.runtime import HardwareFleetRuntime
+    fleet = HardwareFleetRuntime([make_device()], runtime_factory=factory)
+    inventory = fleet.inventory()
+    assert inventory[0]["health"]["state"] == RuntimeState.DISCONNECTED
+    assert driver.health_calls == 0
+    assert fleet.probe_all()[0]["ok"] is True
+    assert driver.health_calls == 1
+    assert fleet.inventory()[0]["health"]["state"] == RuntimeState.CONNECTED
+
+
+def test_fleet_health_monitor_isolates_device_failures():
+    from nexora.hardware.runtime import HardwareFleetRuntime
+
+    devices = [
+        DeviceConfig.parse({
+            "id": "device-a", "domain": "robotics", "driver": "tcp-json",
+            "endpoint": "192.0.2.10", "port": 9000,
+            "settings": {"command_allowlist": ["status"]},
+        }),
+        DeviceConfig.parse({
+            "id": "device-b", "domain": "robotics", "driver": "tcp-json",
+            "endpoint": "192.0.2.11", "port": 9000,
+            "settings": {"command_allowlist": ["status"]},
+        }),
+    ]
+    drivers = {"device-a": FakeDriver([OSError("offline")]),
+               "device-b": FakeDriver([{"reachable": True}])}
+    fleet = HardwareFleetRuntime(
+        devices, runtime_factory=lambda device: DeviceRuntime(device, drivers[device.device_id],
+            retry_policy=RetryPolicy(max_attempts=1, initial_delay_seconds=0,
+                                     maximum_delay_seconds=0.5)),
+    )
+    results = fleet.probe_all()
+    assert [row["ok"] for row in results] == [False, True]
+    assert fleet.inventory()[0]["health"]["state"] == RuntimeState.DEGRADED
+    assert fleet.inventory()[1]["health"]["state"] == RuntimeState.CONNECTED
+
+
+def test_fleet_rejects_duplicate_ids_and_removal_closes_runtime():
+    from nexora.hardware.runtime import HardwareFleetRuntime
+
+    device = make_device()
+    with pytest.raises(ValueError, match="unique"):
+        HardwareFleetRuntime([device, device])
+    fleet = HardwareFleetRuntime([device], runtime_factory=lambda item: DeviceRuntime(item, FakeDriver()))
+    removed = fleet.remove("runtime-device")
+    assert removed["state"] == RuntimeState.CLOSED
+    with pytest.raises(KeyError):
+        fleet.probe("runtime-device")
