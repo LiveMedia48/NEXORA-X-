@@ -3,8 +3,8 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 from nexora.evolution.governance import create_candidate, get_candidate, list_candidates, transition_candidate
 from nexora.knowledge.memory import (apply_retention, delete_memory, list_memories, recall, recall_hybrid, remember, update_memory)
-from nexora.knowledge.graph import create_entity, create_relation, get_subgraph, list_entities, list_relations
-from nexora.knowledge.vector import add_document, index_info, search as search_vectors
+from nexora.knowledge.graph import create_entity, create_relation, delete_entity, get_subgraph, list_entities, list_relations, update_entity
+from nexora.knowledge.vector import add_document, delete_document, index_info, search as search_vectors
 from nexora.ai.embeddings import embed_text
 from nexora.research.evidence import assess_claim, create_claim, get_source, list_claims, list_sources, register_source
 from nexora.research.connectors import search_publications
@@ -375,3 +375,44 @@ def memory_hybrid_recall(payload: MemoryHybridSearchInput, request: Request) -> 
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail="Vector retrieval is temporarily unavailable") from exc
     return {"count": len(items), "items": items, "retrieval": "reciprocal_rank_fusion"}
+
+
+class GraphEntityUpdateInput(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    entity_type: str | None = Field(default=None, min_length=1, max_length=80)
+    description: str | None = Field(default=None, max_length=4000)
+    metadata: dict[str, object] | None = None
+
+@router.patch("/knowledge-graph/entities/{entity_id}")
+def graph_update_entity(entity_id: str, payload: GraphEntityUpdateInput,
+                        request: Request) -> dict:
+    try:
+        item = update_entity(entity_id, owner_id=str(_principal(request).get("user_id", "")),
+            name=payload.name, entity_type=payload.entity_type,
+            description=payload.description, metadata=payload.metadata)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if item is None:
+        raise HTTPException(status_code=404, detail="Graph entity not found")
+    return item
+
+@router.delete("/knowledge-graph/entities/{entity_id}", status_code=204)
+def graph_remove_entity(entity_id: str, request: Request) -> None:
+    if not delete_entity(entity_id, owner_id=str(_principal(request).get("user_id", ""))):
+        raise HTTPException(status_code=404, detail="Graph entity not found")
+
+@router.delete("/vector-memory/documents/{document_id}", status_code=204)
+def vector_remove_document(document_id: str, request: Request,
+                           index_name: str = Query(default="default", min_length=1, max_length=80),
+                           embedding_provider: str | None = Query(default=None, max_length=80),
+                           embedding_model: str | None = Query(default=None, max_length=160)) -> None:
+    try:
+        removed = delete_document(document_id, owner_id=str(_principal(request).get("user_id", "")),
+            index_name=index_name, embedding_provider=embedding_provider,
+            embedding_model=embedding_model)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail="Vector backend is temporarily unavailable") from exc
+    if not removed:
+        raise HTTPException(status_code=404, detail="Vector document not found")
