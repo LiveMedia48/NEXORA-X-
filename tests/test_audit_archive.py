@@ -27,3 +27,9 @@ def test_archive_hash_chain_is_tenant_scoped(tmp_path):
     assert c["record_hash"] != a["record_hash"]
     assert store.verify_chain("tenant_a")["integrity"] == "ok"
     assert store.verify_chain("tenant_b")["integrity"] == "ok"
+
+def test_archive_rejects_event_id_reuse_with_changed_payload(tmp_path):
+    store=ArchiveStore(str(tmp_path/"archive.db"))
+    store.append({"event_id":"evt-1","workspace_id":"tenant_a","record":{"severity":"high"}})
+    with pytest.raises(ValueError,match="different payload"):
+        store.append({"event_id":"evt-1","workspace_id":"tenant_a","record":{"severity":"critical"}})
