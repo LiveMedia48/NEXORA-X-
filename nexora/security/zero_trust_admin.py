@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import sqlite3
 import sys
 from pathlib import Path
 
@@ -86,7 +87,7 @@ def main(argv: list[str] | None = None) -> int:
 
         print(json.dumps(engine.list_devices(args.tenant_id), sort_keys=True, default=str))
         return 0
-    except (OSError, ValueError, PermissionError) as exc:
+    except (OSError, ValueError, PermissionError, sqlite3.IntegrityError) as exc:
         print(f"nexora-zero-trust: {exc}", file=sys.stderr)
         return 2
 
