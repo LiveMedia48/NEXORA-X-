@@ -1,10 +1,7 @@
-import json
-
 import pytest
 
 from nexora.hardware.intelligence.adapters import AdapterRegistry, PROTOCOLS
-from nexora.hardware.intelligence.engine import HardwareIntelligenceEngine, identify_device
-from nexora.hardware.intelligence.engine import _normalise_evidence
+from nexora.hardware.intelligence.engine import identify_device
 from nexora.hardware.intelligence.engineering import create_driver_proposal
 from nexora.hardware.intelligence.knowledge import HardwareKnowledgeBase
 from nexora.hardware.intelligence.models import DeviceObservation, Evidence
@@ -40,13 +37,25 @@ def test_low_confidence_candidate_remains_unknown():
 
 def test_knowledge_base_atomic_persistence_and_verification(tmp_path):
     kb = HardwareKnowledgeBase(tmp_path / "profiles.json")
-    profile = identify_device(DeviceObservation("serial", {"port": "COM9"}))
-    kb.upsert(profile)
-    assert kb.get(profile.profile_id)["identification_status"] == "unknown"
-    verified = kb.verify(profile.profile_id, operator="tester", evidence_note="checked label and manual")
+    profile = kb.register_catalog_candidate(
+        manufacturer="Example", model="Model A", category="sensor",
+        identifiers={"vid": "0x1234", "pid": "0x5678"},
+        source_url="https://vendor.example/support/model-a",
+        source_title="Official Model A manual",
+    )
+    assert profile["identification_status"] == "catalog_candidate"
+    verified = kb.verify(profile["profile_id"], operator="tester", evidence_note="checked label and manual")
     assert verified["identification_status"] == "verified"
     reloaded = HardwareKnowledgeBase(tmp_path / "profiles.json")
-    assert reloaded.get(profile.profile_id)["verification"][0]["operator"] == "tester"
+    assert reloaded.get(profile["profile_id"])["verification"][0]["operator"] == "tester"
+
+
+def test_unknown_profile_cannot_be_operator_verified_without_identity():
+    kb = HardwareKnowledgeBase()
+    profile = identify_device(DeviceObservation("serial", {"port": "COM9"}))
+    kb.upsert(profile)
+    with pytest.raises(ValueError, match="unknown profiles cannot be verified"):
+        kb.verify(profile.profile_id, operator="tester", evidence_note="looks familiar")
 
 
 def test_protocol_catalog_is_transport_neutral_and_declares_active_io():
