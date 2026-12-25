@@ -171,3 +171,14 @@ Live extension execution still depends on an operator-provisioned digest-pinned 
 - Remaining per-device work: manufacturer SDKs, proprietary protocol profiles, exact HID report schemas, Bluetooth pairing flows on platform-specific stacks, HDMI CEC/EDID/display routing, video capture formats, and hardware-in-the-loop validation require actual models and vendor documentation.
 
 - Added `nexora-hardware-discover` to inventory local network interfaces, serial ports, USB HID and OS audio devices without commands. BLE advertisement scanning and UVC device opening require separate explicit CLI flags; the discovery tool never pairs, writes, captures audio or reads video frames.
+
+
+## Added in 0.50 development — technology interoperability foundation
+
+- Added a cross-platform technology profile model with stable IDs, manufacturer/product/version metadata, protocol/API/SDK/driver references, extensible capability manifests, dependencies, security classification, qualification status and evidence-source metadata.
+- Added explicit `verified`, `partial`, `experimental` and `unsupported` compatibility labels. Registration does not automatically promote a profile to verified.
+- Added read-only local inventory: Linux SMBIOS/DMI, PCIe and USB IDs; Windows CIM system/baseboard/CPU/BIOS summary; macOS System Profiler hardware summary. Collection avoids serial numbers and firmware writes.
+- Added authenticated API routes under `/api/v1/technology`: `GET /inventory`, `GET /profiles` and administrator-only `POST /profiles`. Profile registration is audit-logged.
+- Added focused tests for registry behavior, duplicate IDs, evidence URI/confidence validation, manifest parsing and read-only inventory boundaries.
+
+**Explicit gaps:** the profile registry is currently process-local and is not durable or shared across API workers. Windows PCIe/USB enumeration and macOS IOKit enumeration are not implemented. No vendor-specific proprietary software/SDK integrations are implied by the inventory. This layer does not install drivers, inspect arbitrary chipset registers, flash firmware or perform hardware writes. Run the new focused tests and inspect the CI result for the latest commit before treating this milestone as verified.
