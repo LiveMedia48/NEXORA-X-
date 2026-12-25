@@ -19,7 +19,9 @@ from pathlib import Path, PurePosixPath
 from typing import Mapping
 from uuid import uuid4
 
+from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
 _FORMAT = "nexora-x-backup-v1"
 _MAGIC = b"NEXORA-X-OBJ1"
@@ -63,6 +65,12 @@ class BackupEngine:
         self.objects = self.root / "objects"
         self.manifests = self.root / "backups"
         self.key = _key_bytes(encryption_key)
+        self.encryption_key = (HKDF(algorithm=hashes.SHA256(), length=32, salt=None,
+                                    info=b"NEXORA-X backup object encryption v1").derive(self.key)
+                              if self.key else None)
+        self.manifest_key = (HKDF(algorithm=hashes.SHA256(), length=32, salt=None,
+                                  info=b"NEXORA-X backup manifest authentication v1").derive(self.key)
+                             if self.key else None)
         self.immutable = immutable
         self.objects.mkdir(parents=True, exist_ok=True)
         self.manifests.mkdir(parents=True, exist_ok=True)
@@ -78,7 +86,7 @@ class BackupEngine:
         checksum = data.pop("manifest_auth", None)
         expected = self._manifest_auth(data)
         if not isinstance(checksum, str) or not hmac.compare_digest(checksum, expected):
-            raise ValueError("Backup manifest authentication/checksum failed")
+            raise ValueError("Backup manifest authentication failed (checksum mismatch)")
         data["manifest_auth"] = checksum
         if data.get("format") != _FORMAT or data.get("backup_id") != backup_id:
             raise ValueError("Unsupported or mismatched backup manifest")
@@ -89,7 +97,7 @@ class BackupEngine:
     def _manifest_auth(self, data: dict) -> str:
         payload = _canonical(data)
         if self.key:
-            return hmac.new(self.key, payload, hashlib.sha256).hexdigest()
+            return hmac.new(self.manifest_key, payload, hashlib.sha256).hexdigest()
         return hashlib.sha256(payload).hexdigest()
 
     def _encode_object(self, digest: str, content: bytes) -> bytes:
@@ -97,7 +105,7 @@ class BackupEngine:
             return content
         nonce = os.urandom(12)
         aad = (_MAGIC + digest.encode("ascii"))
-        return _MAGIC + nonce + AESGCM(self.key).encrypt(nonce, content, aad)
+        return _MAGIC + nonce + AESGCM(self.encryption_key).encrypt(nonce, content, aad)
 
     def _decode_object(self, digest: str, payload: bytes) -> bytes:
         if self.key is None:
@@ -108,7 +116,7 @@ class BackupEngine:
             raise ValueError("Backup object encryption header is invalid")
         nonce = payload[len(_MAGIC):len(_MAGIC) + 12]
         try:
-            return AESGCM(self.key).decrypt(
+            return AESGCM(self.encryption_key).decrypt(
                 nonce, payload[len(_MAGIC) + 12:],
                 _MAGIC + digest.encode("ascii"))
         except Exception as exc:
