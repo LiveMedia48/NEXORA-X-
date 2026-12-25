@@ -212,6 +212,53 @@ class RemoteAuditLedger:
         return {"checkpoint_id": checkpoint_id, **body, "signature": signature,
                 "public_key": public_key, "algorithm": "Ed25519"}
 
+
+    def flush_archive(self, limit: int = 50) -> dict[str, Any]:
+        """Forward pending records to an independently operated HTTPS archive."""
+        import os
+        import httpx
+        from datetime import datetime, timezone
+        url = os.getenv("NEXORA_AUDIT_ARCHIVE_URL", "").strip()
+        token = os.getenv("NEXORA_AUDIT_ARCHIVE_TOKEN", "")
+        if not url or not token:
+            return {"status": "not_configured", "sent": 0, "pending": sum(self.archive_status().values())}
+        if not url.startswith("https://") or len(token) < 32:
+            raise RuntimeError("Archive requires an HTTPS URL and a separate token of at least 32 characters")
+        with self._db() as db:
+            rows = db.execute("""SELECT event_id,workspace_id,payload_json
+                FROM remote_security_archive_outbox WHERE status='pending'
+                ORDER BY updated_at LIMIT ?""", (max(1, min(limit, 500)),)).fetchall()
+        sent = 0
+        failures = 0
+        with httpx.Client(timeout=8.0, follow_redirects=False) as client:
+            for row in rows:
+                body = canonical_json({"event_id": row["event_id"],
+                    "workspace_id": row["workspace_id"],
+                    "event": json.loads(row["payload_json"])})
+                signature = hmac.new(token.encode("utf-8"), body, hashlib.sha256).hexdigest()
+                try:
+                    response = client.post(url, content=body, headers={
+                        "Authorization": "Bearer " + token,
+                        "Content-Type": "application/json",
+                        "Idempotency-Key": row["event_id"],
+                        "X-NEXORA-Archive-Signature": signature})
+                    response.raise_for_status()
+                    with self._db() as db:
+                        db.execute("""UPDATE remote_security_archive_outbox
+                            SET status='archived',attempts=attempts+1,last_error=NULL,updated_at=?
+                            WHERE event_id=? AND status='pending'""",
+                            (datetime.now(timezone.utc).isoformat(), row["event_id"]))
+                    sent += 1
+                except (httpx.HTTPError, OSError) as exc:
+                    with self._db() as db:
+                        db.execute("""UPDATE remote_security_archive_outbox
+                            SET attempts=attempts+1,last_error=?,updated_at=?
+                            WHERE event_id=? AND status='pending'""",
+                            (type(exc).__name__, datetime.now(timezone.utc).isoformat(), row["event_id"]))
+                    failures += 1
+        return {"status": "ok" if failures == 0 else "partial",
+                "sent": sent, "failed": failures, "pending": self.archive_status().get("pending", 0)}
+
     def archive_status(self) -> dict[str, int]:
         with self._db() as db:
             rows = db.execute("SELECT status,COUNT(*) AS count FROM remote_security_archive_outbox GROUP BY status").fetchall()
