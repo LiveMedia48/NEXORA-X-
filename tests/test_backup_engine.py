@@ -158,3 +158,26 @@ def test_symlink_source_is_rejected(tmp_path):
     engine = BackupEngine(tmp_path / "repo")
     with pytest.raises(ValueError, match="symbolic link"):
         engine.create_backup({"data": link}, tenant_id="tenant_a")
+
+
+def test_single_file_version_restore_is_verified_and_tenant_scoped(tmp_path):
+    source = tmp_path / "source.txt"
+    source.write_text("version one")
+    engine = BackupEngine(tmp_path / "repo", encryption_key=b"v" * 32)
+    first = engine.create_backup({"project/source.txt": source}, tenant_id="tenant_a")
+    source.write_text("version two")
+    second = engine.create_backup(
+        {"project/source.txt": source}, tenant_id="tenant_a",
+        mode="incremental", parent_id=first["backup_id"],
+    )
+    restored = tmp_path / "restored.txt"
+    result = engine.restore_file(
+        first["backup_id"], "project/source.txt", restored, tenant_id="tenant_a"
+    )
+    assert result["integrity"] == "ok"
+    assert restored.read_text() == "version one"
+    with pytest.raises(PermissionError):
+        engine.restore_file(
+            second["backup_id"], "project/source.txt", restored, tenant_id="tenant_b",
+            confirm_overwrite=True,
+        )
