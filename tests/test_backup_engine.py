@@ -128,3 +128,33 @@ def test_key_length_and_backup_mode_are_validated(tmp_path):
     engine = BackupEngine(tmp_path / "repo")
     with pytest.raises(ValueError, match="mode"):
         engine.create_backup({"data": file}, tenant_id="tenant_a", mode="diff")
+
+
+def test_incremental_manifest_can_remove_deleted_file(tmp_path):
+    first_file = tmp_path / "kept"
+    removed_file = tmp_path / "removed"
+    first_file.write_text("keep")
+    removed_file.write_text("delete")
+    engine = BackupEngine(tmp_path / "repo", encryption_key=b"z" * 32)
+    first = engine.create_backup(
+        {"kept.txt": first_file, "removed.txt": removed_file}, tenant_id="tenant_a"
+    )
+    second = engine.create_backup(
+        {"kept.txt": first_file}, tenant_id="tenant_a",
+        mode="incremental", parent_id=first["backup_id"],
+        deleted_files=["removed.txt"],
+    )
+    assert engine.verify_backup(second["backup_id"])["verified_files"] == 1
+
+
+def test_symlink_source_is_rejected(tmp_path):
+    target = tmp_path / "real"
+    target.write_text("payload")
+    link = tmp_path / "link"
+    try:
+        link.symlink_to(target)
+    except (OSError, NotImplementedError):
+        pytest.skip("Symlink creation is unavailable on this platform")
+    engine = BackupEngine(tmp_path / "repo")
+    with pytest.raises(ValueError, match="symbolic link"):
+        engine.create_backup({"data": link}, tenant_id="tenant_a")
