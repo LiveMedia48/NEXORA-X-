@@ -10,6 +10,7 @@ import hashlib
 import json
 import sqlite3
 from pathlib import Path
+from urllib.parse import quote
 from typing import Any
 
 from psycopg.types.json import Jsonb
@@ -56,7 +57,7 @@ def migrate_sqlite_database(
         raise ValueError("source_label must contain 1 to 200 characters")
     target.ensure_workspace(workspace_id, workspace_id)
 
-    connection = sqlite3.connect(f"file:{source.as_posix()}?mode=ro", uri=True)
+    connection = sqlite3.connect(f"file:{quote(source.as_posix())}?mode=ro", uri=True)
     connection.row_factory = sqlite3.Row
     table_counts: dict[str, int] = {}
     try:
@@ -72,19 +73,21 @@ def migrate_sqlite_database(
             primary_key = [str(col["name"]) for col in sorted(columns, key=lambda c: c["pk"]) if col["pk"]]
             cursor = connection.execute(f"SELECT * FROM {quoted}")
             imported = 0
+            row_number = 0
             while True:
                 batch = cursor.fetchmany(batch_size)
                 if not batch:
                     break
                 with target.transaction(workspace_id) as db:
                     for source_row in batch:
+                        row_number += 1
                         record = {key: _json_value(source_row[key]) for key in source_row.keys()}
                         encoded = _canonical(record)
                         checksum = hashlib.sha256(encoded.encode("utf-8")).hexdigest()
                         if primary_key:
                             key_value = [record[key] for key in primary_key]
                         else:
-                            key_value = checksum
+                            key_value = [row_number, checksum]
                         source_key = json.dumps(key_value, sort_keys=True, separators=(",", ":"))
                         result = db.execute("""
                             INSERT INTO nexora_legacy_rows
