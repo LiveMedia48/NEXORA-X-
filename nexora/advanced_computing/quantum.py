@@ -17,7 +17,7 @@ def validate_circuit(qubits:int,gates:list[Gate],max_qubits:int=12)->dict[str,An
         if not isinstance(g,Gate): raise ValueError(f"invalid gate at {i}")
         n=g.name.upper()
         if n not in set(M)|{"RX","RY","RZ","CNOT","CZ","SWAP"}: raise ValueError(f"unsupported gate at {i}")
-        arity=2 if n in {"CNOT","CZ","SWAP"} else 1
+        arity=2 if n in {"CZ","SWAP"} else 1
         if len(g.targets)!=arity or any(type(q)is not int or not 0<=q<qubits for q in g.targets+g.controls): raise ValueError(f"invalid qubit index/arity at {i}")
         if len(set(g.targets+g.controls))!=len(g.targets+g.controls): raise ValueError(f"duplicate or overlapping qubits at {i}")
         if (n=="CNOT") != (len(g.controls)==1): raise ValueError(f"invalid control arity at {i}")
