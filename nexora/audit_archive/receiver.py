@@ -68,7 +68,10 @@ class ArchiveStore:
             last=db.execute("SELECT record_hash FROM archived_records WHERE workspace_id=? ORDER BY row_id DESC LIMIT 1",
                 (payload["workspace_id"],)).fetchone()
             previous=last["record_hash"] if last else "0"*64
-            digest=hashlib.sha256(previous.encode("ascii")+body).hexdigest()
+            chain_body=canonical_json({"workspace_id":payload["workspace_id"],
+                "event_id":payload["event_id"],"received_at":received,
+                "record":payload["record"]})
+            digest=hashlib.sha256(previous.encode("ascii")+chain_body).hexdigest()
             db.execute("""INSERT INTO archived_records
                 (workspace_id,event_id,received_at,record_json,previous_hash,record_hash)
                 VALUES(?,?,?,?,?,?)""",(payload["workspace_id"],payload["event_id"],
@@ -79,9 +82,12 @@ class ArchiveStore:
         previous="0"*64
         count=0
         with self._db() as db:
-            rows=db.execute("SELECT record_json,previous_hash,record_hash FROM archived_records WHERE workspace_id=? ORDER BY row_id",(workspace_id,)).fetchall()
+            rows=db.execute("SELECT workspace_id,event_id,received_at,record_json,previous_hash,record_hash FROM archived_records WHERE workspace_id=? ORDER BY row_id",(workspace_id,)).fetchall()
         for row in rows:
-            expected=hashlib.sha256(previous.encode("ascii")+row["record_json"].encode("utf-8")).hexdigest()
+            chain_body=canonical_json({"workspace_id":row["workspace_id"],
+                "event_id":row["event_id"],"received_at":row["received_at"],
+                "record":__import__("json").loads(row["record_json"])})
+            expected=hashlib.sha256(previous.encode("ascii")+chain_body).hexdigest()
             if not hmac.compare_digest(previous,row["previous_hash"]) or not hmac.compare_digest(expected,row["record_hash"]):
                 return {"integrity":"failed","verified_records":count}
             previous=expected
