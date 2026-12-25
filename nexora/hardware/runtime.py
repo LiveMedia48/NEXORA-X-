@@ -287,3 +287,91 @@ class VendorAdapterRegistry:
 
 
 vendor_adapters = VendorAdapterRegistry()
+
+
+class HardwareFleetRuntime:
+    """Explicit inventory and health-monitor coordinator for configured devices.
+
+    Construction is metadata-only. No transport is opened until probe_all() or
+    probe(device_id) is called by an operator or a scheduled monitoring task.
+    """
+
+    def __init__(
+        self,
+        devices: list[DeviceConfig],
+        *,
+        runtime_factory: Callable[[DeviceConfig], DeviceRuntime] | None = None,
+    ) -> None:
+        if len(devices) > 128:
+            raise ValueError("Hardware fleet is limited to 128 configured devices")
+        ids = [device.device_id for device in devices]
+        if len(ids) != len(set(ids)):
+            raise ValueError("Hardware fleet device IDs must be unique")
+        factory = runtime_factory or (lambda device: DeviceRuntime(device))
+        self._runtimes = {
+            device.device_id: factory(device) for device in devices
+        }
+        self._lock = threading.RLock()
+
+    def inventory(self) -> list[dict[str, Any]]:
+        with self._lock:
+            return [
+                {"device_id": device_id,
+                 "domain": runtime.device.domain,
+                 "driver": runtime.device.driver,
+                 "enabled": runtime.device.enabled,
+                 "health": runtime.snapshot()}
+                for device_id, runtime in sorted(self._runtimes.items())
+            ]
+
+    def probe(self, device_id: str, *, force: bool = False) -> dict[str, Any]:
+        with self._lock:
+            runtime = self._runtimes.get(device_id)
+            if runtime is None:
+                raise KeyError("Hardware device is not in this fleet")
+        return runtime.probe(force=force)
+
+    def probe_all(self, *, force: bool = False) -> list[dict[str, Any]]:
+        """Probe each enabled device independently; one failure does not stop the fleet."""
+        results = []
+        with self._lock:
+            items = list(sorted(self._runtimes.items()))
+        for device_id, runtime in items:
+            try:
+                health = runtime.probe(force=force)
+                results.append({"device_id": device_id, "ok": True, "health": health})
+            except Exception as exc:
+                results.append({
+                    "device_id": device_id,
+                    "ok": False,
+                    "state": runtime.snapshot()["state"],
+                    "error": type(exc).__name__,
+                })
+        return results
+
+    def execute(
+        self, device_id: str, operation: str, payload: dict[str, Any], *,
+        approved: bool = False, interlocks: "InterlockPolicy | None" = None,
+        interlock_state: Mapping[str, bool] | None = None,
+    ) -> dict[str, Any]:
+        with self._lock:
+            runtime = self._runtimes.get(device_id)
+            if runtime is None:
+                raise KeyError("Hardware device is not in this fleet")
+        return runtime.execute(
+            operation, payload, approved=approved,
+            interlocks=interlocks, interlock_state=interlock_state,
+        )
+
+    def remove(self, device_id: str) -> dict[str, Any]:
+        with self._lock:
+            runtime = self._runtimes.pop(device_id, None)
+        if runtime is None:
+            raise KeyError("Hardware device is not in this fleet")
+        return runtime.close()
+
+    def close(self) -> None:
+        with self._lock:
+            runtimes = list(self._runtimes.values())
+        for runtime in runtimes:
+            runtime.close()
