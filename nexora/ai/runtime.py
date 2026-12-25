@@ -123,6 +123,26 @@ class MemoryStore:
             before=len(self._records); self._records=deque(x for x in self._records if x.owner_id!=owner_id.strip())
             return before-len(self._records)
 
+class PersistentMemoryAdapter:
+    """Owner-bound facade over NEXORA-X encrypted workspace memory and vector retrieval."""
+    def __init__(self, owner_id: str):
+        if not isinstance(owner_id, str) or not owner_id.strip() or len(owner_id) > 160:
+            raise ValueError("owner_id is required")
+        self.owner_id = owner_id.strip()
+
+    def remember(self, content: str, *, title: str = "AI memory", metadata: dict[str, Any] | None = None):
+        from nexora.knowledge.memory import remember
+        return remember(content, owner_id=self.owner_id, title=title, metadata=metadata)
+
+    def recall(self, query: str, *, limit: int = 10):
+        from nexora.knowledge.memory import recall
+        return recall(query, owner_id=self.owner_id, limit=limit)
+
+    def vector_search(self, query_vector: list[float], *, index_name: str = "default", limit: int = 10):
+        from nexora.knowledge.vector import search
+        return search(query_vector, owner_id=self.owner_id, index_name=index_name, limit=limit)
+
+
 def estimate_tokens(messages):
     return sum(max(1,math.ceil(len(m.content)/3.5))+4 for m in messages)
 
@@ -176,10 +196,10 @@ class BoundedAgentExecutor:
     def __init__(self,tools: dict[str,Callable],policies: dict[str,ToolPolicy],*,max_total_calls=20):
         self.tools,self.policies,self.max_total_calls=dict(tools),dict(policies),max_total_calls
     def execute(self,plan,*,approved_steps=None):
-        plan=validate_plan(plan); approved=approved_steps or set(); results=[]; calls={}
+        plan=validate_plan(plan); approved=approved_steps or set(); results=[]; calls={}; total_calls=0
         for step in plan.steps:
             if step.tool_name is None: results.append({"step_id":step.step_id,"status":"planned"}); continue
-            if sum(x.get("status")=="completed" for x in results)>=self.max_total_calls:
+            if total_calls>=self.max_total_calls:
                 results.append({"step_id":step.step_id,"status":"limit_exceeded"}); continue
             policy=self.policies.get(step.tool_name); tool=self.tools.get(step.tool_name)
             if policy is None or not policy.allowed or tool is None:
@@ -191,6 +211,7 @@ class BoundedAgentExecutor:
                 results.append({"step_id":step.step_id,"status":"tool_limit_exceeded"}); continue
             if len(json.dumps(step.arguments,allow_nan=False).encode())>policy.max_argument_bytes:
                 results.append({"step_id":step.step_id,"status":"arguments_too_large"}); continue
+            total_calls += 1
             try:
                 value=tool(dict(step.arguments)); encoded=json.dumps(value,ensure_ascii=False,allow_nan=False,default=str)
                 if len(encoded)>32768: raise ValueError("tool result too large")
