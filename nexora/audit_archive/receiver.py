@@ -115,7 +115,7 @@ def create_archive_app(database_path: str | None = None) -> FastAPI:
             raise HTTPException(401,"Invalid archive record signature")
         try:
             return store.append(data)
-        except sqlite3.IntegrityError as exc:
+        except (sqlite3.IntegrityError, ValueError) as exc:
             raise HTTPException(409,"Archive record conflict") from exc
     return app
 
