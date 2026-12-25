@@ -211,6 +211,14 @@ class RemoteAuditLedger:
                 VALUES(?,?,?,?,?,?)""", (workspace_id,body["created_at"],body["event_count"],
                 body["last_event_hash"],signature,public_key))
             checkpoint_id = cursor.lastrowid
+            archive_record = {"record_type": "signed_checkpoint", **body,
+                              "signature": signature, "public_key": public_key,
+                              "algorithm": "Ed25519"}
+            db.execute("""INSERT OR IGNORE INTO remote_security_archive_outbox
+                (event_id,workspace_id,payload_json,status,attempts,updated_at)
+                VALUES(?,?,?,'pending',0,?)""",
+                ("checkpoint-" + str(checkpoint_id), workspace_id,
+                 canonical_json(archive_record).decode("utf-8"), body["created_at"]))
         return {"checkpoint_id": checkpoint_id, **body, "signature": signature,
                 "public_key": public_key, "algorithm": "Ed25519"}
 
@@ -236,7 +244,7 @@ class RemoteAuditLedger:
             for row in rows:
                 body = canonical_json({"event_id": row["event_id"],
                     "workspace_id": row["workspace_id"],
-                    "event": json.loads(row["payload_json"])})
+                    "record": json.loads(row["payload_json"])})
                 signature = hmac.new(token.encode("utf-8"), body, hashlib.sha256).hexdigest()
                 try:
                     response = client.post(url, content=body, headers={
