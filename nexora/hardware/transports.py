@@ -70,10 +70,11 @@ class UdpJsonDriver:
     def execute(self, d, operation, payload, approved):
         if operation != "send":
             raise ValueError("UDP JSON supports only send")
-        _approved(approved, d)
         command = payload.get("command")
         if command not in d.settings.get("command_allowlist", []):
             raise PermissionError("UDP command is not allow-listed")
+        if command not in d.settings.get("read_only_commands", []):
+            _approved(approved, d)
         data = payload.get("data", {})
         if not isinstance(data, dict):
             raise ValueError("UDP JSON data must be an object")
