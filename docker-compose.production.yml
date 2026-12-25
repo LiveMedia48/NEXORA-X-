@@ -1,11 +1,13 @@
-# Start with: docker compose -f docker-compose.yml -f docker-compose.production.yml up -d --build
+# Start with: docker compose -f docker-compose.yml -f docker-compose.production.yml --profile workers up -d --build
 services:
   nexora:
+    image: nexora-x:0.49.0
     restart: unless-stopped
     stop_grace_period: 45s
     init: true
     depends_on:
-      redis: {condition: service_healthy}
+      redis:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=4)"]
       interval: 20s
@@ -14,31 +16,41 @@ services:
       start_period: 30s
     logging:
       driver: json-file
-      options: {max-size: "10m", max-file: "5"}
+      options:
+        max-size: "10m"
+        max-file: "5"
   nexora-worker:
-    profiles: []
+    image: nexora-x:0.49.0
+    profiles: ["workers"]
     restart: unless-stopped
     stop_grace_period: 60s
     init: true
     depends_on:
-      nexora: {condition: service_healthy}
-      redis: {condition: service_healthy}
+      nexora:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
     logging:
       driver: json-file
-      options: {max-size: "10m", max-file: "5"}
+      options:
+        max-size: "10m"
+        max-file: "5"
   redis:
     restart: unless-stopped
     logging:
       driver: json-file
-      options: {max-size: "5m", max-file: "3"}
+      options:
+        max-size: "5m"
+        max-file: "3"
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped
     depends_on:
-      nexora: {condition: service_healthy}
+      nexora:
+        condition: service_healthy
     environment:
-      NEXORA_DOMAIN: \${NEXORA_DOMAIN:?Set NEXORA_DOMAIN to the public DNS name}
-      ACME_EMAIL: \${ACME_EMAIL:?Set ACME_EMAIL for certificate notifications}
+      NEXORA_DOMAIN: ${NEXORA_DOMAIN:?Set NEXORA_DOMAIN to the public DNS name}
+      ACME_EMAIL: ${ACME_EMAIL:?Set ACME_EMAIL for certificate notifications}
     ports: ["80:80", "443:443", "443:443/udp"]
     volumes:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
@@ -54,7 +66,9 @@ services:
     cpus: 0.50
     logging:
       driver: json-file
-      options: {max-size: "10m", max-file: "3"}
+      options:
+        max-size: "10m"
+        max-file: "3"
 volumes:
   caddy_data:
   caddy_config:
