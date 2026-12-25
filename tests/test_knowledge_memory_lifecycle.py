@@ -105,3 +105,18 @@ def test_vector_delete_cannot_cross_owner_or_index(monkeypatch, tmp_path):
     assert vector.delete_document("doc-1", owner_id="bob") is False
     assert vector.delete_document("doc-1", owner_id="alice", index_name="other") is False
     assert vector.delete_document("doc-1", owner_id="alice") is True
+
+
+def test_sqlite_vector_search_respects_embedding_identity(monkeypatch, tmp_path):
+    from nexora.knowledge import vector
+    isolated = SQLiteStore(str(tmp_path / "embedding-partitions.db"))
+    monkeypatch.setattr(vector, "store", isolated)
+    vector.add_document("openai-doc", "openai content", [1.0, 0.0],
+        owner_id="alice", index_name="shared", embedding_provider="openai",
+        embedding_model="text-embedding-3-small")
+    vector.add_document("gemini-doc", "gemini content", [0.0, 1.0],
+        owner_id="alice", index_name="shared", embedding_provider="gemini",
+        embedding_model="gemini-embedding-001")
+    results = vector.search([1.0, 0.0], owner_id="alice", index_name="shared",
+        embedding_provider="openai", embedding_model="text-embedding-3-small")
+    assert [item["document_id"] for item in results] == ["openai-doc"]
