@@ -82,3 +82,27 @@ def test_graph_entities_and_relations_are_owner_scoped_and_cascaded(monkeypatch,
     assert graph.delete_entity(left["entity_id"], owner_id="alice") is True
     assert graph.list_relations(owner_id="alice") == []
     assert graph.get_subgraph(foreign["entity_id"], owner_id="alice") is None
+
+
+def test_memory_delete_removes_sqlite_semantic_vector(monkeypatch, tmp_path):
+    from nexora.knowledge import vector
+    isolated = SQLiteStore(str(tmp_path / "memory-vector.db"))
+    monkeypatch.setattr(memory, "store", isolated)
+    monkeypatch.setattr(vector, "store", isolated)
+    item = memory.remember("semantic vector cleanup", owner_id="alice",
+                           vector=[0.1, 0.2, 0.3])
+    before = vector.search([0.1, 0.2, 0.3], owner_id="alice", index_name="memory")
+    assert before and before[0]["metadata"]["memory_id"] == item["id"]
+    assert memory.delete_memory(item["id"], owner_id="alice")
+    after = vector.search([0.1, 0.2, 0.3], owner_id="alice", index_name="memory")
+    assert after == []
+
+
+def test_vector_delete_cannot_cross_owner_or_index(monkeypatch, tmp_path):
+    from nexora.knowledge import vector
+    isolated = SQLiteStore(str(tmp_path / "vector-delete.db"))
+    monkeypatch.setattr(vector, "store", isolated)
+    vector.add_document("doc-1", "private text", [0.1, 0.2], owner_id="alice")
+    assert vector.delete_document("doc-1", owner_id="bob") is False
+    assert vector.delete_document("doc-1", owner_id="alice", index_name="other") is False
+    assert vector.delete_document("doc-1", owner_id="alice") is True
