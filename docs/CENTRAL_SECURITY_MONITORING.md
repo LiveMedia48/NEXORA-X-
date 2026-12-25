@@ -35,7 +35,17 @@ a 32-byte hex-encoded private seed. In production, provision it from an HSM,
 KMS or independently administered secret store, not from client devices or
 the repository. Export signed checkpoints to a separate trust domain.
 
-An archive outbox is recorded for every event and signed checkpoint. Deploy the separate write-only receiver using the nexora-audit-archive command\non a different host or trust domain. Set NEXORA_AUDIT_ARCHIVE_HOST,\nNEXORA_AUDIT_ARCHIVE_PORT, NEXORA_AUDIT_ARCHIVE_DB and\nNEXORA_AUDIT_ARCHIVE_TOKEN on that host. On the Main Server set\nNEXORA_AUDIT_ARCHIVE_URL to the receiver HTTPS endpoint\n(/v1/archive/records) and NEXORA_AUDIT_ARCHIVE_TOKEN to the same write-only\ncredential. The sender uses an idempotency key and HMAC signature, disables\nredirects, and retains failed deliveries for retry. The receiver exposes no\nrecord read/delete API. Protect the archive token as a write-only credential\nand provision the checkpoint seed separately.\nThis increment does not claim
+An archive outbox is recorded for every event and signed checkpoint. Deploy the separate write-only receiver using the nexora-audit-archive command
+on a different host or trust domain. Set NEXORA_AUDIT_ARCHIVE_HOST,
+NEXORA_AUDIT_ARCHIVE_PORT, NEXORA_AUDIT_ARCHIVE_DB and
+NEXORA_AUDIT_ARCHIVE_TOKEN on that host. On the Main Server set
+NEXORA_AUDIT_ARCHIVE_URL to the receiver HTTPS endpoint
+(/v1/archive/records) and NEXORA_AUDIT_ARCHIVE_TOKEN to the same write-only
+credential. The sender uses an idempotency key and HMAC signature, disables
+redirects, and retains failed deliveries for retry. The receiver exposes no
+record read/delete API. Protect the archive token as a write-only credential
+and provision the checkpoint seed separately.
+This increment does not claim
 that remote immutable archival is already deployed. Configure a separately
 administered archive receiver/object store with write-only credentials,
 provider-enforced retention lock/Object Lock, independent encryption keys,
@@ -57,6 +67,7 @@ depend on installed providers, OS policy, sensor permissions and hardware.
 - GET /api/v1/security/events — workspace-scoped event query.
 - GET /api/v1/security/integrity — workspace hash-chain verification.
 - POST /api/v1/security/checkpoints — admin signed checkpoint creation.
+- POST /api/v1/security/archive/flush — administrator retries pending remote archival.
 
 Tests here are simulation/unit tests, not an endpoint-security validation,
 mTLS gateway qualification, penetration test or WORM recovery drill.
