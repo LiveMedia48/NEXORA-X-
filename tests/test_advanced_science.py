@@ -26,3 +26,17 @@ def test_spatial_transform():
  m=compose_transform([1,2,3],[0,0,0])["matrix_4x4"];assert transform_point(m,[1,1,1])==[2,3,4];assert multiply_transforms(m,[[1,0,0,0],[0,1,0,0],[0,0,1,0],[0,0,0,1]])==m
 def test_lif_network():
  r=simulate_lif_network([[30,30,30],[0,0,0]],threshold_mv=1);assert r["spike_indices"][0];assert r["neuron_count"]==2
+
+def test_nonideal_photonics_conserves_or_loses_power_only():
+ from nexora.advanced_computing.photonics import simulate_mach_zehnder_nonideal
+ r=simulate_mach_zehnder_nonideal(.2,.7,2.0,coupler_1_ratio=.6,coupler_2_ratio=.4,arm_a_loss_db=1.0)
+ assert r["total_output_power_mw"] <= 2.0 + 1e-12
+ assert r["insertion_loss_mw"] >= 0
+def test_state_space_deterministic_and_step_refinement():
+ from nexora.simulation.state_space import simulate_state_space
+ kwargs=dict(A=[[-1.0]],B=[[0.0]],C=[[1.0]],D=[[0.0]],initial_state=[1.0],input_vector=[0.0],steps=100)
+ coarse=simulate_state_space(**kwargs,dt=.01)
+ fine=simulate_state_space(**kwargs,dt=.005,steps=200)
+ exact=math.exp(-1.0)
+ assert abs(fine["final_state"][0]-exact) < abs(coarse["final_state"][0]-exact)
+ assert simulate_state_space(**kwargs,dt=.01)==coarse
