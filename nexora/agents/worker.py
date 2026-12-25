@@ -33,9 +33,10 @@ def run_worker(
     processed = 0
     while not stop.is_set():
         task = None
-        workspace_ids = (queue_store.list_workspace_ids() if queue_store is not None
-                         else identity_store.list_workspace_ids())
-        for workspace_id in workspace_ids:
+        workspace_ids = set(identity_store.list_workspace_ids())
+        if queue_store is not None:
+            workspace_ids.update(queue_store.list_workspace_ids())
+        for workspace_id in sorted(workspace_ids):
             workspace_token = set_current_workspace(workspace_id)
             try:
                 task = agent_runtime.run_next(lease_seconds=lease_seconds)
