@@ -90,3 +90,32 @@ def test_invalid_certificate_fingerprint_is_rejected(tmp_path):
     assert not engine.verify_device("device-a", "not-a-fingerprint", "tenant-a")
     with pytest.raises(ValueError):
         engine.register_device("bad", "tenant-a", "invalid")
+
+def test_certificate_lookup_and_session_binding_are_device_specific(tmp_path):
+    engine = make_engine(tmp_path)
+    device = engine.get_device_identity(CERT)
+    assert device == {"device_id": "device-a", "tenant_id": "tenant-a"}
+    assert engine.bind_session("session-b", "user-b", "tenant-a", "device-a",
+                               time.time() + 300)
+    engine.register_device("device-b", "tenant-a", "cd" * 32)
+    assert not engine.bind_session("session-b", "user-b", "tenant-a", "device-b",
+                                   time.time() + 300)
+    assert engine.get_device_identity("cd" * 32) == {
+        "device_id": "device-b", "tenant_id": "tenant-a"
+    }
+
+
+def test_revoked_or_expired_session_cannot_be_rebound(tmp_path):
+    engine = make_engine(tmp_path)
+    assert engine.revoke_session("session-a")
+    assert not engine.bind_session("session-a", "user-a", "tenant-a", "device-a",
+                                   time.time() + 300)
+    assert not engine.bind_session("expired", "user-a", "tenant-a", "device-a",
+                                   time.time() - 1)
+
+
+def test_device_identity_lookup_stops_after_device_revocation(tmp_path):
+    engine = make_engine(tmp_path)
+    assert engine.get_device_identity(CERT) is not None
+    assert engine.revoke_device("device-a")
+    assert engine.get_device_identity(CERT) is None
