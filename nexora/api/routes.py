@@ -24,7 +24,7 @@ from nexora.digital_twin.engine import digital_twin
 from nexora.hardware.simulators import simulate_quantum_circuit, simulate_robot_command
 from nexora.storage.sqlite import store
 from nexora.config import settings
-from nexora.performance.resource_manager import resource_manager
+from nexora.performance.resource_manager import ResourceCapacityExceeded, resource_manager
 from nexora.security.identity import identity_store
 from nexora.security.mfa import MFAService
 
@@ -445,7 +445,12 @@ def system_diagnostics() -> dict[str, object]:
 @router.post("/ai/generate", tags=["ai"])
 def ai_generate(payload: AIRequest) -> dict[str, object]:
     try:
-        result = get_provider(payload.provider).generate(payload.prompt)
+        with resource_manager.ai_slot():
+            result = get_provider(payload.provider).generate(payload.prompt)
+    except ResourceCapacityExceeded as exc:
+        raise HTTPException(
+            status_code=503, detail=str(exc), headers={"Retry-After": "1"}
+        ) from exc
     except (ValueError, OSError, RuntimeError) as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     return {"provider": result.provider, "model": result.model,
