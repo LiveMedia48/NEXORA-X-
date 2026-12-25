@@ -87,8 +87,11 @@ def test_mtls_certificate_from_other_workspace_is_rejected(mtls_environment):
 def test_privileged_admin_route_fails_closed_without_approval(mtls_environment):
     _, engine, token = mtls_environment
     engine.register_device("workstation-admin", "default", CERT_A)
-    response = client.get("/api/v1/auth/users",
-                          headers=request_headers(token, CERT_A))
+    response = client.post("/api/v1/auth/users",
+                           headers=request_headers(token, CERT_A),
+                           json={"email": "new-user@example.test",
+                                 "password": "a-strong-new-user-password",
+                                 "role": "viewer"})
     assert response.status_code == 403
     assert response.json()["reason"] == "privileged_operation_requires_approval"
 
