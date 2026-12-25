@@ -51,9 +51,10 @@ class RemoteAuditLedger:
                     event_count INTEGER NOT NULL, last_event_hash TEXT NOT NULL,
                     signature TEXT NOT NULL, public_key TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS remote_security_archive_outbox (
-                    event_id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL,
+                    event_id TEXT NOT NULL, workspace_id TEXT NOT NULL,
                     payload_json TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending',
-                    attempts INTEGER NOT NULL DEFAULT 0, last_error TEXT, updated_at TEXT NOT NULL);
+                    attempts INTEGER NOT NULL DEFAULT 0, last_error TEXT, updated_at TEXT NOT NULL,
+                    PRIMARY KEY(workspace_id,event_id));
                 CREATE TRIGGER IF NOT EXISTS remote_security_events_no_update
                 BEFORE UPDATE ON remote_security_events
                 BEGIN SELECT RAISE(ABORT, 'security audit events are append-only'); END;
@@ -247,15 +248,15 @@ class RemoteAuditLedger:
                     with self._db() as db:
                         db.execute("""UPDATE remote_security_archive_outbox
                             SET status='archived',attempts=attempts+1,last_error=NULL,updated_at=?
-                            WHERE event_id=? AND status='pending'""",
-                            (datetime.now(timezone.utc).isoformat(), row["event_id"]))
+                            WHERE workspace_id=? AND event_id=? AND status='pending'""",
+                            (datetime.now(timezone.utc).isoformat(), row["workspace_id"], row["event_id"]))
                     sent += 1
                 except (httpx.HTTPError, OSError) as exc:
                     with self._db() as db:
                         db.execute("""UPDATE remote_security_archive_outbox
                             SET attempts=attempts+1,last_error=?,updated_at=?
-                            WHERE event_id=? AND status='pending'""",
-                            (type(exc).__name__, datetime.now(timezone.utc).isoformat(), row["event_id"]))
+                            WHERE workspace_id=? AND event_id=? AND status='pending'""",
+                            (type(exc).__name__, datetime.now(timezone.utc).isoformat(), row["workspace_id"], row["event_id"]))
                     failures += 1
         return {"status": "ok" if failures == 0 else "partial",
                 "sent": sent, "failed": failures, "pending": self.archive_status().get("pending", 0)}
