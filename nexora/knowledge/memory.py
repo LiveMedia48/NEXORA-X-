@@ -51,7 +51,17 @@ def _metadata(value: dict[str, Any] | None) -> dict[str, Any]:
 def _notes(owner: str) -> list[dict[str, Any]]:
     tags = [_TAG, f"owner:{owner}"]
     if hasattr(store, "list_notes_by_tags"):
-        return store.list_notes_by_tags(tags, limit=50000)
+        result: list[dict[str, Any]] = []
+        before_id = None
+        while True:
+            batch = store.list_notes_by_tags(tags, limit=1000, before_id=before_id)
+            if not batch:
+                break
+            result.extend(batch)
+            before_id = min(int(item["id"]) for item in batch)
+            if len(batch) < 1000:
+                break
+        return result
     return [note for note in store.list_notes()
             if set(tags).issubset(set(note.get("tags", [])))]
 
@@ -164,7 +174,14 @@ def apply_retention(*, owner_id: str, retention_days: int,
     removed = 0
     for note in _notes(owner):
         if note.get("created_at", "") < cutoff:
-            removed += int(delete_memory(int(note["id"]), owner_id=owner))
+            try:
+                payload = json.loads(note["body"])
+            except (ValueError, TypeError):
+                payload = {"owner_id": owner}
+            deleted = store.delete_note(int(note["id"]), required_tags=[_TAG, f"owner:{owner}"])
+            if deleted:
+                removed += 1
+                _remove_memory_vector(int(note["id"]), payload)
     return removed
 
 
