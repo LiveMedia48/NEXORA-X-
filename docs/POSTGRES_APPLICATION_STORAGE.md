@@ -29,7 +29,8 @@ pip install -e '.[dev]'
 
 Use `PostgresApplicationStore(DATABASE_URL)`, run `migrate()` once as a deployment
 migration job, and share the pool within each API/worker process. To stage a SQLite
-source safely, call `migrate_sqlite_database(path, store, workspace_id=..., source_label=...)`
+source safely (including SQLCipher when its key is configured), call
+`migrate_sqlite_database(path, store, workspace_id=..., source_label=...)`
 after migrations have been applied and the target workspace exists. The import is
 idempotent and never overwrites a conflicting row. Each request or job
 must enter `transaction(workspace_id)`; it sets a transaction-local tenant context.
@@ -101,7 +102,7 @@ Use Redis persistence/HA according to the cache/coordination durability requirem
 
 ## Multi-instance topology
 
-- Multiple API replicas share PostgreSQL application storage and Redis.
+- After the existing application and identity adapters are ported and parity-tested, multiple API replicas can share PostgreSQL application storage and Redis.
 - Worker replicas share the PostgreSQL queue.
 - SQLite mode is single-instance/local only; do not mount one SQLite file over
   multiple hosts as a distributed database.
