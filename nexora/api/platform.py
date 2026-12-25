@@ -13,6 +13,9 @@ class MemoryInput(BaseModel):
     title: str = Field(default="Memory", min_length=1, max_length=200)
     content: str = Field(min_length=1, max_length=20000)
     metadata: dict[str, object] = Field(default_factory=dict)
+    vector: list[float] | None = Field(default=None, min_length=1, max_length=4096)
+    provider: str | None = Field(default=None, pattern="^[a-z][a-z0-9_-]{1,63}$")
+    model: str | None = Field(default=None, max_length=160)
 class CandidateInput(BaseModel):
     name: str = Field(min_length=1, max_length=160)
     description: str = Field(min_length=1, max_length=4000)
@@ -27,8 +30,22 @@ def _principal(request: Request) -> dict: return getattr(request.state, "princip
 @router.post("/memory", status_code=201)
 def create_memory(payload: MemoryInput, request: Request) -> dict:
     principal = _principal(request)
-    try: return remember(payload.content, owner_id=str(principal.get("user_id", "")), title=payload.title, metadata=payload.metadata)
-    except ValueError as exc: raise HTTPException(status_code=422, detail=str(exc)) from exc
+    try:
+        vector = payload.vector
+        provider = None
+        model = None
+        if payload.provider:
+            embedded = embed_text(payload.content, provider=payload.provider, model=payload.model)
+            vector = embedded["vector"]
+            provider = embedded["provider"]
+            model = embedded["model"]
+        return remember(payload.content, owner_id=str(principal.get("user_id", "")),
+                        title=payload.title, metadata=payload.metadata, vector=vector,
+                        embedding_provider=provider, embedding_model=model)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 @router.get("/memory")
 def get_memories(request: Request, limit: int = Query(default=50, ge=1, le=100)) -> dict:
     items = list_memories(owner_id=str(_principal(request).get("user_id", "")), limit=limit)
@@ -330,6 +347,8 @@ class MemoryRetentionInput(BaseModel):
 class MemoryHybridSearchInput(BaseModel):
     query: str = Field(min_length=1, max_length=1000)
     vector: list[float] | None = Field(default=None, min_length=1, max_length=4096)
+    provider: str | None = Field(default=None, pattern="^[a-z][a-z0-9_-]{1,63}$")
+    model: str | None = Field(default=None, max_length=160)
     embedding_provider: str | None = Field(default=None, max_length=80)
     embedding_model: str | None = Field(default=None, max_length=160)
     limit: int = Field(default=10, ge=1, le=50)
@@ -365,11 +384,18 @@ def memory_retention(payload: MemoryRetentionInput, request: Request) -> dict:
 @router.post("/memory/hybrid-recall")
 def memory_hybrid_recall(payload: MemoryHybridSearchInput, request: Request) -> dict:
     try:
+        query_vector = payload.vector
+        provider = payload.embedding_provider
+        model = payload.embedding_model
+        if payload.provider:
+            embedded = embed_text(payload.query, provider=payload.provider, model=payload.model)
+            query_vector = embedded["vector"]
+            provider = embedded["provider"]
+            model = embedded["model"]
         items = recall_hybrid(payload.query,
             owner_id=str(_principal(request).get("user_id", "")),
-            limit=payload.limit, query_vector=payload.vector,
-            embedding_provider=payload.embedding_provider,
-            embedding_model=payload.embedding_model)
+            limit=payload.limit, query_vector=query_vector,
+            embedding_provider=provider, embedding_model=model)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except RuntimeError as exc:
