@@ -72,3 +72,42 @@ def test_inventory_is_read_only_and_has_explicit_boundaries(monkeypatch):
     assert result["safety"]["writes_performed"] is False
     assert result["safety"]["serial_numbers_collected"] is False
     assert result["limitations"]
+
+
+def test_profile_registration_api_is_admin_only_and_audited(monkeypatch):
+    from types import SimpleNamespace
+    from fastapi import HTTPException
+    from nexora.api import interoperability as api
+    from nexora.api.interoperability import TechnologyProfileInput
+
+    registry = TechnologyRegistry()
+    monkeypatch.setattr(api, "technology_registry", registry)
+    events = []
+    monkeypatch.setattr(api.audit_log, "record", lambda *args, **kwargs: events.append((args, kwargs)))
+    payload = TechnologyProfileInput(manifest={
+        "profile_id": "vendor.device.sdk",
+        "manufacturer": "Vendor",
+        "product_name": "Device SDK",
+        "category": "development-platform",
+        "compatibility_status": "partial",
+        "documentation_sources": [{
+            "uri": "https://vendor.example/docs",
+            "version": "1.0",
+            "confidence": 0.8,
+            "verified": True,
+        }],
+    })
+    admin_request = SimpleNamespace(state=SimpleNamespace(
+        principal={"role": "admin", "user_id": "admin-1"}
+    ))
+    result = api.register_technology_profile(payload, admin_request)
+    assert result["compatibility_status"] == "partial"
+    assert len(events) == 1
+    assert registry.get("vendor.device.sdk") is not None
+
+    viewer_request = SimpleNamespace(state=SimpleNamespace(
+        principal={"role": "viewer", "user_id": "viewer-1"}
+    ))
+    with pytest.raises(HTTPException) as error:
+        api.register_technology_profile(payload, viewer_request)
+    assert error.value.status_code == 403
