@@ -88,7 +88,7 @@ class DeviceConfig:
                 or any(not isinstance(command, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_.-]{0,47}", command)
                        for command in command_allowlist)
                 or len(command_allowlist) != len(set(command_allowlist))):
-            raise ValueError("command_allowlist must contain at most 64 unique safe command identifiers")
+            raise ValueError("command_allowlist must contain at most 64 safe identifiers; entries must be unique")
         for range_key in ("write_register_ranges", "write_coil_ranges"):
             ranges=options.get(range_key, [])
             if not isinstance(ranges,list) or len(ranges)>128:
