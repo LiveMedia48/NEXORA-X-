@@ -750,3 +750,47 @@ def test_udp_json_read_only_command_skips_write_approval(monkeypatch):
     with pytest.raises(PermissionError, match="approval"):
         impl.execute(d, "send", {"command": "set_level"}, False)
     assert len(sent) == 1
+
+
+def test_tcp_json_reads_fragmented_newline_terminated_response(monkeypatch):
+    from nexora.hardware import transports
+    d = drivers.DeviceConfig.parse({
+        "id": "tcp-fragmented", "domain": "edge-iot", "driver": "tcp-json",
+        "endpoint": "127.0.0.1", "port": 9004,
+        "settings": {"command_allowlist": ["status"], "read_only_commands": ["status"]}
+    })
+    class FakeSocket:
+        def __init__(self): self.chunks = iter([b'{"ready":', b'true}', b'\n'])
+        def __enter__(self): return self
+        def __exit__(self, *args): return False
+        def settimeout(self, value): pass
+        def sendall(self, packet): pass
+        def recv(self, size): return next(self.chunks, b"")
+    monkeypatch.setattr(transports.socket, "create_connection", lambda *a, **k: FakeSocket())
+    result = transports.TcpJsonDriver().execute(d, "request", {"command": "status"}, False)
+    assert result["response"] == {"ready": True}
+
+
+def test_tcp_json_rejects_non_finite_payload_and_unterminated_response(monkeypatch):
+    from nexora.hardware import transports
+    d = drivers.DeviceConfig.parse({
+        "id": "tcp-invalid", "domain": "edge-iot", "driver": "tcp-json",
+        "endpoint": "127.0.0.1", "port": 9005,
+        "settings": {"command_allowlist": ["status"], "read_only_commands": ["status"]}
+    })
+    opened = []
+    class FakeSocket:
+        def __enter__(self): return self
+        def __exit__(self, *args): return False
+        def settimeout(self, value): pass
+        def sendall(self, packet): pass
+        def recv(self, size): return b'{"ready":true}'
+    monkeypatch.setattr(transports.socket, "create_connection",
+                        lambda *a, **k: opened.append(True) or FakeSocket())
+    with pytest.raises(ValueError, match="finite JSON"):
+        transports.TcpJsonDriver().execute(
+            d, "request", {"command": "status", "data": {"value": float("nan")}}, False
+        )
+    assert opened == []
+    with pytest.raises(drivers.HardwareError, match="unterminated"):
+        transports.TcpJsonDriver().execute(d, "request", {"command": "status"}, False)
