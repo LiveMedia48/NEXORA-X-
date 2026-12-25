@@ -73,6 +73,19 @@ class ArchiveStore:
                 received,body.decode("utf-8"),previous,digest))
         return {"accepted":True,"duplicate":False,"record_hash":digest}
 
+    def verify_chain(self, workspace_id: str) -> dict[str, Any]:
+        previous="0"*64
+        count=0
+        with self._db() as db:
+            rows=db.execute("SELECT record_json,previous_hash,record_hash FROM archived_records WHERE workspace_id=? ORDER BY row_id",(workspace_id,)).fetchall()
+        for row in rows:
+            expected=hashlib.sha256(previous.encode("ascii")+row["record_json"].encode("utf-8")).hexdigest()
+            if not hmac.compare_digest(previous,row["previous_hash"]) or not hmac.compare_digest(expected,row["record_hash"]):
+                return {"integrity":"failed","verified_records":count}
+            previous=expected
+            count+=1
+        return {"integrity":"ok","verified_records":count,"last_record_hash":previous}
+
 def create_archive_app(database_path: str | None = None) -> FastAPI:
     app=FastAPI(title="NEXORA-X Independent Audit Archive",docs_url=None,
                 redoc_url=None,openapi_url=None)
