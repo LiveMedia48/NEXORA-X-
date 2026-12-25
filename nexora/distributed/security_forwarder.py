@@ -1,12 +1,13 @@
 """Durable client-side security event queue and authenticated sender."""
 from __future__ import annotations
-import hashlib, hmac, json, sqlite3, time
+import base64, hashlib, hmac, json, os, sqlite3, time
 from datetime import datetime, timezone
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
 import httpx
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 def _canonical(value: dict[str, Any]) -> bytes:
     return json.dumps(value, sort_keys=True, separators=(",", ":"),
@@ -16,11 +17,20 @@ class SecurityEventForwarder:
     """Spools events locally and retries delivery over TLS with a client cert."""
     def __init__(self, server_url: str, node_token: str, client_cert: tuple[str, str],
                  *, verify: str | bool = True, spool_path: str = "data/security-spool.db",
-                 timeout: float = 8.0) -> None:
+                 spool_encryption_key: bytes | None = None, timeout: float = 8.0) -> None:
         if not server_url.startswith("https://"):
             raise ValueError("Security event forwarding requires HTTPS")
         if len(node_token) < 32 or not client_cert or not 1 <= timeout <= 30:
             raise ValueError("A node token, client certificate and valid timeout are required")
+        if spool_encryption_key is None:
+            raw_key = os.getenv("NEXORA_SECURITY_SPOOL_KEY", "")
+            try:
+                spool_encryption_key = bytes.fromhex(raw_key) if raw_key else None
+            except ValueError as exc:
+                raise ValueError("NEXORA_SECURITY_SPOOL_KEY must be 64 hex characters") from exc
+        if spool_encryption_key is None or len(spool_encryption_key) != 32:
+            raise ValueError("A 32-byte local spool encryption key is required")
+        self._spool_cipher = AESGCM(spool_encryption_key)
         self.url = server_url.rstrip("/") + "/api/v1/security/nodes/events"
         self.token = node_token
         self._timeout, self._verify, self._cert = timeout, verify, client_cert
@@ -68,8 +78,10 @@ class SecurityEventForwarder:
                      "source": source[:128], "details": details or {}}
             body = _canonical(event).decode("utf-8")
             signature = hmac.new(self.token.encode(), body.encode(), hashlib.sha256).hexdigest()
+            nonce = os.urandom(12)
+            encrypted = base64.urlsafe_b64encode(nonce + self._spool_cipher.encrypt(nonce, body.encode(), event["event_id"].encode())).decode("ascii")
             db.execute("INSERT INTO security_spool(sequence,event_id,body,signature) VALUES(?,?,?,?)",
-                       (sequence,event["event_id"],body,signature))
+                       (sequence,event["event_id"],encrypted,signature))
         return {"event_id": event["event_id"], "sequence": sequence}
 
     def flush(self, limit: int = 100) -> dict[str, int]:
@@ -86,8 +98,10 @@ class SecurityEventForwarder:
                 headers={"Authorization": "Bearer " + self.token})
         for sequence,event_id,body,signature,attempts in rows:
             try:
+                packed = base64.urlsafe_b64decode(body.encode("ascii"))
+                clear = self._spool_cipher.decrypt(packed[:12], packed[12:], event_id.encode())
                 response = self._client.post(self.url,
-                    json={"event":json.loads(body),"signature":signature})
+                    json={"event":json.loads(clear),"signature":signature})
                 response.raise_for_status()
                 with self._db() as db:
                     db.execute("DELETE FROM security_spool WHERE sequence=?", (sequence,))
