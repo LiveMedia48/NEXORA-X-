@@ -716,7 +716,7 @@ def test_bluetooth_rfcomm_reads_fragmented_json_line(monkeypatch):
         "settings": {"channel": 2, "command_allowlist": ["status"], "read_only_commands": ["status"]}
     })
     class FakeSocket:
-        def __init__(self): self.chunks = iter([b'{"ready":', b'true}', b'\\n'])
+        def __init__(self): self.chunks = iter([b'{"ready":', b'true}', b'\n'])
         def settimeout(self, value): pass
         def connect(self, address): pass
         def sendall(self, packet): pass
