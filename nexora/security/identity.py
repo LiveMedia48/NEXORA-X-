@@ -678,13 +678,37 @@ class IdentityStore:
                    idp_mfa: bool = False) -> dict[str, Any]:
         if not email_verified:
             raise PermissionError("Identity provider did not verify the email address")
-        if not issuer.startswith(("https://", "http://")) or not subject or len(subject) > 255:
+        if not isinstance(issuer, str) or not isinstance(subject, str) or not subject.strip() or len(subject) > 255:
             raise ValueError("Invalid OIDC issuer or subject")
+        from urllib.parse import urlsplit
+        try:
+            parsed_issuer = urlsplit(issuer)
+            _ = parsed_issuer.port
+        except ValueError as exc:
+            raise ValueError("Invalid OIDC issuer URL") from exc
+        local_hosts = {"localhost", "127.0.0.1", "::1"}
+        local_http = (
+            settings.app_env.lower() != "production"
+            and parsed_issuer.scheme == "http"
+            and (parsed_issuer.hostname or "").lower() in local_hosts
+        )
+        if (
+            not parsed_issuer.hostname
+            or parsed_issuer.username is not None
+            or parsed_issuer.password is not None
+            or parsed_issuer.query
+            or parsed_issuer.fragment
+            or (parsed_issuer.scheme != "https" and not local_http)
+        ):
+            raise ValueError("OIDC issuer must be HTTPS (HTTP is allowed only for local development)")
         normalized = self._email(email)
         normalized_issuer = issuer.rstrip("/")
         now = _now()
         with self._db() as db:
             db.execute("BEGIN IMMEDIATE")
+            if not db.execute("SELECT 1 FROM workspaces WHERE workspace_id=?",
+                              (workspace_id,)).fetchone():
+                raise ValueError("OIDC workspace does not exist")
             identity = db.execute(
                 "SELECT user_id FROM oidc_identities WHERE issuer=? AND subject=?",
                 (normalized_issuer, subject),
@@ -692,17 +716,17 @@ class IdentityStore:
             if identity:
                 row = db.execute("SELECT * FROM users WHERE user_id=?",
                                  (identity["user_id"],)).fetchone()
+                if row is None or row["workspace_id"] != workspace_id:
+                    raise PermissionError("OIDC identity is not linked to this workspace")
             else:
                 row = db.execute("SELECT * FROM users WHERE email=?",
                                  (normalized,)).fetchone()
                 if row is not None:
+                    if row["workspace_id"] != workspace_id:
+                        raise PermissionError("OIDC cannot link an account from another workspace")
                     if row["disabled"] or not row["email_verified"]:
                         raise PermissionError("Existing account cannot be linked to this identity")
                 else:
-                    workspace = db.execute("SELECT workspace_id FROM workspaces WHERE workspace_id=?",
-                                            (workspace_id,)).fetchone()
-                    if workspace is None:
-                        raise ValueError("OIDC default workspace does not exist")
                     user_id = str(uuid4())
                     password_hash, salt = _password_record(secrets.token_urlsafe(48))
                     db.execute("""INSERT INTO users
