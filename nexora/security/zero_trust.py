@@ -11,9 +11,9 @@ import re
 import sqlite3
 import threading
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterable
 
 
 _FINGERPRINT = re.compile(r"^[0-9a-f]{64}$")
@@ -42,8 +42,9 @@ class ZeroTrustEngine:
     def __init__(self, database_path: str = "data/nexora-zero-trust.db") -> None:
         self.database_path = database_path
         self._lock = threading.RLock()
-        if database_path != ":memory:":
-            Path(database_path).parent.mkdir(parents=True, exist_ok=True)
+        if database_path == ":memory:":
+            raise ValueError("Use a persistent database path for revocation-safe zero-trust state")
+        Path(database_path).parent.mkdir(parents=True, exist_ok=True)
         self._initialize()
 
     def _connect(self) -> sqlite3.Connection:
@@ -51,12 +52,20 @@ class ZeroTrustEngine:
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA foreign_keys=ON")
         db.execute("PRAGMA busy_timeout=10000")
-        if self.database_path != ":memory:":
-            db.execute("PRAGMA journal_mode=WAL")
+        db.execute("PRAGMA journal_mode=WAL")
         return db
 
+    @contextmanager
+    def _db(self):
+        db = self._connect()
+        try:
+            with db:
+                yield db
+        finally:
+            db.close()
+
     def _initialize(self) -> None:
-        with self._lock, self._connect() as db:
+        with self._lock, self._db() as db:
             db.executescript("""
                 CREATE TABLE IF NOT EXISTS zero_trust_devices (
                     device_id TEXT PRIMARY KEY,
@@ -97,7 +106,7 @@ class ZeroTrustEngine:
         if not device_id or not tenant_id:
             raise ValueError("device_id and tenant_id are required")
         fingerprint = self.normalize_fingerprint(cert_sha256)
-        with self._lock, self._connect() as db:
+        with self._lock, self._db() as db:
             db.execute(
                 """INSERT INTO zero_trust_devices
                    (device_id,tenant_id,cert_sha256,enabled,created_at,revoked_at)
