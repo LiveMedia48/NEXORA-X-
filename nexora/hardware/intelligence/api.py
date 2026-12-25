@@ -1,0 +1,95 @@
+"""Read-only HTTP API for universal hardware intelligence."""
+from __future__ import annotations
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, Field
+
+from nexora.hardware.discovery import discover
+from .adapters import AdapterRegistry
+from .engine import HardwareIntelligenceEngine
+from .engineering import create_driver_proposal
+from .knowledge import HardwareKnowledgeBase
+from .models import DeviceObservation
+from .research import build_vendor_research_plan
+
+router = APIRouter(prefix="/api/v1/hardware-intelligence", tags=["hardware-intelligence"])
+knowledge = HardwareKnowledgeBase()
+engine = HardwareIntelligenceEngine(knowledge)
+
+
+class IdentifyRequest(BaseModel):
+    transport: str = Field(min_length=1, max_length=40)
+    identifiers: dict = Field(default_factory=dict)
+    metadata: dict = Field(default_factory=dict)
+    capabilities: dict = Field(default_factory=dict)
+
+
+class ProposalRequest(BaseModel):
+    profile_id: str = Field(min_length=1, max_length=64)
+    protocol: str = Field(min_length=1, max_length=80)
+    operations: list[str] = Field(min_length=1, max_length=12)
+
+
+class VerifyRequest(BaseModel):
+    operator: str = Field(min_length=1, max_length=100)
+    evidence_note: str = Field(min_length=1, max_length=1000)
+
+
+@router.get("/discover")
+def discover_hardware():
+    """Enumerate local OS metadata only; no active scans or device writes."""
+    return discover()
+
+
+@router.get("/protocols")
+def protocol_catalog():
+    return {"count": len(AdapterRegistry.catalog()), "items": AdapterRegistry.catalog()}
+
+
+@router.get("/devices")
+def list_known_devices(limit: int = 200):
+    try:
+        rows = knowledge.list(limit)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {"count": len(rows), "items": rows}
+
+
+@router.post("/identify")
+def identify_hardware(payload: IdentifyRequest):
+    try:
+        observation = DeviceObservation(payload.transport, payload.identifiers,
+                                        payload.metadata, payload.capabilities)
+        return engine.identify(observation)
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.get("/devices/{profile_id}/research-plan")
+def vendor_research_plan(profile_id: str):
+    profile = knowledge.get(profile_id)
+    if profile is None:
+        raise HTTPException(status_code=404, detail="Device profile not found")
+    return build_vendor_research_plan(profile)
+
+
+@router.post("/driver-proposals")
+def driver_proposal(payload: ProposalRequest):
+    profile = knowledge.get(payload.profile_id)
+    if profile is None:
+        raise HTTPException(status_code=404, detail="Device profile not found")
+    try:
+        return create_driver_proposal(profile, payload.protocol, payload.operations)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.post("/devices/{profile_id}/verify")
+def verify_device_profile(profile_id: str, payload: VerifyRequest):
+    try:
+        return knowledge.verify(profile_id, operator=payload.operator,
+                                evidence_note=payload.evidence_note)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="Device profile not found") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
