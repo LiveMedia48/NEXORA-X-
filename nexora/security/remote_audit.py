@@ -124,6 +124,7 @@ class RemoteAuditLedger:
             raise ValueError("Event payload exceeds 32 KiB")
         text = payload.decode("utf-8")
         with self._lock, self._db() as db:
+            db.execute("BEGIN IMMEDIATE")
             existing = db.execute("""SELECT event_hash FROM remote_security_events
                 WHERE workspace_id=? AND node_id=? AND event_id=?""",
                 (workspace_id, node_id, event_id)).fetchone()
