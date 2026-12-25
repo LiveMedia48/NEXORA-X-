@@ -93,6 +93,27 @@ _MIGRATIONS: tuple[tuple[int, str, str, str], ...] = (
         DROP TABLE IF EXISTS nexora_app_records;
         DROP TABLE IF EXISTS nexora_workspaces;
     """),
+    (2, "sqlite_import_staging", """
+        CREATE TABLE nexora_legacy_rows (
+            workspace_id VARCHAR(64) NOT NULL REFERENCES nexora_workspaces(workspace_id),
+            source_label VARCHAR(200) NOT NULL,
+            source_table VARCHAR(128) NOT NULL,
+            source_key TEXT NOT NULL,
+            payload JSONB NOT NULL,
+            checksum CHAR(64) NOT NULL,
+            imported_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+            PRIMARY KEY(workspace_id,source_label,source_table,source_key)
+        );
+        CREATE INDEX idx_nexora_legacy_source
+            ON nexora_legacy_rows(workspace_id,source_label,source_table);
+        ALTER TABLE nexora_legacy_rows ENABLE ROW LEVEL SECURITY;
+        ALTER TABLE nexora_legacy_rows FORCE ROW LEVEL SECURITY;
+        CREATE POLICY nexora_legacy_rows_tenant ON nexora_legacy_rows
+          USING (workspace_id = current_setting('nexora.workspace_id', true))
+          WITH CHECK (workspace_id = current_setting('nexora.workspace_id', true));
+    """, """
+        DROP TABLE IF EXISTS nexora_legacy_rows;
+    """),
 )
 
 
