@@ -62,3 +62,23 @@ def test_hybrid_recall_works_without_vector_backend(isolated_store):
     assert result
     assert result[0]["content"] == "Qdrant vector retrieval architecture"
     assert result[0]["lexical_rank"] == 1
+
+
+def test_graph_entities_and_relations_are_owner_scoped_and_cascaded(monkeypatch, tmp_path):
+    from nexora.knowledge import graph
+    isolated = SQLiteStore(str(tmp_path / "graph.db"))
+    monkeypatch.setattr(graph, "store", isolated)
+    left = graph.create_entity("NEXORA", "project", owner_id="alice")
+    right = graph.create_entity("Vector Store", "component", owner_id="alice")
+    foreign = graph.create_entity("Private", "project", owner_id="bob")
+    relation = graph.create_relation(left["entity_id"], "uses", right["entity_id"],
+                                     owner_id="alice", confidence=0.9)
+    assert graph.update_relation(relation["relation_id"], owner_id="bob",
+                                 predicate="owns") is None
+    changed = graph.update_relation(relation["relation_id"], owner_id="alice",
+                                    confidence=0.7)
+    assert changed["confidence"] == 0.7
+    assert graph.delete_entity(left["entity_id"], owner_id="bob") is False
+    assert graph.delete_entity(left["entity_id"], owner_id="alice") is True
+    assert graph.list_relations(owner_id="alice") == []
+    assert graph.get_subgraph(foreign["entity_id"], owner_id="alice") is None
