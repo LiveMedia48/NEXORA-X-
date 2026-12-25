@@ -24,6 +24,7 @@ from nexora.digital_twin.engine import digital_twin
 from nexora.hardware.simulators import simulate_quantum_circuit, simulate_robot_command
 from nexora.storage.sqlite import store
 from nexora.config import settings
+from nexora.performance.resource_manager import resource_manager
 from nexora.security.identity import identity_store
 from nexora.security.mfa import MFAService
 
@@ -942,6 +943,13 @@ def list_agent_schedule_runs(job_id: str,
         raise HTTPException(status_code=404, detail="Scheduled job not found")
     items = store.list_schedule_runs(job_id, limit)
     return {"job_id": job_id, "count": len(items), "items": items}
+
+
+@router.get("/performance/resources", tags=["performance"])
+def performance_resources() -> dict[str, object]:
+    """Return a non-blocking host resource snapshot and conservative policy budgets."""
+    snapshot = resource_manager.snapshot()
+    return {"resources": snapshot.to_dict(), "budgets": resource_manager.budgets(snapshot.profile)}
 
 
 @router.get("/metrics", tags=["system"], include_in_schema=True)
