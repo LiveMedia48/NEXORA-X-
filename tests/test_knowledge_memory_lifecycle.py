@@ -1,0 +1,64 @@
+"""Lifecycle, isolation and retrieval regression tests for long-term memory."""
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+from nexora.knowledge import memory
+from nexora.storage.sqlite import SQLiteStore
+
+
+@pytest.fixture
+def isolated_store(tmp_path, monkeypatch):
+    instance = SQLiteStore(str(tmp_path / "knowledge.db"))
+    monkeypatch.setattr(memory, "store", instance)
+    return instance
+
+
+def test_memory_deduplicates_normalized_content_per_owner(isolated_store):
+    first = memory.remember("  NEXORA   memory graph ", owner_id="alice")
+    duplicate = memory.remember("nexora memory graph", owner_id="alice")
+    other_owner = memory.remember("nexora memory graph", owner_id="bob")
+    assert first["id"] == duplicate["id"]
+    assert duplicate["deduplicated"] is True
+    assert other_owner["id"] != first["id"]
+
+
+def test_update_and_delete_are_owner_scoped(isolated_store):
+    item = memory.remember("initial content", owner_id="alice")
+    assert memory.update_memory(item["id"], "updated content", owner_id="bob") is None
+    updated = memory.update_memory(item["id"], "updated content", owner_id="alice")
+    assert updated["content"] == "updated content"
+    assert memory.delete_memory(item["id"], owner_id="bob") is False
+    assert memory.delete_memory(item["id"], owner_id="alice") is True
+    assert memory.list_memories(owner_id="alice") == []
+
+
+def test_retention_deletes_only_expired_owner_memories(isolated_store):
+    old = memory.remember("old item", owner_id="alice")
+    recent = memory.remember("recent item", owner_id="alice")
+    foreign = memory.remember("foreign item", owner_id="bob")
+    old_time = (datetime.now(timezone.utc) - timedelta(days=45)).isoformat()
+    isolated_store.update_note(old["id"], required_tags=["nexora-memory", "owner:alice"],
+        title="Memory", body=isolated_store.list_notes_by_tags(
+            ["nexora-memory", "owner:alice"])[0]["body"], created_at=old_time)
+    removed = memory.apply_retention(owner_id="alice", retention_days=30)
+    assert removed == 1
+    remaining = {item["memory_id"] for item in memory.list_memories(owner_id="alice")}
+    assert recent["id"] in remaining
+    assert foreign["id"] in {item["memory_id"] for item in memory.list_memories(owner_id="bob")}
+
+
+def test_tagged_note_query_uses_all_required_tags(isolated_store):
+    isolated_store.create_note("A", "one", ["nexora-memory", "owner:alice"], "2026-01-01")
+    isolated_store.create_note("B", "two", ["nexora-memory", "owner:bob"], "2026-01-01")
+    rows = isolated_store.list_notes_by_tags(["nexora-memory", "owner:alice"], limit=10)
+    assert len(rows) == 1
+    assert rows[0]["title"] == "A"
+
+
+def test_hybrid_recall_works_without_vector_backend(isolated_store):
+    memory.remember("Qdrant vector retrieval architecture", owner_id="alice")
+    result = memory.recall_hybrid("vector retrieval", owner_id="alice")
+    assert result
+    assert result[0]["content"] == "Qdrant vector retrieval architecture"
+    assert result[0]["lexical_rank"] == 1
