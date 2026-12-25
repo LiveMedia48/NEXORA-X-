@@ -1,9 +1,10 @@
-from types import SimpleNamespace
+from hashlib import sha256
 
 import pytest
 
 from nexora import main
 from nexora.config import settings
+from nexora.storage.redis_limiter import RedisRateLimiter
 
 
 class FakeRedis:
@@ -24,13 +25,15 @@ def test_redis_rate_limit_uses_atomic_sliding_window_and_shared_key(monkeypatch)
     monkeypatch.setattr(settings, "redis_url", "redis://redis.test/0")
     monkeypatch.setattr(settings, "api_rate_limit_per_minute", 2)
     monkeypatch.setattr(main, "_REDIS_CLIENT", fake)
+    monkeypatch.setattr(main, "_REDIS_LIMITER", RedisRateLimiter(fake))
     main._REQUEST_BUCKETS.clear()
 
     assert main._rate_limited("203.0.113.7") is False
     assert main._rate_limited("203.0.113.7") is False
     assert main._rate_limited("203.0.113.7") is True
     assert all(call[1] == 1 for call in fake.calls)
-    assert all(call[2] == "nexora:rate-limit:203.0.113.7" for call in fake.calls)
+    expected_key = "nexora:ratelimit:" + sha256(b"203.0.113.7").hexdigest()
+    assert all(call[2] == expected_key for call in fake.calls)
     assert all(call[3] == 60_000 for call in fake.calls)
     assert all(call[5] == 2 for call in fake.calls)
     assert len({call[4] for call in fake.calls}) == 3
@@ -51,6 +54,7 @@ def test_configured_redis_failure_fails_closed(monkeypatch):
     fake = FakeRedis(error=ConnectionError("redis unavailable"))
     monkeypatch.setattr(settings, "redis_url", "redis://redis.test/0")
     monkeypatch.setattr(main, "_REDIS_CLIENT", fake)
+    monkeypatch.setattr(main, "_REDIS_LIMITER", RedisRateLimiter(fake))
     monkeypatch.setattr(settings, "api_access_token", None)
     monkeypatch.setattr(settings, "app_env", "development")
 

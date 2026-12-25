@@ -55,10 +55,27 @@ jobs:
           python-version: "3.11"
       - run: python -m pip install --upgrade pip
       - run: pip install -e ".[dev]"
+      - name: Create restricted PostgreSQL application role
+        run: |
+          python - <<'PY'
+          import psycopg
+          connection = psycopg.connect(
+              "postgresql://nexora:nexora-ci-password@localhost:5432/nexora_test",
+              autocommit=True,
+          )
+          connection.execute("CREATE ROLE nexora_app LOGIN PASSWORD 'nexora-app-password' NOSUPERUSER NOBYPASSRLS")
+          connection.execute("GRANT CONNECT ON DATABASE nexora_test TO nexora_app")
+          connection.execute("GRANT USAGE, CREATE ON SCHEMA public TO nexora_app")
+          connection.close()
+          PY
       - name: Exercise PostgreSQL distributed queue
         env:
           POSTGRES_QUEUE_URL: postgresql://nexora:nexora-ci-password@localhost:5432/nexora_test
         run: pytest -q tests/test_postgres_queue.py
+      - name: Exercise PostgreSQL application storage and tenant RLS
+        env:
+          DATABASE_URL: postgresql://nexora_app:nexora-app-password@localhost:5432/nexora_test
+        run: pytest -q tests/test_postgres_storage_integration.py
 
   sqlcipher-integration:
     runs-on: ubuntu-latest

@@ -13,7 +13,7 @@ from nexora.security.vault import load_vault_secrets
 # Resolve centralized credentials before runtime and queue modules capture settings.
 load_vault_secrets(settings)
 
-from nexora.agents.runtime import agent_runtime
+from nexora.agents.runtime import agent_runtime, queue_store
 from nexora.security.identity import identity_store
 from nexora.storage.tenancy import set_current_workspace, reset_current_workspace
 
@@ -33,7 +33,10 @@ def run_worker(
     processed = 0
     while not stop.is_set():
         task = None
-        for workspace_id in identity_store.list_workspace_ids():
+        workspace_ids = set(identity_store.list_workspace_ids())
+        if queue_store is not None:
+            workspace_ids.update(queue_store.list_workspace_ids())
+        for workspace_id in sorted(workspace_ids):
             workspace_token = set_current_workspace(workspace_id)
             try:
                 task = agent_runtime.run_next(lease_seconds=lease_seconds)

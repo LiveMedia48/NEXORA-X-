@@ -26,31 +26,17 @@ from nexora.storage.sqlite import store
 from nexora.agents.runtime import queue_store
 from nexora.security.identity import identity_store
 from nexora.storage.tenancy import set_current_workspace, reset_current_workspace
+from nexora.storage.redis_limiter import RedisRateLimiter
 
 _REQUEST_BUCKETS: dict[str, deque[float]] = {}
 _REQUEST_BUCKETS_LOCK = Lock()
 _REDIS_CLIENT = None
+_REDIS_LIMITER = None
 _REDIS_CLIENT_LOCK = Lock()
 
-_RATE_LIMIT_LUA = """
-local clock = redis.call('TIME')
-local now = (tonumber(clock[1]) * 1000) + math.floor(tonumber(clock[2]) / 1000)
-local window = tonumber(ARGV[1])
-redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', now - window)
-local count = redis.call('ZCARD', KEYS[1])
-if count >= tonumber(ARGV[3]) then
-    redis.call('PEXPIRE', KEYS[1], window)
-    return 1
-end
-redis.call('ZADD', KEYS[1], now, ARGV[2])
-redis.call('PEXPIRE', KEYS[1], window)
-return 0
-"""
-
-
 def _redis_rate_limited(client_ip: str) -> bool:
-    global _REDIS_CLIENT
-    if _REDIS_CLIENT is None:
+    global _REDIS_CLIENT, _REDIS_LIMITER
+    if _REDIS_CLIENT is None or _REDIS_LIMITER is None:
         with _REDIS_CLIENT_LOCK:
             if _REDIS_CLIENT is None:
                 import redis
@@ -59,11 +45,12 @@ def _redis_rate_limited(client_ip: str) -> bool:
                     socket_timeout=1, health_check_interval=30,
                     decode_responses=True,
                 )
-    limited = _REDIS_CLIENT.eval(
-        _RATE_LIMIT_LUA, 1, f"nexora:rate-limit:{client_ip}",
-        60_000, uuid.uuid4().hex, settings.api_rate_limit_per_minute,
+            if _REDIS_LIMITER is None:
+                _REDIS_LIMITER = RedisRateLimiter(_REDIS_CLIENT)
+    # A Redis failure is fail-closed when global rate limiting is configured.
+    return not _REDIS_LIMITER.allow(
+        client_ip, limit=settings.api_rate_limit_per_minute, window_seconds=60
     )
-    return bool(int(limited))
 
 
 def _rate_limited(client_ip: str, now: float | None = None) -> bool:
