@@ -1,1 +1,0 @@
-"""Advanced computing research models."""

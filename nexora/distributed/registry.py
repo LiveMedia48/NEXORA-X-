@@ -11,8 +11,13 @@ from nexora.storage.database import connect, sqlite3
 class NodeRegistry:
     def __init__(self, database_path: str | None = None):
         self.path = database_path or settings.database_path
+        self._uri = self.path == ":memory:"
+        self._anchor = None
+        if self._uri:
+            self.path = f"file:nexora_nodes_{uuid4().hex}?mode=memory&cache=shared"
+            self._anchor = connect(self.path, uri=True, check_same_thread=False)
         self._lock = threading.RLock()
-        if self.path != ":memory:": Path(self.path).expanduser().parent.mkdir(parents=True, exist_ok=True)
+        if not self._uri: Path(self.path).expanduser().parent.mkdir(parents=True, exist_ok=True)
         with self._lock, self._db() as db:
             db.execute("""CREATE TABLE IF NOT EXISTS distributed_nodes (
               node_id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, node_name TEXT NOT NULL,
@@ -24,13 +29,13 @@ class NodeRegistry:
               network_tx_bytes INTEGER)""")
             db.execute("CREATE INDEX IF NOT EXISTS idx_distributed_nodes_workspace ON distributed_nodes(workspace_id,status,last_seen_at)")
     def _db(self):
-        db=connect(self.path,check_same_thread=False,timeout=10); db.row_factory=sqlite3.Row
+        db=connect(self.path,uri=self._uri,check_same_thread=False,timeout=10); db.row_factory=sqlite3.Row
         db.execute("PRAGMA foreign_keys=ON"); db.execute("PRAGMA busy_timeout=10000"); return db
     @staticmethod
     def _now(): return datetime.now(timezone.utc).isoformat()
     @staticmethod
     def _workspace(value):
-        if not isinstance(value,str) or not 1<=len(value)<=64 or not all(c.isalnum() or c in "_-" for c in value): raise ValueError("Invalid workspace identifier")
+        if not isinstance(value,str) or not 1<=len(value)<=64 or not all(c in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-" for c in value): raise ValueError("Invalid workspace identifier")
         return value
     def enroll(self, *, workspace_id, node_name, platform, architecture, roles, capabilities):
         workspace_id=self._workspace(workspace_id)
