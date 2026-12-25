@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import sqlite3
 from pathlib import Path
 from urllib.parse import quote
@@ -19,6 +20,8 @@ from nexora.storage.postgres import PostgresApplicationStore
 
 
 def _json_value(value: Any) -> Any:
+    if isinstance(value, float) and not math.isfinite(value):
+        return {"__nexora_nonfinite_float__": str(value)}
     if isinstance(value, bytes):
         return {"__nexora_bytes_base64__": __import__("base64").b64encode(value).decode("ascii")}
     return value
