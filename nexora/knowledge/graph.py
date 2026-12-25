@@ -37,8 +37,19 @@ def _safe_metadata(metadata: dict[str, Any]) -> dict[str, Any]:
 def _notes(owner_id: str, tag: str) -> list[dict[str, Any]]:
     result = []
     required = [tag, f"owner:{owner_id}"]
-    notes = (store.list_notes_by_tags(required, limit=50000)
-             if hasattr(store, "list_notes_by_tags") else store.list_notes())
+    if hasattr(store, "list_notes_by_tags"):
+        notes = []
+        before_id = None
+        while True:
+            batch = store.list_notes_by_tags(required, limit=1000, before_id=before_id)
+            if not batch:
+                break
+            notes.extend(batch)
+            before_id = min(int(item["id"]) for item in batch)
+            if len(batch) < 1000:
+                break
+    else:
+        notes = store.list_notes()
     for note in notes:
         tags = note.get("tags", [])
         if not set(required).issubset(set(tags)):
