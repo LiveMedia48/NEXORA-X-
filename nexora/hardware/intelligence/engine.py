@@ -36,7 +36,7 @@ def identify_device(observation: DeviceObservation,
         score = 0.0
         total = 0.0
         for key, weight in _FIELD_WEIGHTS.items():
-            left = candidate_ids.get(key)
+            left = candidate_ids.get(key, candidate.get(key))
             right = (f"{observation.identifiers.get('vid')}:{observation.identifiers.get('pid')}"
                      if key == "vid_pid" and observation.identifiers.get("vid") is not None
                      and observation.identifiers.get("pid") is not None
@@ -52,8 +52,11 @@ def identify_device(observation: DeviceObservation,
     candidates.sort(key=lambda item: item[0], reverse=True)
     confidence, matched = candidates[0] if candidates else (0.0, {})
     # A match needs at least one strong identity and corroboration. Otherwise preserve unknown.
-    strong = any(item.field in {"vid_pid", "model", "serial_identity"} and item.confidence >= 0.8
-                 for item in evidence)
+    strong = any(item.field in {"vid_pid", "serial_identity"} and item.confidence >= 0.85
+                 for item in evidence) or any(
+        item.field == "model" and item.confidence >= 0.9 and item.verified
+        for item in evidence
+    )
     status = "identified" if matched and confidence >= 0.85 and strong else "unknown"
     profile_id = DeviceProfile.stable_id(observation.transport, observation.identifiers)
     protocols = list(dict.fromkeys([observation.transport] + [
