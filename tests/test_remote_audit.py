@@ -80,3 +80,15 @@ def test_event_id_reuse_with_different_payload_is_rejected(tmp_path):
     changed["severity"] = "critical"
     with pytest.raises(ValueError, match="different payload"):
         ledger.append("tenant_a", node_id, changed)
+
+def test_concurrent_multi_node_ingestion_preserves_chain(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    path = str(tmp_path / "audit.db")
+    ledgers = [RemoteAuditLedger(path), RemoteAuditLedger(path)]
+    node_ids = [str(uuid4()), str(uuid4())]
+    def submit(index):
+        return ledgers[index % 2].append("tenant_a", node_ids[index % 2], event(index + 1))
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        results = list(pool.map(submit, range(40)))
+    assert len(results) == 40
+    assert ledgers[0].verify_chain("tenant_a")["verified_events"] == 40
