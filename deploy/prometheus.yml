@@ -1,0 +1,12 @@
+global:
+  scrape_interval: 30s
+  evaluation_interval: 30s
+scrape_configs:
+  - job_name: nexora
+    metrics_path: /api/v1/metrics
+    scheme: https
+    static_configs:
+      - targets: ["nexora.example.com"]
+    authorization:
+      type: Bearer
+      credentials_file: /run/secrets/api_access_token
