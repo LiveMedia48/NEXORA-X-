@@ -119,3 +119,34 @@ async function importResearchDiscovery(){try{const provider=document.getElementB
 async function probeAIProvider(){try{const provider=document.getElementById('aiProbeProvider').value;show('aiProbeResult',await call('/ai/providers/probe',{provider}))}catch(e){err(e)}}
 
 async function loadPerformanceResources(){try{show('performanceResult',await call('/performance/resources'))}catch(e){err(e)}}
+
+
+async function loadAcceleratorResources(){try{show('acceleratorResult',await call('/performance/accelerators'))}catch(e){err(e)}}
+async function runPerformanceBenchmark(){try{show('performanceBenchmarkResult',await call('/performance/benchmark',{duration_seconds:0.25}))}catch(e){err(e)}}
+function initDashboardNavigation(){
+  const main=document.querySelector('main'),nav=document.getElementById('performanceNav'),filter=document.getElementById('sectionFilter');
+  if(!main||!nav||!filter)return;
+  const sections=[...main.querySelectorAll(':scope > section')],categories=['All','Core','AI','Research','Hardware','Security','Platform'];
+  const categoryFor=section=>{
+    const heading=(section.querySelector('h2')?.textContent||'').toLowerCase();
+    if(/security|identity|auth|audit|zero.trust|cyber/.test(heading))return 'Security';
+    if(/hardware|device|robot|quantum|iot|accelerator|physical/.test(heading))return 'Hardware';
+    if(/\bai\b|model|agent|vector memory/.test(heading))return 'AI';
+    if(/research|patent|knowledge|technology|evolution|future|science/.test(heading))return 'Research';
+    if(/platform|workspace|integration|bridge|storage|database|performance|system/.test(heading))return 'Platform';
+    return 'Core';
+  };
+  let active='All';
+  const apply=()=>{const query=filter.value.trim().toLowerCase();sections.forEach(section=>{
+    section.hidden=!((active==='All'||categoryFor(section)===active)&&(!query||section.textContent.toLowerCase().includes(query)));
+  });};
+  categories.forEach(category=>{
+    const button=document.createElement('button');button.type='button';button.textContent=category;
+    button.setAttribute('aria-pressed',String(category==='All'));
+    button.addEventListener('click',()=>{active=category;nav.querySelectorAll('button').forEach(item=>item.setAttribute('aria-pressed',String(item.textContent===active)));apply();});
+    nav.appendChild(button);
+  });
+  filter.addEventListener('input',apply);
+  sections.forEach(section=>{section.style.contentVisibility='auto';section.style.containIntrinsicSize='auto 320px';});
+}
+initDashboardNavigation();
