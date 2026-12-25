@@ -1971,8 +1971,8 @@ def probe_ai_provider(payload: AIProviderProbeInput, request: Request) -> dict[s
         }) from None
 
 
-// Tenant-scoped backup operations. Restore is intentionally an offline maintenance
-// operation: replacing a live SQLite database from an API request is unsafe.
+# Tenant-scoped backup operations. Restore is intentionally an offline maintenance
+# operation: replacing a live SQLite database from an API request is unsafe.
 class WorkspaceBackupInput(APIInput):
     mode: str = Field(default="full", pattern="^(full|incremental)$")
     parent_id: str | None = Field(default=None, min_length=32, max_length=32)
