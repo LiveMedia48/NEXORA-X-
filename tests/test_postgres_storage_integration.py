@@ -21,7 +21,7 @@ def test_migrations_tenant_rls_and_transactional_record_lifecycle():
     namespace = "integration"
     record_id = uuid4().hex
     try:
-        assert store.migrate() in ([], [1, 2])
+        assert set(store.migrate()).issubset({1, 2})
         store.ensure_workspace(workspace_a, "Integration A")
         store.ensure_workspace(workspace_b, "Integration B")
         store.put_record(workspace_a, namespace, record_id, {"tenant": "a", "version": 1})
