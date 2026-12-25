@@ -53,3 +53,20 @@ def test_checkpoint_requires_separate_signing_key(tmp_path):
     ledger = RemoteAuditLedger(str(tmp_path / "audit.db"))
     with pytest.raises(RuntimeError, match="not configured"):
         ledger.create_checkpoint("tenant_a")
+
+def test_checkpoint_is_signed_and_queued_for_independent_archive(tmp_path, monkeypatch):
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+    from nexora.security.remote_audit import canonical_json
+    ledger = RemoteAuditLedger(str(tmp_path / "audit.db"), checkpoint_signing_key=b"k" * 32)
+    ledger.append("tenant_a", str(uuid4()), event(1))
+    checkpoint = ledger.create_checkpoint("tenant_a")
+    body = {"workspace_id": checkpoint["workspace_id"],
+            "created_at": checkpoint["created_at"],
+            "event_count": checkpoint["event_count"],
+            "last_event_hash": checkpoint["last_event_hash"]}
+    Ed25519PublicKey.from_public_bytes(bytes.fromhex(checkpoint["public_key"])).verify(
+        bytes.fromhex(checkpoint["signature"]), canonical_json(body))
+    assert ledger.archive_status().get("pending") == 2
+    monkeypatch.delenv("NEXORA_AUDIT_ARCHIVE_URL", raising=False)
+    monkeypatch.delenv("NEXORA_AUDIT_ARCHIVE_TOKEN", raising=False)
+    assert ledger.flush_archive()["status"] == "not_configured"
