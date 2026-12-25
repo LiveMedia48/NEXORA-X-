@@ -44,10 +44,12 @@ def test_offline_spool_retries_without_losing_events(tmp_path):
     class Offline:
         def post(self,*args,**kwargs):
             raise httpx.ConnectError("offline")
+        def close(self): pass
     class Response:
         def raise_for_status(self): return None
     class Online:
         def post(self,*args,**kwargs): return Response()
+        def close(self): pass
     sender._client = Offline()
     assert sender.flush()["queued"] == 1
     with sender._db() as db:
