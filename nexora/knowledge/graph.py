@@ -188,7 +188,10 @@ def update_entity(entity_id: str, *, owner_id: str, name: str | None = None,
         if metadata is not None:
             if not isinstance(metadata, dict) or len(metadata) > 30:
                 raise ValueError("metadata must be an object with at most 30 keys")
-            entity["metadata"] = _safe_metadata(metadata)
+            safe = _safe_metadata(metadata)
+            if len(json.dumps(safe, ensure_ascii=False, allow_nan=False).encode("utf-8")) > 8192:
+                raise ValueError("metadata must not exceed 8 KiB")
+            entity["metadata"] = safe
         entity["updated_at"] = datetime.now(timezone.utc).isoformat()
         updated = store.update_note(item["note"]["id"],
             required_tags=[_ENTITY_TAG, f"owner:{owner}"],
