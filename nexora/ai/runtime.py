@@ -271,3 +271,28 @@ class DriftDetector:
         current=sum(recent)/len(recent); ready=len(values)>=self.minimum_samples
         return {"sample_count":len(values),"baseline_score":baseline,"recent_score":current,
                 "drift_detected":bool(ready and baseline-current>=self.drop_threshold),"ready":ready}
+
+
+def register_existing_provider(registry: AdapterRegistry, provider_name: str) -> ProviderAdapter:
+    """Register one of the repository's existing provider implementations."""
+    from nexora.ai.providers import get_provider
+    aliases = {"google": "gemini", "openai_compatible": "openai-compatible"}
+    canonical = aliases.get(provider_name, provider_name)
+    provider = get_provider(canonical)
+    adapter = LegacyProviderAdapter(canonical, provider)
+    registry.register(adapter)
+    return adapter
+
+
+def build_provider_registry(provider_names: Sequence[str]) -> AdapterRegistry:
+    """Build an explicit registry from configured provider names.
+
+    Missing credentials or unavailable local provider configuration fail fast and
+    are reported to the caller; no provider is silently represented as available.
+    """
+    if not provider_names or len(provider_names) > 8:
+        raise ValueError("configure between 1 and 8 provider names")
+    registry = AdapterRegistry()
+    for name in provider_names:
+        register_existing_provider(registry, name)
+    return registry
