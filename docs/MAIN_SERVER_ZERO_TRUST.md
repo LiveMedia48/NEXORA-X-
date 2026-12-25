@@ -80,7 +80,15 @@ for a device-bound user session while this enforcement mode is enabled.
 This application-side integration does not itself configure TLS termination,
 certificate authorities, gateway header stripping, proxy secrets, host firewall
 rules, or VLAN/network segmentation. Those must be deployed and independently
-verified. Device enrollment/revocation remains an administrator-only operation
+verified. The base Compose deployment now places the API and worker on an
+application-ingress network, while Redis and PostgreSQL are reachable only on
+an internal protected-data network; the simulation gateway joins only the
+application-ingress network. The API/worker bridge is intentional because they
+need service-to-service access. This is container-level segmentation, not a
+replacement for host firewalls, VLANs, cloud security groups, a separately
+isolated management plane, or an independent backup network. Docker host
+administrators remain inside the host trust boundary.
+Device enrollment/revocation remains an administrator-only operation
 and must be performed out of band until a dedicated protected control plane is
 implemented.
 
