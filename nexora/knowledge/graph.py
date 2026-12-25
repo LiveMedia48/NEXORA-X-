@@ -36,9 +36,12 @@ def _safe_metadata(metadata: dict[str, Any]) -> dict[str, Any]:
 
 def _notes(owner_id: str, tag: str) -> list[dict[str, Any]]:
     result = []
-    for note in store.list_notes():
+    required = [tag, f"owner:{owner_id}"]
+    notes = (store.list_notes_by_tags(required, limit=50000)
+             if hasattr(store, "list_notes_by_tags") else store.list_notes())
+    for note in notes:
         tags = note.get("tags", [])
-        if tag not in tags or f"owner:{owner_id}" not in tags:
+        if not set(required).issubset(set(tags)):
             continue
         try:
             payload = json.loads(note["body"])
@@ -149,3 +152,53 @@ def get_subgraph(entity_id: str, *, owner_id: str, limit: int = 100) -> dict[str
         "storage": "append_only_research_notes",
         "limitations": ["Graph traversal is one hop; no graph database or recursive query planner is configured."],
     }
+
+
+def update_entity(entity_id: str, *, owner_id: str, name: str | None = None,
+                  entity_type: str | None = None, description: str | None = None,
+                  metadata: dict[str, Any] | None = None) -> dict[str, Any] | None:
+    owner = _owner(owner_id)
+    for item in _notes(owner, _ENTITY_TAG):
+        entity = item["payload"]
+        if entity.get("entity_id") != entity_id:
+            continue
+        if name is not None:
+            if not isinstance(name, str) or not name.strip() or len(name) > 200:
+                raise ValueError("name must contain 1 to 200 characters")
+            entity["name"] = name.strip()
+        if entity_type is not None:
+            if not isinstance(entity_type, str) or not entity_type.strip() or len(entity_type) > 80:
+                raise ValueError("entity_type must contain 1 to 80 characters")
+            entity["entity_type"] = entity_type.strip().casefold()
+        if description is not None:
+            if not isinstance(description, str) or len(description) > 4000:
+                raise ValueError("description must not exceed 4000 characters")
+            entity["description"] = description.strip()
+        if metadata is not None:
+            if not isinstance(metadata, dict) or len(metadata) > 30:
+                raise ValueError("metadata must be an object with at most 30 keys")
+            entity["metadata"] = _safe_metadata(metadata)
+        entity["updated_at"] = datetime.now(timezone.utc).isoformat()
+        updated = store.update_note(item["note"]["id"],
+            required_tags=[_ENTITY_TAG, f"owner:{owner}"],
+            title="Graph entity: " + entity["name"],
+            body=json.dumps(entity, ensure_ascii=False, allow_nan=False),
+            created_at=entity["updated_at"])
+        return entity if updated else None
+    return None
+
+
+def delete_entity(entity_id: str, *, owner_id: str) -> bool:
+    owner = _owner(owner_id)
+    target = next((item for item in _notes(owner, _ENTITY_TAG)
+                   if item["payload"].get("entity_id") == entity_id), None)
+    if target is None:
+        return False
+    # Remove incident edges first; every deletion is constrained by the owner's graph tags.
+    for relation in _notes(owner, _RELATION_TAG):
+        payload = relation["payload"]
+        if payload.get("subject_id") == entity_id or payload.get("object_id") == entity_id:
+            store.delete_note(relation["note"]["id"],
+                              required_tags=[_RELATION_TAG, f"owner:{owner}"])
+    return bool(store.delete_note(target["note"]["id"],
+                                  required_tags=[_ENTITY_TAG, f"owner:{owner}"]))
