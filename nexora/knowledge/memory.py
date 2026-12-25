@@ -56,6 +56,19 @@ def _notes(owner: str) -> list[dict[str, Any]]:
             if set(tags).issubset(set(note.get("tags", [])))]
 
 
+def _remove_memory_vector(memory_id: int, payload: dict[str, Any]) -> None:
+    """Best-effort cleanup; active-memory checks prevent stale hits if Qdrant is offline."""
+    try:
+        from nexora.knowledge.vector import delete_document
+        delete_document(f"memory-{memory_id}", owner_id=str(payload.get("owner_id", "")),
+                        index_name="memory",
+                        embedding_provider=payload.get("embedding_provider"),
+                        embedding_model=payload.get("embedding_model"))
+    except (RuntimeError, ValueError):
+        # The durable memory operation must remain available during vector outages.
+        return
+
+
 def remember(content: str, *, owner_id: str, title: str = "Memory",
              metadata: dict[str, Any] | None = None,
              vector: list[float] | None = None,
@@ -119,7 +132,17 @@ def update_memory(memory_id: int, content: str, *, owner_id: str,
 
 def delete_memory(memory_id: int, *, owner_id: str) -> bool:
     owner = _owner(owner_id)
-    return bool(store.delete_note(int(memory_id), required_tags=[_TAG, f"owner:{owner}"]))
+    note = next((item for item in _notes(owner) if int(item["id"]) == int(memory_id)), None)
+    if note is None:
+        return False
+    try:
+        payload = json.loads(note["body"])
+    except (ValueError, TypeError):
+        payload = {"owner_id": owner}
+    removed = bool(store.delete_note(int(memory_id), required_tags=[_TAG, f"owner:{owner}"]))
+    if removed:
+        _remove_memory_vector(int(memory_id), payload)
+    return removed
 
 
 def apply_retention(*, owner_id: str, retention_days: int,
@@ -131,7 +154,7 @@ def apply_retention(*, owner_id: str, retention_days: int,
     removed = 0
     for note in _notes(owner):
         if note.get("created_at", "") < cutoff:
-            removed += int(store.delete_note(int(note["id"]), required_tags=[_TAG, f"owner:{owner}"]))
+            removed += int(delete_memory(int(note["id"]), owner_id=owner))
     return removed
 
 
