@@ -18,7 +18,7 @@ ledger = RemoteAuditLedger(
 class SecurityEvent(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
     event_id: str
-    sequence: int = Field(ge=1)
+    sequence: int = Field(strict=True, ge=1)
     occurred_at: str
     category: str = Field(min_length=1, max_length=64)
     severity: str = Field(pattern="^(info|low|medium|high|critical)$")
