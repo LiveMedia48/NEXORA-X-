@@ -116,3 +116,30 @@ def test_ai_admission_gate_validates_capacity_and_timeout():
     with pytest.raises(ValueError):
         with gate.slot(1, timeout=-1):
             pass
+
+
+
+def test_local_benchmark_is_bounded_and_reports_local_measurement():
+    from nexora.performance.benchmark import run_local_benchmark
+    result = run_local_benchmark(0.05)
+    assert result["benchmark"] == "sha256_cpu_throughput_v1"
+    assert result["iterations"] > 0 and result["operations_per_second"] > 0
+    assert result["measurement_scope"] == "local_process_only"
+    with pytest.raises(ValueError):
+        run_local_benchmark(2.0)
+
+
+def test_accelerator_registry_reports_verified_adapter_without_guessing():
+    from nexora.performance.accelerators import (
+        accelerator_snapshot, register_accelerator_probe, unregister_accelerator_probe,
+    )
+    register_accelerator_probe("test_npu", lambda: {
+        "device_type": "NPU", "state": "Verified", "vendor": "TestVendor",
+        "evidence": ["test adapter"],
+    })
+    try:
+        snapshot = accelerator_snapshot()
+        npu = next(item for item in snapshot["items"] if item.get("device_type") == "NPU")
+        assert npu["state"] == "Verified" and npu["vendor"] == "TestVendor"
+    finally:
+        unregister_accelerator_probe("test_npu")

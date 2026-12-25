@@ -194,3 +194,8 @@ Live extension execution still depends on an operator-provisioned digest-pinned 
 
 
 - Adaptive performance: resource snapshots, bounded admission primitive, CPU/profile-limited agent workflow parallelism, adaptive default standalone worker concurrency, and profile-sized AI generation admission/backpressure are implemented on `feature/adaptive-performance-engine`. AI inference admission, database-pool sizing, dashboard route suspension, distributed node scheduling and GPU/NPU telemetry remain unimplemented integration work; do not represent them as active controls.
+
+
+- Performance follow-through: optional profile-sized PostgreSQL connection pooling (`pip install -e '.[pool]'`), evidence-labelled accelerator adapter registry (`pip install -e '.[performance]'` for psutil/NVIDIA NVML support), bounded opt-in CPU microbenchmark API, and light dashboard category tabs/filter/off-screen rendering are implemented on `feature/adaptive-performance-engine`.
+- Distributed execution uses the existing PostgreSQL `SKIP LOCKED` lease queue with per-node adaptive worker limits. Cluster-wide GPU/NPU-aware placement, global resource quotas, and cross-node telemetry aggregation are not implemented.
+- SQLite intentionally remains per-operation connection based; no SQLite connection pool is enabled.

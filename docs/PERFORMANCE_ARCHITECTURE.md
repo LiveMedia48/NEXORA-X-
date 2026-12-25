@@ -43,3 +43,13 @@ Security monitoring and durable audit ingestion must not be disabled to save res
 ## Verification
 
 Run pytest -q tests/test_performance.py and the full CI matrix. Benchmarks must record hardware, OS, Python version, workload, warm-up and measurement window. No benchmark numbers are claimed by this document.
+
+
+## Additional runtime integrations
+
+- PostgreSQL queue connections use an optional `psycopg-pool` pool when the `pool` extra is installed. Its maximum size defaults to the local resource manager's bounded worker limit (capped at 16); direct connections remain the fallback. The resource endpoint reports pool status and configured maximum.
+- SQLite connections intentionally remain short-lived per operation rather than held in a shared pool. SQLite serializes writes; a shared pool adds lifecycle and thread-affinity complexity without creating multi-writer throughput.
+- `GET /api/v1/performance/accelerators` reports accelerator telemetry only where an installed adapter can verify it. NVIDIA NVML support is optional; other GPU/NPU vendors can register adapters. Generic NPU state remains Unknown until an adapter provides evidence.
+- `POST /api/v1/performance/benchmark` runs an explicit 50 ms–1 s SHA-256 CPU microbenchmark. It reports local measurements, not cross-machine rankings or application-wide latency.
+- The dashboard uses a light neutral theme, category tabs that preserve hidden section form state, text filtering, and browser-native off-screen content rendering. No background polling is introduced.
+- Distributed workers share the optional PostgreSQL queue using transactional `FOR UPDATE SKIP LOCKED` claims and fenced leases. Each node independently limits worker count from local resources. This is distributed queue scheduling, not cluster-wide GPU-aware placement or global quota enforcement.
