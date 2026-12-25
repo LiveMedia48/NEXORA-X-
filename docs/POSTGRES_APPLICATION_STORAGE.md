@@ -11,10 +11,13 @@ NEXORA-X currently has two distinct persistence paths:
 
 The PostgreSQL queue does **not** make application records or identity data distributed.
 The new `PostgresApplicationStore` is an explicit PostgreSQL application-data backend
-for tenant-scoped records. It does not silently replace the existing SQLite stores or
-claim that every existing SQLiteStore/IdentityStore method has been ported. Production
-cutover requires the application and identity adapters to be migrated and verified
-before setting PostgreSQL as the sole source of truth.
+for tenant-scoped records, and `sqlite_migration.py` provides a resumable, checksummed
+staging import of all legacy SQLite tables. Imported rows are preserved in
+`nexora_legacy_rows`; they are not automatically activated as normalized live records.
+The current `SQLiteStore` and `IdentityStore` adapters are still the active application
+adapters. Production cutover requires table-specific backfill into the normalized
+application/identity schema and complete API parity before PostgreSQL can become the
+sole source of truth.
 
 ## PostgreSQL application backend
 
@@ -25,7 +28,10 @@ pip install -e '.[dev]'
 ```
 
 Use `PostgresApplicationStore(DATABASE_URL)`, run `migrate()` once as a deployment
-migration job, and share the pool within each API/worker process. Each request or job
+migration job, and share the pool within each API/worker process. To stage a SQLite
+source safely, call `migrate_sqlite_database(path, store, workspace_id=..., source_label=...)`
+after migrations have been applied and the target workspace exists. The import is
+idempotent and never overwrites a conflicting row. Each request or job
 must enter `transaction(workspace_id)`; it sets a transaction-local tenant context.
 The database enforces row-level security (RLS) as defense in depth.
 
@@ -38,8 +44,11 @@ RLS behavior using the actual runtime role, not a superuser (superusers bypass R
 
 1. Take and verify a backup; test restore into an isolated database.
 2. Apply additive PostgreSQL migrations under the advisory lock.
-3. Backfill data in bounded batches, preserving workspace IDs, identity hashes,
-   timestamps and foreign-key order. Record row counts and checksums per table.
+3. Use `migrate_sqlite_database()` from `nexora.storage.sqlite_migration` for each
+   central/workspace SQLite file. It copies every table into tenant-scoped JSONB
+   staging rows in bounded transactions, preserves BLOB values, records checksums,
+   and is resumable. A changed source row with an existing primary key is rejected.
+   Record row counts and checksums per table.
 4. Run source/target reconciliation and tenant-isolation tests.
 5. Enable dual-read comparison, then controlled writes/cutover only after the
    application and identity adapters are ported.
@@ -76,10 +85,14 @@ SQLite backups continue to use `nexora.storage.maintenance`.
 ## Queue, workers and Redis
 
 The PostgreSQL queue remains a queue only. It coordinates claims with
-`FOR UPDATE SKIP LOCKED`; workers should use bounded concurrency and lease
-durations longer than expected task execution, and jobs must be idempotent because
-leases provide at-least-once delivery, not exactly-once side effects. Monitor expired
-leases, retries and dead-lettered tasks.
+`FOR UPDATE SKIP LOCKED`; workers discover pending workspace IDs from the shared queue
+and renew leases while tools execute. Expired leases receive bounded exponential
+backoff and terminal attempts are failed. Completion is rejected after lease expiry.
+Workers should use bounded concurrency and jobs must be idempotent because leases
+provide at-least-once delivery, not exactly-once side effects. Monitor expired leases,
+retries and dead-lettered tasks. Audit events and identity workspace enumeration remain
+on the existing SQLite path until their adapters are migrated; therefore this is not
+yet a complete multi-instance application deployment.
 
 `RedisRateLimiter` uses a single Lua script and Redis server time for atomic
 sliding-window decisions shared across replicas. It is optional; do not silently
