@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import pytest
 
-from nexora.performance.resource_manager import BoundedWorkQueue, PROFILES, ResourceManager
+from nexora.performance.resource_manager import (
+    BoundedWorkQueue, PROFILES, ResourceCapacityExceeded, ResourceManager,
+)
 
 
 def test_resource_manager_returns_valid_profile_and_budgets(monkeypatch):
@@ -91,3 +93,26 @@ def test_worker_limit_respects_explicit_upper_bound(monkeypatch):
     assert manager.worker_limit(maximum=3) == 3
     with pytest.raises(ValueError):
         manager.worker_limit(maximum=0)
+
+
+
+def test_ai_admission_gate_enforces_profile_capacity_and_releases_slot():
+    manager = ResourceManager("battery_saving")
+    with manager.ai_slot(timeout=0):
+        with pytest.raises(ResourceCapacityExceeded):
+            with manager.ai_slot(timeout=0):
+                pass
+    with manager.ai_slot(timeout=0):
+        pass
+
+
+def test_ai_admission_gate_validates_capacity_and_timeout():
+    from nexora.performance.resource_manager import AdaptiveAdmissionGate
+
+    gate = AdaptiveAdmissionGate()
+    with pytest.raises(ValueError):
+        with gate.slot(0):
+            pass
+    with pytest.raises(ValueError):
+        with gate.slot(1, timeout=-1):
+            pass
