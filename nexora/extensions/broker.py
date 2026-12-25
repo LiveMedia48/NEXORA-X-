@@ -59,7 +59,7 @@ def _contains_secret_key(value: Any) -> bool:
     }
     token_pairs = {
         ("api", "key"), ("access", "key"), ("private", "key"),
-        ("client", "secret"), ("client", "key"), ("access", "token"),
+        ("client", "secret"), ("client", "key"), ("api", "token"), ("access", "token"),
         ("refresh", "token"), ("auth", "token"), ("session", "token"),
         ("bearer", "token"), ("id", "token"),
     }
