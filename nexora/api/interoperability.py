@@ -1,10 +1,14 @@
 """Read-only API for platform inventory and technology compatibility profiles."""
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Request
+from pydantic import BaseModel, Field
 
 from nexora.technology.interoperability import (
     CompatibilityStatus,
     collect_platform_inventory,
+    profile_from_manifest,
     technology_registry,
+)
+from nexora.security.audit import audit_log
 )
 
 router = APIRouter(prefix="/api/v1/technology", tags=["technology-interoperability"])
@@ -35,3 +39,32 @@ def list_technology_profiles(
             "unsupported": "No supported adapter is available for this profile.",
         },
     }
+
+
+class TechnologyProfileInput(BaseModel):
+    manifest: dict[str, object] = Field(min_length=1)
+
+
+@router.post("/profiles", status_code=201)
+def register_technology_profile(payload: TechnologyProfileInput, request: Request) -> dict:
+    """Register a reviewed profile in this API process; administrator-only."""
+    principal = getattr(request.state, "principal", {})
+    if principal.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="admin role required")
+    try:
+        profile = profile_from_manifest(payload.manifest)
+        technology_registry.register(profile)
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    audit_log.record(
+        str(principal.get("user_id", "unknown")),
+        "technology_profile_registered",
+        profile.profile_id,
+        outcome="success",
+        details={
+            "category": profile.category,
+            "compatibility_status": profile.compatibility_status.value,
+            "qualification_status": profile.qualification_status,
+        },
+    )
+    return technology_registry.serialize(profile)
