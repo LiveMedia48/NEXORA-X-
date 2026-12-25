@@ -33,6 +33,50 @@ sessions merely because this module exists. A production integration must:
    network segments with default-deny firewall rules. The application cannot
    create those network boundaries by itself.
 
+## FastAPI enforcement integration
+
+The API middleware now has an opt-in, fail-closed mTLS gateway enforcement mode.
+Set these environment variables on the API process:
+
+- `NEXORA_ZERO_TRUST_ENFORCE_MTLS=true`
+- `TRUSTED_PROXY_IPS=10.20.0.10/32` (replace with the exact gateway address/CIDR)
+- `NEXORA_MTLS_PROXY_TOKEN` to a random secret of at least 32 characters
+- Optionally set `NEXORA_ZERO_TRUST_DATABASE_PATH`; by default the policy database
+  is created beside `DATABASE_PATH`.
+
+When enforcement is enabled, the application accepts the verified certificate
+fingerprint only when the TCP peer is in `TRUSTED_PROXY_IPS` and the proxy
+authentication header matches `NEXORA_MTLS_PROXY_TOKEN`. The gateway must:
+
+1. Require and validate client certificates (trusted CA, chain, validity,
+   extended/key usage, and revocation) before forwarding a request.
+2. Remove any inbound `x-nexora-client-cert-sha256` and
+   `x-nexora-proxy-auth` headers supplied by clients.
+3. Set `x-nexora-client-cert-sha256` to the SHA-256 fingerprint of the
+   certificate it actually verified, and set `x-nexora-proxy-auth` to the
+   configured proxy secret.
+4. Reach the API only over a private, firewall-restricted network. The API
+   listener must not also be reachable directly from untrusted client networks.
+
+The middleware then resolves the fingerprint to an enrolled device, checks
+workspace/tenant equality, atomically binds the existing NEXORA bearer session
+to that device on first use, and evaluates device/session/role policy on every
+protected API request. A session cannot silently migrate to another device.
+Device revocation invalidates all policy sessions bound to that device.
+
+Login/bootstrap and other explicitly public authentication endpoints remain
+available for the initial authentication flow. Protected API calls require a
+normal user session and an enrolled device certificate. Master API tokens,
+development identities, and SCIM service tokens are not accepted as substitutes
+for a device-bound user session while this enforcement mode is enabled.
+
+This application-side integration does not itself configure TLS termination,
+certificate authorities, gateway header stripping, proxy secrets, host firewall
+rules, or VLAN/network segmentation. Those must be deployed and independently
+verified. Device enrollment/revocation remains an administrator-only operation
+and must be performed out of band until a dedicated protected control plane is
+implemented.
+
 ## Production deployment gates
 
 - Do not use development-mode authentication on a network-accessible server.
