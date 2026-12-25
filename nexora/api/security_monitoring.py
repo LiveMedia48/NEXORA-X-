@@ -1,6 +1,6 @@
 """Central security event ingestion and read-only audit APIs."""
 from __future__ import annotations
-import hashlib, hmac, ipaddress, json, os
+import hashlib, hmac, ipaddress, json, os, sqlite3
 from datetime import datetime, timezone
 from uuid import UUID
 from fastapi import APIRouter, HTTPException, Query, Request
@@ -52,7 +52,7 @@ class SignedEvent(BaseModel):
 
 class CertificateBinding(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    fingerprint_sha256: str = Field(pattern="^(?i)([0-9a-f]{2}:?){32}$")
+    fingerprint_sha256: str = Field(pattern="(?i)^([0-9a-f]{2}:?){32}$")
 
 def _principal(request: Request) -> dict:
     principal = getattr(request.state, "principal", None)
