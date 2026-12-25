@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio, contextlib, hashlib, hmac, ipaddress, json, logging, os, sqlite3
 from datetime import datetime, timezone
 from uuid import UUID
+from pathlib import Path
 from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from nexora.config import settings
@@ -10,8 +11,10 @@ from nexora.distributed.registry import node_registry
 from nexora.security.remote_audit import RemoteAuditLedger, canonical_json
 
 router = APIRouter(prefix="/api/v1/security", tags=["security-monitoring"])
+audit_database_path = os.getenv("NEXORA_SECURITY_AUDIT_DB") or str(
+    Path(settings.database_path).expanduser().with_name("nexora-security-audit.db"))
 ledger = RemoteAuditLedger(
-    os.getenv("NEXORA_SECURITY_AUDIT_DB", "data/nexora-security-audit.db"),
+    audit_database_path,
     bytes.fromhex(os.environ["NEXORA_AUDIT_CHECKPOINT_KEY"])
     if os.getenv("NEXORA_AUDIT_CHECKPOINT_KEY") else None)
 
