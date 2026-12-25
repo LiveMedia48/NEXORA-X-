@@ -52,15 +52,29 @@ def validate_grants(manifest_capabilities: list[str], grants: list[str] | None,
 
 
 def _contains_secret_key(value: Any) -> bool:
-    """Reject credential-like keys regardless of snake/camel/kebab casing."""
-    sensitive = (
-        "password", "passphrase", "secret", "token", "credential",
-        "authorization", "apikey", "privatekey", "accesskey", "clientsecret",
-    )
+    """Reject credential-bearing field names without flagging descriptive metadata."""
+    sensitive_words = {
+        "password", "passphrase", "secret", "credential", "authorization",
+        "private", "apikey", "accesskey", "clientsecret",
+    }
+    token_pairs = {
+        ("api", "key"), ("access", "key"), ("private", "key"),
+        ("client", "secret"), ("client", "key"), ("access", "token"),
+        ("refresh", "token"), ("auth", "token"), ("session", "token"),
+        ("bearer", "token"), ("id", "token"),
+    }
     if isinstance(value, dict):
         for key, nested in value.items():
-            normalized = re.sub(r"[^a-z0-9]", "", str(key).casefold())
-            if any(part in normalized for part in sensitive):
+            raw_key = str(key).casefold()
+            # Split camelCase before tokenizing separators; matching whole words
+            # avoids treating harmless names such as device_token_count as secrets.
+            spaced = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", str(key))
+            words = tuple(re.findall(r"[a-z0-9]+", spaced.casefold()))
+            compact = "".join(words)
+            if (any(word in sensitive_words for word in words)
+                    or compact in {"apikey", "accesskey", "privatekey", "clientsecret"}
+                    or any(pair[0] in words and pair[1] in words for pair in token_pairs)
+                    or raw_key in {"token", "key"}):
                 return True
             if _contains_secret_key(nested):
                 return True
