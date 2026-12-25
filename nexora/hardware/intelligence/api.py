@@ -1,7 +1,7 @@
 """Read-only HTTP API for universal hardware intelligence."""
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
 from nexora.hardware.discovery import discover
@@ -32,7 +32,6 @@ class ProposalRequest(BaseModel):
 
 
 class VerifyRequest(BaseModel):
-    operator: str = Field(min_length=1, max_length=100)
     evidence_note: str = Field(min_length=1, max_length=1000)
 
 
@@ -58,12 +57,18 @@ def discover_hardware(scan_usb: bool = False, scan_mdns: bool = False,
     report = discover()
     report["extended_probes"] = {"mode": "explicit_opt_in", "usb": [],
                                  "mdns": [], "ssdp": []}
-    if scan_usb:
-        report["extended_probes"]["usb"] = probes.discover_usb_descriptors()
-    if scan_mdns:
-        report["extended_probes"]["mdns"] = probes.discover_mdns(probe_timeout)
-    if scan_ssdp:
-        report["extended_probes"]["ssdp"] = probes.discover_ssdp(probe_timeout)
+    for enabled, name, probe in (
+        (scan_usb, "usb", probes.discover_usb_descriptors),
+        (scan_mdns, "mdns", lambda: probes.discover_mdns(probe_timeout)),
+        (scan_ssdp, "ssdp", lambda: probes.discover_ssdp(probe_timeout)),
+    ):
+        if enabled:
+            try:
+                report["extended_probes"][name] = probe()
+            except (OSError, RuntimeError, ValueError) as exc:
+                report["extended_probes"][name] = {
+                    "status": "probe_failed", "error_type": type(exc).__name__
+                }
     report["safety"]["network_discovery_sent"] = bool(scan_mdns or scan_ssdp)
     report["safety"]["usb_descriptors_enumerated"] = bool(scan_usb)
     return report
@@ -132,9 +137,11 @@ def register_vendor_catalog_entry(payload: CatalogEntryRequest):
 
 
 @router.post("/devices/{profile_id}/verify")
-def verify_device_profile(profile_id: str, payload: VerifyRequest):
+def verify_device_profile(profile_id: str, payload: VerifyRequest, request: Request):
+    principal = getattr(request.state, "principal", {}) or {}
+    operator = str(principal.get("user_id") or principal.get("email") or "authenticated-operator")
     try:
-        return knowledge.verify(profile_id, operator=payload.operator,
+        return knowledge.verify(profile_id, operator=operator,
                                 evidence_note=payload.evidence_note)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail="Device profile not found") from exc
