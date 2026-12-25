@@ -16,6 +16,7 @@ normal authentication, role and rate-limit middleware.
 - `GET /protocols`: provider-independent protocol family catalog.
 - `GET /devices`: locally persisted device profiles.
 - `POST /identify`: submit an observation and store its profile.
+- `POST /catalog`: register an unverified manufacturer/model entry with an official HTTPS source.
 - `GET /devices/{profile_id}/research-plan`: create official-source research queries.
 - `POST /driver-proposals`: create a non-executable adapter proposal.
 - `POST /devices/{profile_id}/verify`: record an operator's verification decision.
@@ -46,7 +47,7 @@ description, not proof that a matching adapter or vendor implementation exists.
 
 ## Knowledge base
 
-Profiles are stored as schema-versioned JSON. Set `NEXORA_HARDWARE_KB_PATH` to
+Vendor catalog candidates must include an official HTTPS source URL and remain unverified until an operator checks the exact model and source. Unknown observations cannot be promoted to verified without manufacturer/model evidence. Profiles are stored as schema-versioned JSON. Set `NEXORA_HARDWARE_KB_PATH` to
 choose a persistent path writable by the application service. Without it, profiles
 are process-local. Use an encrypted/managed persistent database before operating
 a multi-node production deployment. Do not store secrets or personal data in
