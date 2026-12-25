@@ -73,7 +73,7 @@ def test_resource_budget_bounds_concurrency_and_releases_slots():
         with pytest.raises(ResourceLimitExceeded, match="capacity"):
             await budget.run(lambda: asyncio.sleep(0), timeout=1)
         gate.set()
-        assert await task is None
+        assert await task is True
         assert budget.metrics["active"] == 0 and budget.metrics["completed"] == 1
     asyncio.run(run())
 
