@@ -9,13 +9,13 @@ from __future__ import annotations
 import hashlib
 import json
 import math
-import sqlite3
 from pathlib import Path
 from urllib.parse import quote
 from typing import Any
 
 from psycopg.types.json import Jsonb
 
+from nexora.storage.database import connect, sqlite3
 from nexora.storage.postgres import PostgresApplicationStore
 
 
@@ -60,10 +60,15 @@ def migrate_sqlite_database(
         raise ValueError("source_label must contain 1 to 200 characters")
     target.ensure_workspace(workspace_id, workspace_id)
 
-    connection = sqlite3.connect(f"file:{quote(source.as_posix())}?mode=ro", uri=True)
+    connection = connect(f"file:{quote(source.as_posix())}?mode=ro", uri=True)
     connection.row_factory = sqlite3.Row
     table_counts: dict[str, int] = {}
     try:
+        integrity = connection.execute("PRAGMA integrity_check").fetchone()
+        foreign_key_errors = connection.execute("PRAGMA foreign_key_check").fetchall()
+        if not integrity or integrity[0] != "ok" or foreign_key_errors:
+            raise RuntimeError("SQLite source failed integrity or foreign-key validation")
+        connection.execute("BEGIN")
         tables = connection.execute("""
             SELECT name FROM sqlite_master
             WHERE type='table' AND name NOT LIKE 'sqlite_%'
