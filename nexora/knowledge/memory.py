@@ -126,6 +126,7 @@ def update_memory(memory_id: int, content: str, *, owner_id: str,
                                     created_at=datetime.now(timezone.utc).isoformat())
         if updated is None:
             return None
+        _remove_memory_vector(int(memory_id), previous)
         return {**updated, "content": clean, "metadata": safe_metadata}
     return None
 
