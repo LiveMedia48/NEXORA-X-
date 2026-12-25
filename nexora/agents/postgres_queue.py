@@ -6,6 +6,7 @@ leases, retries and results for API/worker replicas.
 """
 from __future__ import annotations
 
+import atexit
 import json
 from datetime import datetime, timedelta, timezone
 from threading import RLock
@@ -50,12 +51,13 @@ class PostgresQueueStore:
         self._initialized = False
         self._lock = RLock()
         self._pool = None
+        self._pool_opened = False
         if ConnectionPool is not None:
             self._pool = ConnectionPool(
                 conninfo=self.database_url, min_size=1, max_size=self.pool_size,
                 timeout=float(connect_timeout), kwargs={"row_factory": dict_row}, open=False,
             )
-            self._pool.open(wait=False)
+            atexit.register(self.close)
 
     def _connect(self):
         return psycopg.connect(
@@ -72,6 +74,11 @@ class PostgresQueueStore:
             finally:
                 connection.close()
         else:
+            if not self._pool_opened:
+                with self._lock:
+                    if not self._pool_opened:
+                        self._pool.open(wait=False)
+                        self._pool_opened = True
             with self._pool.connection() as connection:
                 yield connection
 
@@ -79,12 +86,14 @@ class PostgresQueueStore:
         if self._pool is None:
             return {"enabled": False, "reason": "Install the optional psycopg-pool extra.",
                     "configured_max_size": self.pool_size}
-        return {"enabled": True, "configured_max_size": self.pool_size,
-                "pool": self._pool.get_stats()}
+        return {"enabled": True, "opened": self._pool_opened,
+                "configured_max_size": self.pool_size,
+                "pool": self._pool.get_stats() if self._pool_opened else {}}
 
     def close(self) -> None:
-        if self._pool is not None:
+        if self._pool is not None and self._pool_opened:
             self._pool.close()
+            self._pool_opened = False
 
     def _ensure_schema(self) -> None:
         if self._initialized:
