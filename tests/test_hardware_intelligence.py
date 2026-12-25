@@ -18,7 +18,7 @@ def test_unknown_hardware_is_not_guessed():
 def test_exact_match_requires_strong_corroborated_evidence():
     known = [{"identifiers": {"vid_pid": "1234:5678"},
               "manufacturer": "Example", "brand": "Example", "model": "Box 1",
-              "category": "audio-interface"}]
+              "category": "audio-interface", "identification_status": "verified"}]
     observation = DeviceObservation("usb", {"vid": "0x1234", "pid": "0x5678"})
     profile = identify_device(observation, known)
     assert profile.identification_status == "identified"
@@ -26,9 +26,17 @@ def test_exact_match_requires_strong_corroborated_evidence():
     assert profile.confidence == 1
 
 
+def test_unverified_catalog_entry_is_never_used_for_identification():
+    known = [{"identifiers": {"vid_pid": "1234:5678"},
+              "manufacturer": "Example", "model": "Box 1", "category": "other",
+              "identification_status": "catalog_candidate"}]
+    observation = DeviceObservation("usb", {"vid": "0x1234", "pid": "0x5678"})
+    assert identify_device(observation, known).identification_status == "unknown"
+
+
 def test_low_confidence_candidate_remains_unknown():
     known = [{"identifiers": {"vid_pid": "1234:5678"},
-              "manufacturer": "Example", "model": "Box 1", "category": "other"}]
+              "manufacturer": "Example", "model": "Box 1", "category": "other", "identification_status": "verified"}]
     observation = DeviceObservation("usb", {"vid": "0x1234", "pid": "0x5678"},
                                    evidence=[Evidence("manual", "model", "Other", .9)])
     profile = identify_device(observation, known)
