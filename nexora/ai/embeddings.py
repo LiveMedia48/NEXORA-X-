@@ -5,7 +5,8 @@ import json
 import math
 import os
 import re
-from typing import Any
+from threading import RLock
+from typing import Any, Protocol
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlparse
 from urllib.request import HTTPRedirectHandler, Request, build_opener
@@ -65,10 +66,6 @@ def _normalize(vector: Any) -> list[float]:
     if math.sqrt(sum(item * item for item in result)) == 0.0:
         raise ValueError("Embedding provider returned a zero vector")
     return result
-
-
-from threading import RLock
-from typing import Protocol
 
 
 class EmbeddingProvider(Protocol):
