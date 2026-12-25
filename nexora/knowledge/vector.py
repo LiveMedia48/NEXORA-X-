@@ -237,6 +237,7 @@ def delete_document(document_id: str, *, owner_id: str, index_name: str = "defau
         raise ValueError("NEXORA_VECTOR_BACKEND must be sqlite or qdrant")
     notes = (store.list_notes_by_tags([_TAG, f"owner:{owner}"], limit=50000)
              if hasattr(store, "list_notes_by_tags") else store.list_notes())
+    removed = False
     for note in notes:
         try:
             record = json.loads(note["body"])
@@ -244,7 +245,8 @@ def delete_document(document_id: str, *, owner_id: str, index_name: str = "defau
             continue
         if (record.get("document_id") == document_id.strip()
                 and record.get("index_name", "default") == index_name.strip()
-                and record.get("embedding_provider") == embedding_provider
-                and record.get("embedding_model") == embedding_model):
-            return bool(store.delete_note(int(note["id"]), required_tags=[_TAG, f"owner:{owner}"]))
-    return False
+                and (embedding_provider is None or record.get("embedding_provider") == embedding_provider)
+                and (embedding_model is None or record.get("embedding_model") == embedding_model)):
+            removed = bool(store.delete_note(int(note["id"]),
+                required_tags=[_TAG, f"owner:{owner}"])) or removed
+    return removed
