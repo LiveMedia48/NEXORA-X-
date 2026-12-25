@@ -282,6 +282,10 @@ def test_hardware_approval_capability_rejects_viewer_identity(monkeypatch):
 @pytest.mark.parametrize("payload", [
     {"apiKey": "secret"},
     {"api-key": "secret"},
+    {"api_token": "secret"},
+    {"api-token": "secret"},
+    {"apiToken": "secret"},
+    {"API_TOKEN": "secret"},
     {"nested": {"clientSecret": "secret"}},
     {"items": [{"privateKey": "secret"}]},
     {"Authorization": "Bearer secret"},
