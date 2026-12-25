@@ -12,10 +12,12 @@ from .knowledge import HardwareKnowledgeBase
 from .models import DeviceObservation
 from .research import build_vendor_research_plan
 from . import probes
+from .ai import AIHardwareAssistant
 
 router = APIRouter(prefix="/api/v1/hardware-intelligence", tags=["hardware-intelligence"])
 knowledge = HardwareKnowledgeBase()
 engine = HardwareIntelligenceEngine(knowledge)
+ai_assistant = AIHardwareAssistant()
 
 
 class IdentifyRequest(BaseModel):
@@ -33,6 +35,11 @@ class ProposalRequest(BaseModel):
 
 class VerifyRequest(BaseModel):
     evidence_note: str = Field(min_length=1, max_length=1000)
+
+
+class AIAnalysisRequest(BaseModel):
+    profile_id: str = Field(min_length=1, max_length=64)
+    provider: str = Field(pattern="^(openai|anthropic|gemini|ollama)$")
 
 
 class BleGattProbeRequest(BaseModel):
@@ -102,6 +109,29 @@ def identify_hardware(payload: IdentifyRequest):
         return engine.identify(observation)
     except (ValueError, TypeError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.post("/ai-analyze")
+def ai_analyze_hardware(payload: AIAnalysisRequest):
+    profile = knowledge.get(payload.profile_id)
+    if profile is None:
+        raise HTTPException(status_code=404, detail="Device profile not found")
+    safe_profile = {
+        "transport": profile.get("protocols", [""])[0] if profile.get("protocols") else "",
+        "identifiers": profile.get("identifiers", {}),
+        "metadata": {"manufacturer": profile.get("manufacturer"),
+                     "model": profile.get("model"),
+                     "hardware_revision": profile.get("hardware_revision"),
+                     "firmware": profile.get("firmware_version")},
+        "protocols": profile.get("protocols", []),
+        "capabilities": profile.get("capabilities", {}),
+    }
+    try:
+        return ai_assistant.analyze(safe_profile, payload.provider)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail="Selected AI provider is unavailable") from exc
 
 
 @router.get("/devices/{profile_id}/research-plan")
