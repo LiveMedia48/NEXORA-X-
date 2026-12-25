@@ -117,3 +117,5 @@ async function searchResearchDiscovery(){try{const provider=document.getElementB
 async function importResearchDiscovery(){try{const provider=document.getElementById('researchDiscoveryProvider').value;const query=document.getElementById('researchDiscoveryQuery').value.trim();const external_id=document.getElementById('researchDiscoveryExternalId').value.trim();if(!query||!external_id)throw Error('Enter the search query and exact DOI/arXiv ID');show('researchDiscoveryImportResult',await call('/platform/research/discovery/import',{provider,query,external_id}));await loadResearchSources()}catch(e){err(e)}}
 
 async function probeAIProvider(){try{const provider=document.getElementById('aiProbeProvider').value;show('aiProbeResult',await call('/ai/providers/probe',{provider}))}catch(e){err(e)}}
+
+async function loadPerformanceResources(){try{show('performanceResult',await call('/performance/resources'))}catch(e){err(e)}}
