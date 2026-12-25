@@ -6,7 +6,7 @@ The new nexora.ai.runtime module adds a provider-neutral adapter contract and ex
 
 The runtime also provides bounded context selection, an owner-scoped in-process lexical memory reference backend, validated plans, tool allow-lists, approval gates, call/argument/output limits, bounded parallel worker coordination, output validation, deterministic quality checks and drift signals.
 
-The included MemoryStore is not durable across restarts. Production long-term memory must use the existing encrypted persistence and tenant-isolation layers.
+PersistentMemoryAdapter connects owner-scoped AI memory to NEXORA-X's existing workspace memory and vector retrieval APIs. MemoryStore remains an isolated in-process reference backend for deterministic unit tests; it is not durable across restarts. Vector search requires caller-generated embeddings and the configured SQLite or Qdrant backend.
 
 ## AGI research boundary
 
