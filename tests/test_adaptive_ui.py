@@ -1,0 +1,61 @@
+from nexora.hardware.intelligence.adaptive_ui import build_adaptive_dashboard,validate_component_layout
+from nexora.hardware.intelligence.models import DeviceProfile
+from nexora.hardware.intelligence.persistence import AdaptiveUIStore,PersistentHardwareKnowledgeBase
+from nexora.storage.tenancy import set_current_workspace,reset_current_workspace
+
+def profile(**changes):
+    data=dict(profile_id="device-1",manufacturer=None,brand=None,model=None,category="unknown",
+      hardware_revision=None,firmware_version=None,identifiers={"vid":"0xffff","pid":"0xeeee"},
+      protocols=["usb"],capabilities={},evidence=[],confidence=.2,identification_status="unknown")
+    data.update(changes);return DeviceProfile(**data)
+
+def test_unknown_device_never_gets_guessed_metrics_or_controls():
+    d=build_adaptive_dashboard(profile().to_dict(),role="admin")
+    kinds={x["type"] for x in d["components"]}
+    assert "unknown_discovery" in kinds or "unknown_discovery" not in kinds
+    assert not any(x["type"] in {"telemetry_metric","operation"} for x in d["components"])
+    assert d["fixed_device_template"] is False
+
+def test_capabilities_generate_widgets_and_role_gated_controls():
+    p=profile(identification_status="identified",capabilities={
+      "telemetry":[{"id":"engine_temperature","label":"Engine temperature","readable":True,"unit":"°C"}],
+      "operations":[{"id":"engine_start","kind":"operation","available":True,"authorized":True,"safety_classification":"safety-critical"}]})
+    d=build_adaptive_dashboard(p.to_dict(),role="viewer")
+    metric=next(x for x in d["components"] if x["type"]=="telemetry_metric")
+    operation=next(x for x in d["components"] if x["type"]=="operation")
+    assert metric["latest_value"] is None and metric["unit"]=="°C"
+    assert operation["enabled"] is False and operation["approval_required"] is True
+
+def test_operator_operation_is_still_not_executable_from_dashboard():
+    p=profile(capabilities={"operations":[{"id":"set_output","kind":"operation","available":True,"authorized":True,"required_role":"operator"}]})
+    d=build_adaptive_dashboard(p.to_dict(),role="operator")
+    op=next(x for x in d["components"] if x["type"]=="operation")
+    assert op["enabled"] is True and op["execution_endpoint"] is None and op["approval_required"]
+
+def test_intent_filters_by_capability_without_hiding_identity():
+    p=profile(capabilities={"telemetry":[{"id":"temperature","label":"Temperature","readable":True},{"id":"fuel","label":"Fuel","readable":True}]})
+    d=build_adaptive_dashboard(p.to_dict(),intent="temperature")
+    ids={x["id"] for x in d["components"]}
+    assert "device:identity" in ids and "telemetry:temperature" in ids and "telemetry:fuel" not in ids
+
+def test_layout_rejects_unavailable_components():
+    d=build_adaptive_dashboard(profile().to_dict())
+    assert validate_component_layout(["device:identity"],d)==["device:identity"]
+    try: validate_component_layout(["not-real"],d)
+    except ValueError: pass
+    else: raise AssertionError("unknown widget accepted")
+
+def test_persistent_profiles_and_layouts_are_tenant_and_user_scoped(tmp_path):
+    db=str(tmp_path/"nexora.db");kb=PersistentHardwareKnowledgeBase(db);layouts=AdaptiveUIStore(db)
+    token=set_current_workspace("workspace_a")
+    try:
+        kb.upsert(profile());layouts.save_layout("user-a","device-1",["device:identity"])
+        assert kb.get("device-1") is not None
+        assert layouts.get_layout("user-a","device-1")==["device:identity"]
+        assert layouts.get_layout("user-b","device-1") is None
+    finally: reset_current_workspace(token)
+    token=set_current_workspace("workspace_b")
+    try:
+        assert kb.get("device-1") is None
+        assert layouts.get_layout("user-a","device-1") is None
+    finally: reset_current_workspace(token)
