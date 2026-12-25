@@ -39,8 +39,7 @@ def test_retention_deletes_only_expired_owner_memories(isolated_store):
     foreign = memory.remember("foreign item", owner_id="bob")
     old_time = (datetime.now(timezone.utc) - timedelta(days=45)).isoformat()
     isolated_store.update_note(old["id"], required_tags=["nexora-memory", "owner:alice"],
-        title="Memory", body=isolated_store.list_notes_by_tags(
-            ["nexora-memory", "owner:alice"])[0]["body"], created_at=old_time)
+        title="Memory", body=old["body"], created_at=old_time)
     removed = memory.apply_retention(owner_id="alice", retention_days=30)
     assert removed == 1
     remaining = {item["memory_id"] for item in memory.list_memories(owner_id="alice")}
