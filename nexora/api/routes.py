@@ -25,6 +25,8 @@ from nexora.hardware.simulators import simulate_quantum_circuit, simulate_robot_
 from nexora.storage.sqlite import store
 from nexora.config import settings
 from nexora.performance.resource_manager import ResourceCapacityExceeded, resource_manager
+from nexora.performance.accelerators import accelerator_snapshot
+from nexora.performance.benchmark import run_local_benchmark
 from nexora.security.identity import identity_store
 from nexora.security.mfa import MFAService
 
@@ -955,6 +957,25 @@ def performance_resources() -> dict[str, object]:
     """Return a non-blocking host resource snapshot and conservative policy budgets."""
     snapshot = resource_manager.snapshot()
     return {"resources": snapshot.to_dict(), "budgets": resource_manager.budgets(snapshot.profile)}
+
+@router.get("/performance/accelerators", tags=["performance"])
+def performance_accelerators() -> dict[str, object]:
+    """Return accelerator telemetry only where an installed adapter verifies it."""
+    return accelerator_snapshot()
+
+
+class PerformanceBenchmarkInput(APIInput):
+    duration_seconds: float = Field(default=0.25, ge=0.05, le=1.0)
+
+
+@router.post("/performance/benchmark", tags=["performance"])
+def performance_benchmark(payload: PerformanceBenchmarkInput) -> dict[str, object]:
+    """Run an explicitly requested, CPU-bounded local microbenchmark."""
+    try:
+        return run_local_benchmark(payload.duration_seconds)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
 
 
 @router.get("/metrics", tags=["system"], include_in_schema=True)
