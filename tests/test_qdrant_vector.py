@@ -93,3 +93,27 @@ def test_qdrant_endpoint_requires_secure_origin(monkeypatch):
     monkeypatch.setenv("NEXORA_QDRANT_URL", "http://remote.example")
     with pytest.raises(ValueError, match="loopback"):
         QdrantVectorStore()
+
+def test_qdrant_delete_uses_owner_index_and_document_filters(monkeypatch):
+    store = _store()
+    captured = []
+
+    def request(method, path, payload=None):
+        captured.append((method, path, payload))
+        if method == "GET":
+            return {"result": {"collections": [{"name": "nexora_abc"}]}}
+        if path.endswith("/points/count"):
+            return {"result": {"count": 1}}
+        return {"result": {"status": "ok"}}
+
+    monkeypatch.setattr(store, "_request", request)
+    assert store.delete_document(owner_id="alice", index_name="memory",
+        document_id="memory-7", embedding_provider="openai",
+        embedding_model="text-embedding-3-small")
+    delete_call = captured[-1]
+    assert delete_call[0] == "POST"
+    assert delete_call[1].endswith("/points/delete?wait=true")
+    must = delete_call[2]["filter"]["must"]
+    assert {"key": "owner_id", "match": {"value": "alice"}} in must
+    assert {"key": "index_name", "match": {"value": "memory"}} in must
+    assert {"key": "document_id", "match": {"value": "memory-7"}} in must

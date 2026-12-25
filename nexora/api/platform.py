@@ -2,9 +2,9 @@
 from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 from nexora.evolution.governance import create_candidate, get_candidate, list_candidates, transition_candidate
-from nexora.knowledge.memory import list_memories, recall, remember
-from nexora.knowledge.graph import create_entity, create_relation, get_subgraph, list_entities, list_relations
-from nexora.knowledge.vector import add_document, index_info, search as search_vectors
+from nexora.knowledge.memory import (apply_retention, delete_memory, list_memories, recall, recall_hybrid, remember, update_memory)
+from nexora.knowledge.graph import create_entity, create_relation, delete_entity, delete_relation, get_subgraph, list_entities, list_relations, update_entity, update_relation
+from nexora.knowledge.vector import add_document, delete_document, index_info, search as search_vectors
 from nexora.ai.embeddings import embed_text
 from nexora.research.evidence import assess_claim, create_claim, get_source, list_claims, list_sources, register_source
 from nexora.research.connectors import search_publications
@@ -13,6 +13,9 @@ class MemoryInput(BaseModel):
     title: str = Field(default="Memory", min_length=1, max_length=200)
     content: str = Field(min_length=1, max_length=20000)
     metadata: dict[str, object] = Field(default_factory=dict)
+    vector: list[float] | None = Field(default=None, min_length=1, max_length=4096)
+    provider: str | None = Field(default=None, pattern="^[a-z][a-z0-9_-]{1,63}$")
+    model: str | None = Field(default=None, max_length=160)
 class CandidateInput(BaseModel):
     name: str = Field(min_length=1, max_length=160)
     description: str = Field(min_length=1, max_length=4000)
@@ -27,8 +30,22 @@ def _principal(request: Request) -> dict: return getattr(request.state, "princip
 @router.post("/memory", status_code=201)
 def create_memory(payload: MemoryInput, request: Request) -> dict:
     principal = _principal(request)
-    try: return remember(payload.content, owner_id=str(principal.get("user_id", "")), title=payload.title, metadata=payload.metadata)
-    except ValueError as exc: raise HTTPException(status_code=422, detail=str(exc)) from exc
+    try:
+        vector = payload.vector
+        provider = None
+        model = None
+        if payload.provider:
+            embedded = embed_text(payload.content, provider=payload.provider, model=payload.model)
+            vector = embedded["vector"]
+            provider = embedded["provider"]
+            model = embedded["model"]
+        return remember(payload.content, owner_id=str(principal.get("user_id", "")),
+                        title=payload.title, metadata=payload.metadata, vector=vector,
+                        embedding_provider=provider, embedding_model=model)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 @router.get("/memory")
 def get_memories(request: Request, limit: int = Query(default=50, ge=1, le=100)) -> dict:
     items = list_memories(owner_id=str(_principal(request).get("user_id", "")), limit=limit)
@@ -226,14 +243,14 @@ def research_source_detail(source_id: str, request: Request) -> dict:
 class VectorIngestTextInput(BaseModel):
     document_id: str = Field(min_length=1, max_length=160)
     content: str = Field(min_length=1, max_length=20000)
-    provider: str = Field(pattern="^(openai|ollama|gemini|openai-compatible)$")
+    provider: str = Field(pattern="^[a-z][a-z0-9_-]{1,63}$")
     model: str | None = Field(default=None, max_length=160)
     index_name: str = Field(default="default", min_length=1, max_length=80)
     metadata: dict[str, object] = Field(default_factory=dict)
 
 class VectorSearchTextInput(BaseModel):
     query: str = Field(min_length=1, max_length=20000)
-    provider: str = Field(pattern="^(openai|ollama|gemini|openai-compatible)$")
+    provider: str = Field(pattern="^[a-z][a-z0-9_-]{1,63}$")
     model: str | None = Field(default=None, max_length=160)
     index_name: str = Field(default="default", min_length=1, max_length=80)
     limit: int = Field(default=10, ge=1, le=50)
@@ -316,3 +333,137 @@ def import_research_discovery(payload: ResearchDiscoveryImportInput, request: Re
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+# Additive memory lifecycle and hybrid retrieval endpoints.
+class MemoryUpdateInput(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    content: str = Field(min_length=1, max_length=20000)
+    metadata: dict[str, object] | None = None
+
+class MemoryRetentionInput(BaseModel):
+    retention_days: int = Field(ge=1, le=36500)
+
+class MemoryHybridSearchInput(BaseModel):
+    query: str = Field(min_length=1, max_length=1000)
+    vector: list[float] | None = Field(default=None, min_length=1, max_length=4096)
+    provider: str | None = Field(default=None, pattern="^[a-z][a-z0-9_-]{1,63}$")
+    model: str | None = Field(default=None, max_length=160)
+    embedding_provider: str | None = Field(default=None, max_length=80)
+    embedding_model: str | None = Field(default=None, max_length=160)
+    limit: int = Field(default=10, ge=1, le=50)
+
+@router.put("/memory/{memory_id}")
+def edit_memory(memory_id: int, payload: MemoryUpdateInput, request: Request) -> dict:
+    try:
+        item = update_memory(memory_id, payload.content,
+            owner_id=str(_principal(request).get("user_id", "")),
+            title=payload.title, metadata=payload.metadata)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if item is None:
+        raise HTTPException(status_code=404, detail="Memory not found")
+    return item
+
+@router.delete("/memory/{memory_id}", status_code=204)
+def remove_memory(memory_id: int, request: Request) -> None:
+    removed = delete_memory(memory_id, owner_id=str(_principal(request).get("user_id", "")))
+    if not removed:
+        raise HTTPException(status_code=404, detail="Memory not found")
+
+@router.post("/memory/retention")
+def memory_retention(payload: MemoryRetentionInput, request: Request) -> dict:
+    try:
+        removed = apply_retention(
+            owner_id=str(_principal(request).get("user_id", "")),
+            retention_days=payload.retention_days)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {"deleted": removed, "retention_days": payload.retention_days}
+
+@router.post("/memory/hybrid-recall")
+def memory_hybrid_recall(payload: MemoryHybridSearchInput, request: Request) -> dict:
+    try:
+        query_vector = payload.vector
+        provider = payload.embedding_provider
+        model = payload.embedding_model
+        if payload.provider:
+            embedded = embed_text(payload.query, provider=payload.provider, model=payload.model)
+            query_vector = embedded["vector"]
+            provider = embedded["provider"]
+            model = embedded["model"]
+        items = recall_hybrid(payload.query,
+            owner_id=str(_principal(request).get("user_id", "")),
+            limit=payload.limit, query_vector=query_vector,
+            embedding_provider=provider, embedding_model=model)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail="Vector retrieval is temporarily unavailable") from exc
+    return {"count": len(items), "items": items, "retrieval": "reciprocal_rank_fusion"}
+
+
+class GraphEntityUpdateInput(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    entity_type: str | None = Field(default=None, min_length=1, max_length=80)
+    description: str | None = Field(default=None, max_length=4000)
+    metadata: dict[str, object] | None = None
+
+@router.patch("/knowledge-graph/entities/{entity_id}")
+def graph_update_entity(entity_id: str, payload: GraphEntityUpdateInput,
+                        request: Request) -> dict:
+    try:
+        item = update_entity(entity_id, owner_id=str(_principal(request).get("user_id", "")),
+            name=payload.name, entity_type=payload.entity_type,
+            description=payload.description, metadata=payload.metadata)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if item is None:
+        raise HTTPException(status_code=404, detail="Graph entity not found")
+    return item
+
+@router.delete("/knowledge-graph/entities/{entity_id}", status_code=204)
+def graph_remove_entity(entity_id: str, request: Request) -> None:
+    if not delete_entity(entity_id, owner_id=str(_principal(request).get("user_id", ""))):
+        raise HTTPException(status_code=404, detail="Graph entity not found")
+
+@router.delete("/vector-memory/documents/{document_id}", status_code=204)
+def vector_remove_document(document_id: str, request: Request,
+                           index_name: str = Query(default="default", min_length=1, max_length=80),
+                           embedding_provider: str | None = Query(default=None, max_length=80),
+                           embedding_model: str | None = Query(default=None, max_length=160)) -> None:
+    try:
+        removed = delete_document(document_id, owner_id=str(_principal(request).get("user_id", "")),
+            index_name=index_name, embedding_provider=embedding_provider,
+            embedding_model=embedding_model)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail="Vector backend is temporarily unavailable") from exc
+    if not removed:
+        raise HTTPException(status_code=404, detail="Vector document not found")
+
+
+class GraphRelationUpdateInput(BaseModel):
+    predicate: str | None = Field(default=None, min_length=1, max_length=120)
+    confidence: float | None = Field(default=None, ge=0.0, le=1.0)
+    evidence: list[str] | None = Field(default=None, max_length=20)
+
+@router.patch("/knowledge-graph/relations/{relation_id}")
+def graph_update_relation(relation_id: str, payload: GraphRelationUpdateInput,
+                          request: Request) -> dict:
+    try:
+        item = update_relation(relation_id,
+            owner_id=str(_principal(request).get("user_id", "")),
+            predicate=payload.predicate, confidence=payload.confidence,
+            evidence=payload.evidence)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if item is None:
+        raise HTTPException(status_code=404, detail="Graph relation not found")
+    return item
+
+@router.delete("/knowledge-graph/relations/{relation_id}", status_code=204)
+def graph_remove_relation(relation_id: str, request: Request) -> None:
+    if not delete_relation(relation_id, owner_id=str(_principal(request).get("user_id", ""))):
+        raise HTTPException(status_code=404, detail="Graph relation not found")

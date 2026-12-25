@@ -36,9 +36,23 @@ def _safe_metadata(metadata: dict[str, Any]) -> dict[str, Any]:
 
 def _notes(owner_id: str, tag: str) -> list[dict[str, Any]]:
     result = []
-    for note in store.list_notes():
+    required = [tag, f"owner:{owner_id}"]
+    if hasattr(store, "list_notes_by_tags"):
+        notes = []
+        before_id = None
+        while True:
+            batch = store.list_notes_by_tags(required, limit=1000, before_id=before_id)
+            if not batch:
+                break
+            notes.extend(batch)
+            before_id = min(int(item["id"]) for item in batch)
+            if len(batch) < 1000:
+                break
+    else:
+        notes = store.list_notes()
+    for note in notes:
         tags = note.get("tags", [])
-        if tag not in tags or f"owner:{owner_id}" not in tags:
+        if not set(required).issubset(set(tags)):
             continue
         try:
             payload = json.loads(note["body"])
@@ -149,3 +163,98 @@ def get_subgraph(entity_id: str, *, owner_id: str, limit: int = 100) -> dict[str
         "storage": "append_only_research_notes",
         "limitations": ["Graph traversal is one hop; no graph database or recursive query planner is configured."],
     }
+
+
+def update_entity(entity_id: str, *, owner_id: str, name: str | None = None,
+                  entity_type: str | None = None, description: str | None = None,
+                  metadata: dict[str, Any] | None = None) -> dict[str, Any] | None:
+    owner = _owner(owner_id)
+    for item in _notes(owner, _ENTITY_TAG):
+        entity = item["payload"]
+        if entity.get("entity_id") != entity_id:
+            continue
+        if name is not None:
+            if not isinstance(name, str) or not name.strip() or len(name) > 200:
+                raise ValueError("name must contain 1 to 200 characters")
+            entity["name"] = name.strip()
+        if entity_type is not None:
+            if not isinstance(entity_type, str) or not entity_type.strip() or len(entity_type) > 80:
+                raise ValueError("entity_type must contain 1 to 80 characters")
+            entity["entity_type"] = entity_type.strip().casefold()
+        if description is not None:
+            if not isinstance(description, str) or len(description) > 4000:
+                raise ValueError("description must not exceed 4000 characters")
+            entity["description"] = description.strip()
+        if metadata is not None:
+            if not isinstance(metadata, dict) or len(metadata) > 30:
+                raise ValueError("metadata must be an object with at most 30 keys")
+            safe = _safe_metadata(metadata)
+            if len(json.dumps(safe, ensure_ascii=False, allow_nan=False).encode("utf-8")) > 8192:
+                raise ValueError("metadata must not exceed 8 KiB")
+            entity["metadata"] = safe
+        entity["updated_at"] = datetime.now(timezone.utc).isoformat()
+        updated = store.update_note(item["note"]["id"],
+            required_tags=[_ENTITY_TAG, f"owner:{owner}"],
+            title="Graph entity: " + entity["name"],
+            body=json.dumps(entity, ensure_ascii=False, allow_nan=False),
+            created_at=entity["updated_at"])
+        return entity if updated else None
+    return None
+
+
+def delete_entity(entity_id: str, *, owner_id: str) -> bool:
+    owner = _owner(owner_id)
+    target = next((item for item in _notes(owner, _ENTITY_TAG)
+                   if item["payload"].get("entity_id") == entity_id), None)
+    if target is None:
+        return False
+    # Remove incident edges first; every deletion is constrained by the owner's graph tags.
+    for relation in _notes(owner, _RELATION_TAG):
+        payload = relation["payload"]
+        if payload.get("subject_id") == entity_id or payload.get("object_id") == entity_id:
+            store.delete_note(relation["note"]["id"],
+                              required_tags=[_RELATION_TAG, f"owner:{owner}"])
+    return bool(store.delete_note(target["note"]["id"],
+                                  required_tags=[_ENTITY_TAG, f"owner:{owner}"]))
+
+
+def update_relation(relation_id: str, *, owner_id: str,
+                    predicate: str | None = None, confidence: float | None = None,
+                    evidence: list[str] | None = None) -> dict[str, Any] | None:
+    owner = _owner(owner_id)
+    for item in _notes(owner, _RELATION_TAG):
+        relation = item["payload"]
+        if relation.get("relation_id") != relation_id:
+            continue
+        if predicate is not None:
+            if not isinstance(predicate, str) or not predicate.strip() or len(predicate) > 120:
+                raise ValueError("predicate must contain 1 to 120 characters")
+            relation["predicate"] = predicate.strip().casefold()
+        if confidence is not None:
+            if isinstance(confidence, bool) or not isinstance(confidence, (int, float)) or not 0 <= confidence <= 1:
+                raise ValueError("confidence must be between 0 and 1")
+            relation["confidence"] = float(confidence)
+        if evidence is not None:
+            if not isinstance(evidence, list) or len(evidence) > 20 or any(
+                not isinstance(value, str) or not value.strip() or len(value) > 1000
+                for value in evidence
+            ):
+                raise ValueError("evidence must contain at most 20 non-empty strings of at most 1000 characters")
+            relation["evidence"] = evidence
+        relation["updated_at"] = datetime.now(timezone.utc).isoformat()
+        updated = store.update_note(item["note"]["id"],
+            required_tags=[_RELATION_TAG, f"owner:{owner}"],
+            title="Graph relation: " + relation["predicate"],
+            body=json.dumps(relation, ensure_ascii=False, allow_nan=False),
+            created_at=relation["updated_at"])
+        return relation if updated else None
+    return None
+
+
+def delete_relation(relation_id: str, *, owner_id: str) -> bool:
+    owner = _owner(owner_id)
+    for item in _notes(owner, _RELATION_TAG):
+        if item["payload"].get("relation_id") == relation_id:
+            return bool(store.delete_note(item["note"]["id"],
+                required_tags=[_RELATION_TAG, f"owner:{owner}"]))
+    return False

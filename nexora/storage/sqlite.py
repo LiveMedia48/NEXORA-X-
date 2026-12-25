@@ -473,6 +473,51 @@ class SQLiteStore:
         return [{"id": r["id"], "title": r["title"], "body": r["body"],
                  "tags": json.loads(r["tags_json"]), "created_at": r["created_at"]} for r in rows]
 
+    def list_notes_by_tags(self, required_tags: list[str], *, limit: int = 10000,
+                           before_id: int | None = None) -> list[dict[str, Any]]:
+        """Return notes matching every tag, using SQL filtering and keyset pagination."""
+        if not isinstance(required_tags, list) or not required_tags or any(
+            not isinstance(tag, str) or not tag for tag in required_tags
+        ):
+            raise ValueError("required_tags must be a non-empty list of strings")
+        bounded = max(1, min(int(limit), 50000))
+        clauses = ["EXISTS (SELECT 1 FROM json_each(research_notes.tags_json) t WHERE t.value=?)"
+                   for _ in required_tags]
+        params: list[Any] = list(required_tags)
+        if before_id is not None:
+            clauses.append("id < ?")
+            params.append(int(before_id))
+        params.append(bounded)
+        sql = "SELECT * FROM research_notes WHERE " + " AND ".join(clauses) + " ORDER BY id DESC LIMIT ?"
+        with self._lock, self._db() as db:
+            rows = db.execute(sql, tuple(params)).fetchall()
+        return [{"id": r["id"], "title": r["title"], "body": r["body"],
+                 "tags": json.loads(r["tags_json"]), "created_at": r["created_at"]} for r in rows]
+
+    def update_note(self, note_id: int, *, required_tags: list[str], title: str,
+                    body: str, created_at: str) -> dict[str, Any] | None:
+        """Update a note only when all ownership/type tags still match."""
+        with self._lock, self._db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT * FROM research_notes WHERE id=?", (int(note_id),)).fetchone()
+            if row is None or not set(required_tags).issubset(set(json.loads(row["tags_json"]))):
+                return None
+            db.execute("UPDATE research_notes SET title=?,body=?,created_at=? WHERE id=?",
+                       (title, body, created_at, int(note_id)))
+            updated = db.execute("SELECT * FROM research_notes WHERE id=?", (int(note_id),)).fetchone()
+        return {"id": updated["id"], "title": updated["title"], "body": updated["body"],
+                "tags": json.loads(updated["tags_json"]), "created_at": updated["created_at"]}
+
+    def delete_note(self, note_id: int, *, required_tags: list[str]) -> bool:
+        """Delete a note only when all ownership/type tags match in the same transaction."""
+        with self._lock, self._db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT tags_json FROM research_notes WHERE id=?", (int(note_id),)).fetchone()
+            if row is None or not set(required_tags).issubset(set(json.loads(row["tags_json"]))):
+                return False
+            cursor = db.execute("DELETE FROM research_notes WHERE id=?", (int(note_id),))
+            return cursor.rowcount == 1
+
     def save_twin(self, twin_id: str, state: dict[str, Any], updated_at: str) -> None:
         with self._lock, self._db() as db:
             db.execute("""INSERT INTO twin_snapshots(twin_id,state_json,updated_at)

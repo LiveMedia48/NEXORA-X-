@@ -5,7 +5,8 @@ import json
 import math
 import os
 import re
-from typing import Any
+from threading import RLock
+from typing import Any, Protocol
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlparse
 from urllib.request import HTTPRedirectHandler, Request, build_opener
@@ -67,12 +68,53 @@ def _normalize(vector: Any) -> list[float]:
     return result
 
 
+class EmbeddingProvider(Protocol):
+    """Adapter contract for third-party embedding implementations."""
+    def embed(self, text: str, model: str | None = None) -> dict[str, Any]: ...
+
+
+_PROVIDER_LOCK = RLock()
+_CUSTOM_PROVIDERS: dict[str, EmbeddingProvider] = {}
+
+
+def register_embedding_provider(name: str, adapter: EmbeddingProvider, *,
+                                replace: bool = False) -> None:
+    """Register an embedding adapter without changing built-in provider behavior."""
+    if not isinstance(name, str) or not re.fullmatch(r"[a-z][a-z0-9_-]{1,63}", name):
+        raise ValueError("Provider name must be 2 to 64 lowercase safe characters")
+    if name in {"openai", "ollama", "gemini", "openai-compatible"}:
+        raise ValueError("Built-in embedding provider names cannot be overridden")
+    if not callable(getattr(adapter, "embed", None)):
+        raise TypeError("Embedding adapter must implement embed(text, model)")
+    with _PROVIDER_LOCK:
+        if name in _CUSTOM_PROVIDERS and not replace:
+            raise ValueError("Embedding provider is already registered")
+        _CUSTOM_PROVIDERS[name] = adapter
+
+
+def unregister_embedding_provider(name: str) -> bool:
+    """Remove a process-local custom provider registration."""
+    with _PROVIDER_LOCK:
+        return _CUSTOM_PROVIDERS.pop(name, None) is not None
+
+
 def embed_text(text: str, *, provider: str, model: str | None = None) -> dict[str, Any]:
     if not isinstance(text, str) or not text.strip() or len(text) > 20000:
         raise ValueError("text must contain 1 to 20000 characters")
     provider = provider.strip().lower() if isinstance(provider, str) else ""
     if provider not in {"openai", "ollama", "gemini", "openai-compatible"}:
-        raise ValueError("Embedding provider must be openai, ollama, gemini or openai-compatible")
+        with _PROVIDER_LOCK:
+            adapter = _CUSTOM_PROVIDERS.get(provider)
+        if adapter is None:
+            raise ValueError("Embedding provider is not registered")
+        result = adapter.embed(text, model)
+        if not isinstance(result, dict):
+            raise ValueError("Custom embedding adapter must return a mapping")
+        selected_model = result.get("model") or model
+        if not isinstance(selected_model, str) or not selected_model.strip():
+            raise ValueError("Custom embedding adapter must identify its model")
+        return {"provider": provider, "model": selected_model,
+                "vector": _normalize(result.get("vector"))}
 
     if provider == "openai":
         key = _secret(settings.openai_api_key)
