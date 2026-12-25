@@ -22,9 +22,8 @@ class SecurityEventForwarder:
             raise ValueError("A node token, client certificate and valid timeout are required")
         self.url = server_url.rstrip("/") + "/api/v1/security/nodes/events"
         self.token = node_token
-        self.client = httpx.Client(timeout=timeout, verify=verify, cert=client_cert,
-                                   follow_redirects=False,
-                                   headers={"Authorization": "Bearer " + node_token})
+        self._timeout, self._verify, self._cert = timeout, verify, client_cert
+        self._client = None
         self.path = spool_path
         Path(spool_path).expanduser().parent.mkdir(parents=True, exist_ok=True)
         with self._db() as db:
@@ -47,8 +46,9 @@ class SecurityEventForwarder:
         if not category or len(category) > 64 or not event_type or len(event_type) > 128:
             raise ValueError("Invalid event category or type")
         with self._db() as db:
-            row = db.execute("SELECT COALESCE(MAX(sequence),0)+1 FROM security_spool").fetchone()
+            row = db.execute("SELECT value FROM security_spool_meta WHERE key='next_sequence'").fetchone()
             sequence = int(row[0])
+            db.execute("UPDATE security_spool_meta SET value=? WHERE key='next_sequence'", (sequence+1,))
             event = {"event_id": str(uuid4()), "sequence": sequence,
                      "occurred_at": (occurred_at or datetime.now(timezone.utc)).astimezone(timezone.utc).isoformat(),
                      "category": category, "severity": severity, "event_type": event_type,
@@ -67,9 +67,13 @@ class SecurityEventForwarder:
                 FROM security_spool WHERE next_attempt<=? ORDER BY sequence LIMIT ?""",
                 (time.time(),limit)).fetchall()
         sent = failed = 0
+        if rows and self._client is None:
+            self._client = httpx.Client(timeout=self._timeout, verify=self._verify,
+                cert=self._cert, follow_redirects=False,
+                headers={"Authorization": "Bearer " + self.token})
         for sequence,event_id,body,signature,attempts in rows:
             try:
-                response = self.client.post(self.url,
+                response = self._client.post(self.url,
                     json={"event":json.loads(body),"signature":signature})
                 response.raise_for_status()
                 with self._db() as db:
@@ -88,4 +92,32 @@ class SecurityEventForwarder:
             return int(db.execute("SELECT COUNT(*) FROM security_spool").fetchone()[0])
 
     def close(self) -> None:
-        self.client.close()
+        if self._client is not None:
+            self._client.close()
+
+
+class SecurityMonitorAgent:
+    """Poll the native OS log adapter, persist events, and retry the spool."""
+    def __init__(self, forwarder: SecurityEventForwarder, adapter, *, interval: float = 15.0):
+        if not 5 <= interval <= 300:
+            raise ValueError("interval must be between 5 and 300 seconds")
+        self.forwarder, self.adapter, self.interval = forwarder, adapter, interval
+
+    def collect_once(self) -> dict[str, int]:
+        collected = 0
+        try:
+            records = self.adapter.collect(limit=200)
+            for record in records:
+                self.forwarder.enqueue(**record)
+                collected += 1
+        except Exception:
+            # Preserve the existing spool and keep the service alive. The
+            # supervisor should monitor the process and OS adapter errors.
+            pass
+        result = self.forwarder.flush(limit=200)
+        return {"collected": collected, **result}
+
+    def run(self, stop_event) -> None:
+        while not stop_event.is_set():
+            self.collect_once()
+            stop_event.wait(self.interval)
