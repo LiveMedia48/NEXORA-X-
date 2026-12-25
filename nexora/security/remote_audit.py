@@ -126,10 +126,12 @@ class RemoteAuditLedger:
         text = payload.decode("utf-8")
         with self._lock, self._db() as db:
             db.execute("BEGIN IMMEDIATE")
-            existing = db.execute("""SELECT event_hash FROM remote_security_events
+            existing = db.execute("""SELECT event_hash,payload_json FROM remote_security_events
                 WHERE workspace_id=? AND node_id=? AND event_id=?""",
                 (workspace_id, node_id, event_id)).fetchone()
             if existing:
+                if not hmac.compare_digest(existing["payload_json"], text):
+                    raise ValueError("Event ID was already used with a different payload")
                 return {"event_id": event_id, "event_hash": existing["event_hash"],
                         "duplicate": True, "out_of_order": False}
             max_row = db.execute("""SELECT MAX(sequence) AS value FROM remote_security_events
