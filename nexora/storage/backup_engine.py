@@ -116,7 +116,8 @@ class BackupEngine:
 
     def create_backup(self, files: Mapping[str, str | Path], *, tenant_id: str,
                       mode: str = "full", parent_id: str | None = None,
-                      metadata: Mapping[str, object] | None = None) -> dict:
+                      metadata: Mapping[str, object] | None = None,
+                      deleted_files: tuple[str, ...] | list[str] = ()) -> dict:
         if not _TENANT.fullmatch(tenant_id):
             raise ValueError("Invalid tenant_id")
         if mode not in {"full", "incremental"}:
@@ -132,11 +133,16 @@ class BackupEngine:
             raise ValueError("Full backups cannot specify parent_id")
 
         entries = dict(parent["files"]) if parent else {}
+        for deleted_name in deleted_files:
+            entries.pop(_safe_name(str(deleted_name)), None)
         written_objects = 0
         for logical_name, source_value in files.items():
             name = _safe_name(str(logical_name))
-            source = Path(source_value).expanduser().resolve(strict=True)
-            if not source.is_file() or source.is_symlink():
+            original_source = Path(source_value).expanduser()
+            if original_source.is_symlink():
+                raise ValueError(f"Backup source must not be a symbolic link: {name}")
+            source = original_source.resolve(strict=True)
+            if not source.is_file():
                 raise ValueError(f"Backup source must be a regular file: {name}")
             content = source.read_bytes()
             digest = hashlib.sha256(content).hexdigest()
@@ -153,7 +159,13 @@ class BackupEngine:
                     if self.immutable:
                         object_path.chmod(stat.S_IRUSR | stat.S_IRGRP | stat.S_IROTH)
                 except FileExistsError:
-                    pass
+                    existing = self._decode_object(digest, object_path.read_bytes())
+                    if not hmac.compare_digest(hashlib.sha256(existing).hexdigest(), digest):
+                        raise ValueError(f"Existing content-addressed object is corrupt: {digest}")
+            else:
+                existing = self._decode_object(digest, object_path.read_bytes())
+                if not hmac.compare_digest(hashlib.sha256(existing).hexdigest(), digest):
+                    raise ValueError(f"Existing content-addressed object is corrupt: {digest}")
             entries[name] = {"sha256": digest, "size": len(content),
                              "object": f"objects/{digest[:2]}/{digest[2:]}"}
 
