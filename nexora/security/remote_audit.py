@@ -140,11 +140,11 @@ class RemoteAuditLedger:
             last = db.execute("""SELECT event_hash FROM remote_security_events
                 WHERE workspace_id=? ORDER BY row_id DESC LIMIT 1""", (workspace_id,)).fetchone()
             previous_hash = last["event_hash"] if last else _ZERO_HASH
+            received_at = datetime.now(timezone.utc).isoformat()
             chain_payload = canonical_json({"workspace_id":workspace_id,"node_id":node_id,
                 "event_id":event_id,"sequence":sequence,"received_at":received_at,
                 "event":event})
             event_hash = hashlib.sha256(previous_hash.encode("ascii") + chain_payload).hexdigest()
-            received_at = datetime.now(timezone.utc).isoformat()
             db.execute("""INSERT INTO remote_security_events
                 (workspace_id,node_id,event_id,sequence,occurred_at,received_at,severity,
                  category,event_type,source,payload_json,previous_hash,event_hash,out_of_order)
