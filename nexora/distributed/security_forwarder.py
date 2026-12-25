@@ -31,6 +31,8 @@ class SecurityEventForwarder:
                 sequence INTEGER PRIMARY KEY, event_id TEXT UNIQUE NOT NULL,
                 body TEXT NOT NULL, signature TEXT NOT NULL,
                 attempts INTEGER NOT NULL DEFAULT 0, next_attempt REAL NOT NULL DEFAULT 0)""")
+            db.execute("CREATE TABLE IF NOT EXISTS security_spool_meta(key TEXT PRIMARY KEY,value INTEGER NOT NULL)")
+            db.execute("INSERT OR IGNORE INTO security_spool_meta(key,value) VALUES(?,?)", ("next_sequence",1))
 
     def _db(self):
         db = sqlite3.connect(self.path, timeout=10)
@@ -40,7 +42,7 @@ class SecurityEventForwarder:
 
     def enqueue(self, *, category: str, severity: str, event_type: str,
                 source: str, details: dict[str, Any] | None = None,
-                occurred_at: datetime | None = None) -> dict[str, Any]:
+                occurred_at: datetime | str | None = None) -> dict[str, Any]:
         if severity not in {"info", "low", "medium", "high", "critical"}:
             raise ValueError("Invalid event severity")
         if not category or len(category) > 64 or not event_type or len(event_type) > 128:
@@ -49,8 +51,13 @@ class SecurityEventForwarder:
             row = db.execute("SELECT value FROM security_spool_meta WHERE key='next_sequence'").fetchone()
             sequence = int(row[0])
             db.execute("UPDATE security_spool_meta SET value=? WHERE key='next_sequence'", (sequence+1,))
+            timestamp = occurred_at or datetime.now(timezone.utc)
+            if isinstance(timestamp, str):
+                timestamp = datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
+            if timestamp.tzinfo is None:
+                raise ValueError("occurred_at must include a timezone")
             event = {"event_id": str(uuid4()), "sequence": sequence,
-                     "occurred_at": (occurred_at or datetime.now(timezone.utc)).astimezone(timezone.utc).isoformat(),
+                     "occurred_at": timestamp.astimezone(timezone.utc).isoformat(),
                      "category": category, "severity": severity, "event_type": event_type,
                      "source": source[:128], "details": details or {}}
             body = _canonical(event).decode("utf-8")
