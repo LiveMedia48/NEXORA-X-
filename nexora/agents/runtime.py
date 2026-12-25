@@ -105,7 +105,7 @@ class AgentRuntime:
         heartbeat_thread = None
         if queue_store is not None and hasattr(queue_store, "renew_lease"):
             def renew_while_running() -> None:
-                interval = max(1.0, min(30.0, lease_seconds / 3))
+                interval = max(0.1, min(30.0, lease_seconds / 3))
                 while not heartbeat_stop.wait(interval):
                     try:
                         if not queue_store.renew_lease(task.task_id, worker_id, lease_seconds):
