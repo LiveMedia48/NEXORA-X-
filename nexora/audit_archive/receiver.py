@@ -59,9 +59,11 @@ class ArchiveStore:
         received=datetime.now(timezone.utc).isoformat()
         with self._db() as db:
             db.execute("BEGIN IMMEDIATE")
-            old=db.execute("SELECT record_hash FROM archived_records WHERE workspace_id=? AND event_id=?",
+            old=db.execute("SELECT record_hash,record_json FROM archived_records WHERE workspace_id=? AND event_id=?",
                 (payload["workspace_id"],payload["event_id"])).fetchone()
             if old:
+                if not hmac.compare_digest(old["record_json"],body.decode("utf-8")):
+                    raise ValueError("Archive event ID reused with different payload")
                 return {"accepted":True,"duplicate":True,"record_hash":old["record_hash"]}
             last=db.execute("SELECT record_hash FROM archived_records WHERE workspace_id=? ORDER BY row_id DESC LIMIT 1",
                 (payload["workspace_id"],)).fetchone()
