@@ -34,8 +34,11 @@ class TcpJsonDriver:
         data = payload.get("data", {})
         if not isinstance(data, dict):
             raise ValueError("TCP JSON data must be an object")
-        packet = json.dumps({"command": command, "data": data},
-                            separators=(",", ":"), allow_nan=False).encode() + b"\n"
+        try:
+            packet = json.dumps({"command": command, "data": data},
+                                separators=(",", ":"), allow_nan=False).encode("utf-8") + b"\n"
+        except (TypeError, ValueError) as exc:
+            raise ValueError("TCP JSON data must contain finite JSON values") from exc
         if len(packet) > 8192:
             raise ValueError("TCP request exceeds 8 KiB")
         try:
@@ -43,13 +46,17 @@ class TcpJsonDriver:
                 sock.settimeout(d.timeout_seconds)
                 sock.sendall(packet)
                 response = bytearray()
-                while len(response) < 8192:
-                    chunk = sock.recv(min(1024, 8192 - len(response)))
-                    if not chunk or b"\n" in chunk:
-                        response.extend(chunk)
+                while len(response) <= 8192:
+                    chunk = sock.recv(min(1024, 8193 - len(response)))
+                    if not chunk:
                         break
                     response.extend(chunk)
-            result = json.loads(bytes(response).split(b"\n", 1)[0].decode())
+                    if b"\n" in chunk:
+                        break
+            if not response or len(response) > 8192 or b"\n" not in response:
+                raise HardwareError("TCP response is empty, unterminated, or exceeds 8 KiB")
+            first_line = bytes(response).split(b"\n", 1)[0].decode("utf-8")
+            result = json.loads(first_line)
             if not isinstance(result, dict):
                 raise HardwareError("TCP response must be a JSON object")
             return {"protocol": "TCP/IP JSON", "response": result}
