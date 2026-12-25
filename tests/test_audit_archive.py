@@ -25,3 +25,5 @@ def test_archive_hash_chain_is_tenant_scoped(tmp_path):
     c=store.append({"event_id":"1","workspace_id":"tenant_b","record":{"v":1}})
     assert a["record_hash"] != b["record_hash"]
     assert c["record_hash"] != a["record_hash"]
+    assert store.verify_chain("tenant_a")["integrity"] == "ok"
+    assert store.verify_chain("tenant_b")["integrity"] == "ok"
