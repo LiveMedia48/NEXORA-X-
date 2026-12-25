@@ -6,7 +6,7 @@ import shutil
 import subprocess
 import tempfile
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import quote, unquote, urlsplit, urlunsplit
 
 
 def _tool(name: str) -> str:
@@ -22,14 +22,19 @@ def _environment(database_url: str) -> tuple[dict[str, str], str]:
         raise ValueError("A valid PostgreSQL URL is required")
     env = os.environ.copy()
     if parsed.password:
-        env["PGPASSWORD"] = parsed.password
+        env["PGPASSWORD"] = unquote(parsed.password)
     host = parsed.hostname
     port = str(parsed.port or 5432)
     database = parsed.path.lstrip("/")
     user = parsed.username or ""
     if not database or not user:
         raise ValueError("PostgreSQL URL must include database and username")
-    return env, f"host={host} port={port} dbname={database} user={user}"
+    host_part = f"[{host}]" if ":" in host else host
+    safe_netloc = f"{quote(unquote(user), safe='')}@{host_part}:{port}"
+    # Preserve sslmode and other libpq options while keeping the password out
+    # of process arguments; libpq reads it from PGPASSWORD.
+    safe_url = urlunsplit((parsed.scheme, safe_netloc, parsed.path, parsed.query, ""))
+    return env, safe_url
 
 
 def backup_postgres(database_url: str, destination: str) -> dict[str, str | int]:
