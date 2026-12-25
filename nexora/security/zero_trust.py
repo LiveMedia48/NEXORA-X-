@@ -53,6 +53,9 @@ class ZeroTrustEngine:
         db.execute("PRAGMA foreign_keys=ON")
         db.execute("PRAGMA busy_timeout=10000")
         db.execute("PRAGMA journal_mode=WAL")
+        db.execute("PRAGMA synchronous=FULL")
+        db.execute("PRAGMA secure_delete=ON")
+        db.execute("PRAGMA trusted_schema=OFF")
         return db
 
     @contextmanager
@@ -92,6 +95,8 @@ class ZeroTrustEngine:
                     nonce_hash TEXT PRIMARY KEY,
                     expires_at REAL NOT NULL
                 );
+                CREATE INDEX IF NOT EXISTS idx_zt_nonces_expiry
+                    ON zero_trust_nonces(expires_at);
             """)
 
     @staticmethod
@@ -117,7 +122,7 @@ class ZeroTrustEngine:
     def revoke_device(self, device_id: str) -> bool:
         """Revoke a device and all its active sessions."""
         now = time.time()
-        with self._lock, self._connect() as db:
+        with self._lock, self._db() as db:
             row = db.execute(
                 "SELECT device_id FROM zero_trust_devices WHERE device_id=?", (device_id,)
             ).fetchone()
