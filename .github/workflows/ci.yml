@@ -27,7 +27,9 @@ jobs:
         with:
           node-version: "22"
       - name: Validate dashboard JavaScript syntax
-        run: node --check nexora/dashboard/dashboard.js
+        run: |
+          node --check nexora/dashboard/dashboard.js
+          node --check nexora/dashboard/security.js
       - run: python -m pip install --upgrade pip
       - run: pip install -e ".[dev]"
       - run: pytest -q
