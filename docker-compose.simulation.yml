@@ -1,0 +1,65 @@
+services:
+  nexora:
+    environment:
+      NEXORA_BRIDGE_HTTP_ALLOWLIST: '["nexora-reference-gateway"]'
+      NEXORA_BRIDGE_ROBOTICS_URL: http://nexora-reference-gateway:9000
+      NEXORA_BRIDGE_ROBOTICS_TOKEN: ${NEXORA_REFERENCE_GATEWAY_TOKEN:?Set NEXORA_REFERENCE_GATEWAY_TOKEN to a random secret of at least 32 characters}
+      NEXORA_BRIDGE_QUANTUM_URL: http://nexora-reference-gateway:9000
+      NEXORA_BRIDGE_QUANTUM_TOKEN: ${NEXORA_REFERENCE_GATEWAY_TOKEN:?Set NEXORA_REFERENCE_GATEWAY_TOKEN}
+      NEXORA_BRIDGE_BCI_URL: http://nexora-reference-gateway:9000
+      NEXORA_BRIDGE_BCI_TOKEN: ${NEXORA_REFERENCE_GATEWAY_TOKEN:?Set NEXORA_REFERENCE_GATEWAY_TOKEN}
+      NEXORA_BRIDGE_XR_URL: http://nexora-reference-gateway:9000
+      NEXORA_BRIDGE_XR_TOKEN: ${NEXORA_REFERENCE_GATEWAY_TOKEN:?Set NEXORA_REFERENCE_GATEWAY_TOKEN}
+      NEXORA_BRIDGE_IOT_URL: http://nexora-reference-gateway:9000
+      NEXORA_BRIDGE_IOT_TOKEN: ${NEXORA_REFERENCE_GATEWAY_TOKEN:?Set NEXORA_REFERENCE_GATEWAY_TOKEN}
+      NEXORA_BRIDGE_LAB_URL: http://nexora-reference-gateway:9000
+      NEXORA_BRIDGE_LAB_TOKEN: ${NEXORA_REFERENCE_GATEWAY_TOKEN:?Set NEXORA_REFERENCE_GATEWAY_TOKEN}
+      NEXORA_BRIDGE_SPACE_URL: http://nexora-reference-gateway:9000
+      NEXORA_BRIDGE_SPACE_TOKEN: ${NEXORA_REFERENCE_GATEWAY_TOKEN:?Set NEXORA_REFERENCE_GATEWAY_TOKEN}
+      NEXORA_BRIDGE_SIEM_URL: http://nexora-reference-gateway:9000
+      NEXORA_BRIDGE_SIEM_TOKEN: ${NEXORA_REFERENCE_GATEWAY_TOKEN:?Set NEXORA_REFERENCE_GATEWAY_TOKEN}
+      NEXORA_BRIDGE_CYBERSECURITY_URL: http://nexora-reference-gateway:9000
+      NEXORA_BRIDGE_CYBERSECURITY_TOKEN: ${NEXORA_REFERENCE_GATEWAY_TOKEN:?Set NEXORA_REFERENCE_GATEWAY_TOKEN}
+      NEXORA_BRIDGE_BIOTECH_URL: http://nexora-reference-gateway:9000
+      NEXORA_BRIDGE_BIOTECH_TOKEN: ${NEXORA_REFERENCE_GATEWAY_TOKEN:?Set NEXORA_REFERENCE_GATEWAY_TOKEN}
+      NEXORA_BRIDGE_MATERIALS_URL: http://nexora-reference-gateway:9000
+      NEXORA_BRIDGE_MATERIALS_TOKEN: ${NEXORA_REFERENCE_GATEWAY_TOKEN:?Set NEXORA_REFERENCE_GATEWAY_TOKEN}
+      NEXORA_BRIDGE_ENERGY_URL: http://nexora-reference-gateway:9000
+      NEXORA_BRIDGE_ENERGY_TOKEN: ${NEXORA_REFERENCE_GATEWAY_TOKEN:?Set NEXORA_REFERENCE_GATEWAY_TOKEN}
+      NEXORA_BRIDGE_DIGITAL_TWINS_URL: http://nexora-reference-gateway:9000
+      NEXORA_BRIDGE_DIGITAL_TWINS_TOKEN: ${NEXORA_REFERENCE_GATEWAY_TOKEN:?Set NEXORA_REFERENCE_GATEWAY_TOKEN}
+      NEXORA_BRIDGE_ADVANCED_COMPUTING_URL: http://nexora-reference-gateway:9000
+      NEXORA_BRIDGE_ADVANCED_COMPUTING_TOKEN: ${NEXORA_REFERENCE_GATEWAY_TOKEN:?Set NEXORA_REFERENCE_GATEWAY_TOKEN}
+    depends_on:
+      nexora-reference-gateway:
+        condition: service_healthy
+
+  nexora-reference-gateway:
+    build: .
+    image: nexora-x:0.28.0
+    container_name: nexora-reference-gateway
+    restart: unless-stopped
+    command: ["nexora-reference-gateway"]
+    environment:
+      NEXORA_REFERENCE_GATEWAY_TOKEN: ${NEXORA_REFERENCE_GATEWAY_TOKEN:?Set NEXORA_REFERENCE_GATEWAY_TOKEN to a random secret of at least 32 characters}
+      NEXORA_REFERENCE_GATEWAY_HOST: 0.0.0.0
+      NEXORA_REFERENCE_GATEWAY_PORT: 9000
+    expose:
+      - "9000"
+    init: true
+    pids_limit: 64
+    mem_limit: 256m
+    cpus: 0.50
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,noexec,nosuid
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s

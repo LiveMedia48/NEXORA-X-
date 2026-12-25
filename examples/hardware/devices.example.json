@@ -1,0 +1,141 @@
+[
+  {
+    "id": "plc-main",
+    "domain": "edge-iot",
+    "driver": "modbus-tcp",
+    "endpoint": "192.0.2.10",
+    "port": 502,
+    "unit_id": 1,
+    "timeout_seconds": 3,
+    "enabled": true,
+    "settings": {"allow_writes": false}
+  },
+  {
+    "id": "lab-psu",
+    "domain": "energy",
+    "driver": "scpi-tcp",
+    "endpoint": "192.0.2.11",
+    "port": 5025,
+    "timeout_seconds": 3,
+    "enabled": true,
+    "settings": {"allow_writes": false}
+  },
+  {
+    "id": "energy-broker",
+    "domain": "energy",
+    "driver": "mqtt",
+    "endpoint": "mqtts://broker.example.invalid",
+    "timeout_seconds": 5,
+    "enabled": true,
+    "settings": {
+      "topic_prefix": "nexora/energy/",
+      "username": "nexora-device",
+      "password_env": "MQTT_PASSWORD",
+      "allow_writes": false
+    }
+  },
+  {
+    "id": "plant-opcua",
+    "domain": "digital-twins",
+    "driver": "opcua",
+    "endpoint": "opc.tcp://192.0.2.12:4840",
+    "timeout_seconds": 5,
+    "enabled": true,
+    "settings": {
+      "node_allowlist": ["ns=2;s=Plant.Power", "ns=2;s=Plant.Temperature"],
+      "allow_writes": false
+    }
+  },
+  {
+    "id": "robot-controller",
+    "domain": "robotics",
+    "driver": "serial-json",
+    "endpoint": "COM4",
+    "timeout_seconds": 2,
+    "enabled": false,
+    "settings": {"baudrate": 115200, "allow_writes": false, "command_allowlist": ["set_led"]}
+  },
+  {
+    "id": "lab-instrument-api",
+    "domain": "nanotechnology",
+    "driver": "http-json",
+    "endpoint": "https://instrument-gateway.example.invalid",
+    "timeout_seconds": 5,
+    "enabled": true,
+    "settings": {"token_env": "NEXORA_DEVICE_API_TOKEN", "allow_writes": false}
+  }  ,
+  {
+    "id": "ble-environment-sensor",
+    "domain": "edge-iot",
+    "driver": "ble-gatt",
+    "endpoint": "AA:BB:CC:DD:EE:FF",
+    "timeout_seconds": 5,
+    "enabled": false,
+    "settings": {
+      "read_characteristics": ["2A19"],
+      "write_characteristics": [],
+      "allow_writes": false
+    }
+  },
+  {
+    "id": "can-controller",
+    "domain": "robotics",
+    "driver": "can-bus",
+    "endpoint": "can0",
+    "timeout_seconds": 2,
+    "enabled": false,
+    "settings": {
+      "interface": "socketcan",
+      "bitrate": 500000,
+      "tx_arbitration_ids": [],
+      "allow_writes": false
+    }
+  },
+  {
+    "id": "foh-console-osc",
+    "domain": "pro-av",
+    "driver": "osc-udp",
+    "endpoint": "udp://192.0.2.40:9000",
+    "enabled": false,
+    "settings": {
+      "allow_writes": false,
+      "address_allowlist": ["/console/mute", "/console/fader"]
+    }
+  },
+  {
+    "id": "stage-artnet-node",
+    "domain": "pro-av",
+    "driver": "artnet",
+    "endpoint": "192.0.2.50",
+    "enabled": false,
+    "settings": {
+      "allow_writes": false,
+      "universe_allowlist": [0, 1]
+    }
+  },
+  {
+    "id": "stage-sacn-node",
+    "domain": "pro-av",
+    "driver": "sacn",
+    "endpoint": "239.255.0.1",
+    "enabled": false,
+    "settings": {
+      "allow_writes": false,
+      "source_cid": "12345678-1234-5678-1234-567812345678",
+      "source_name": "NEXORA-X",
+      "priority": 100,
+      "universe_allowlist": [1, 2]
+    }
+  },
+  {
+    "id": "lighting-midi-out",
+    "domain": "pro-av",
+    "driver": "midi",
+    "endpoint": "USB MIDI Interface",
+    "enabled": false,
+    "settings": {
+      "allow_writes": false,
+      "message_allowlist": ["control_change", "program_change"]
+    }
+  }
+]
