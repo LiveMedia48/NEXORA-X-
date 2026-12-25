@@ -1980,8 +1980,9 @@ class WorkspaceBackupInput(APIInput):
 
 def _workspace_backup_engine():
     from nexora.storage.backup_engine import BackupEngine
-    key = (settings.backup_encryption_key.get_secret_value().encode("utf-8")
-           if settings.backup_encryption_key else None)
+    if settings.backup_encryption_key is None:
+        raise HTTPException(status_code=503, detail="NEXORA_BACKUP_ENCRYPTION_KEY must be configured before backups are enabled")
+    key = settings.backup_encryption_key.get_secret_value().encode("utf-8")
     try:
         return BackupEngine(settings.backup_directory, encryption_key=key, immutable=True)
     except ValueError as exc:
