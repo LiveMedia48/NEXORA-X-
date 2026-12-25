@@ -376,7 +376,7 @@ async def protect_api(request: Request, call_next):
                 status_code=403, content={"detail": "Device-bound session is revoked or invalid"}))
         privileged_operation = (
             (path == "/api/v1/ai/providers/probe" and request.method == "POST")
-            or path.startswith("/api/v1/auth/users")
+            or (path.startswith("/api/v1/auth/users") and request.method not in {"GET", "HEAD", "OPTIONS"})
             or (path == "/api/v1/workspaces" and request.method == "POST")
             or (path == "/api/v1/ai/models" and request.method == "POST")
             or (path == "/api/v1/technology/profiles" and request.method == "POST")
