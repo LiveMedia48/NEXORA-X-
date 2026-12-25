@@ -371,7 +371,17 @@ async def protect_api(request: Request, call_next):
                 device["device_id"], expiry_epoch):
             return _security_headers(JSONResponse(
                 status_code=403, content={"detail": "Device-bound session is revoked or invalid"}))
-        action = "read" if request.method in {"GET", "HEAD", "OPTIONS"} else "write"
+        privileged_operation = (
+            (path == "/api/v1/ai/providers/probe" and request.method == "POST")
+            or path.startswith("/api/v1/auth/users")
+            or (path == "/api/v1/workspaces" and request.method == "POST")
+            or (path == "/api/v1/ai/models" and request.method == "POST")
+            or (path.startswith("/api/v1/ai/models/") and request.method == "PATCH")
+            or (path.startswith("/api/v1/ai/models/") and path.endswith("/lifecycle")
+                and request.method == "POST")
+        )
+        action = ("manage" if privileged_operation else
+                  "read" if request.method in {"GET", "HEAD", "OPTIONS"} else "write")
         decision = zero_trust_engine.authorize(
             subject_id=principal["user_id"], tenant_id=workspace_id,
             role=principal["role"], session_id=principal["session_id"],
