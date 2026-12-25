@@ -72,7 +72,7 @@ def identify_device(observation: DeviceObservation,
     candidates.sort(key=lambda item: item[0], reverse=True)
     confidence, matched = candidates[0] if candidates else (0.0, {})
     # A match needs at least one strong identity and corroboration. Otherwise preserve unknown.
-    strong = any(item.field in {"vid_pid", "serial_identity"} and item.confidence >= 0.85
+    strong = any(item.field in {"vid_pid", "pci_vendor_device", "serial_identity"} and item.confidence >= 0.85
                  for item in evidence) or any(
         item.field == "model" and item.confidence >= 0.9 and item.verified
         for item in evidence
