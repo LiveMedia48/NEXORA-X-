@@ -74,6 +74,8 @@ def test_sqlite_import_detects_source_mutation_for_existing_primary_key(tmp_path
 
 
 def test_sqlite_import_validates_batch_size_and_source(tmp_path):
+    source = tmp_path / "empty.db"
+    sqlite3.connect(source).close()
     target = _Target()
     with pytest.raises(ValueError, match="batch_size"):
-        migrate_sqlite_database(str(tmp_path / "missing.db"), target, batch_size=0)
+        migrate_sqlite_database(str(source), target, batch_size=0)
