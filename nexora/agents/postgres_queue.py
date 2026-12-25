@@ -194,7 +194,7 @@ class PostgresQueueStore:
                     attempts=0,worker_id=NULL,lease_expires_at=NULL,available_at=%s,updated_at=%s
                 WHERE task_id=%s AND workspace_id=%s AND status='failed'
                 RETURNING task_id
-            """, (datetime.now(timezone.utc), task_id, get_current_workspace())).fetchone()
+            """, (datetime.now(timezone.utc), datetime.now(timezone.utc), task_id, get_current_workspace())).fetchone()
         return row is not None
 
     def renew_lease(self, task_id: str, worker_id: str, lease_seconds: int = 60) -> bool:
@@ -219,12 +219,16 @@ class PostgresQueueStore:
         now = datetime.now(timezone.utc)
         with self._connect() as connection:
             rows = connection.execute("""
-                UPDATE nexora_agent_tasks SET status='queued',worker_id=NULL,
-                    lease_expires_at=NULL,
-                    available_at=%s + make_interval(secs => LEAST(300, power(2, LEAST(attempts,8))::int)),
+                UPDATE nexora_agent_tasks
+                SET status=CASE WHEN attempts >= max_attempts THEN 'failed' ELSE 'queued' END,
+                    error=CASE WHEN attempts >= max_attempts
+                        THEN 'Worker lease expired after maximum attempts' ELSE NULL END,
+                    worker_id=NULL, lease_expires_at=NULL,
+                    available_at=CASE WHEN attempts >= max_attempts THEN available_at
+                        ELSE %s + make_interval(secs => LEAST(300, power(2, LEAST(attempts,8))::int)) END,
                     updated_at=%s
                 WHERE workspace_id=%s AND status='running' AND lease_expires_at IS NOT NULL
-                  AND lease_expires_at<=%s AND attempts<max_attempts
+                  AND lease_expires_at<=%s
                 RETURNING task_id
             """, (now, now, get_current_workspace(), now)).fetchall()
         return len(rows)
