@@ -3,6 +3,7 @@ import hmac
 import ipaddress
 import time
 import uuid
+from datetime import datetime, timezone
 from urllib.parse import urlparse
 from collections import deque
 from threading import Lock
@@ -18,6 +19,7 @@ from nexora.observability import request_metrics
 from nexora import __version__
 from nexora.config import settings
 from nexora.security.vault import load_vault_secrets
+from nexora.security.zero_trust import ZeroTrustEngine
 
 # Load optional centralized credentials before importing modules that capture settings.
 load_vault_secrets(settings)
@@ -112,6 +114,24 @@ def _client_ip(request: Request) -> str:
     return hops[index]
 
 
+def _verified_client_certificate_fingerprint(request: Request) -> str | None:
+    """Accept certificate identity only from an explicitly trusted, authenticated proxy."""
+    peer = request.client.host if request.client else ""
+    if not peer or not settings.trusted_proxy_ips or not _is_trusted_proxy(peer):
+        return None
+    expected = (settings.mtls_proxy_token.get_secret_value()
+                if settings.mtls_proxy_token else "")
+    supplied = request.headers.get("x-nexora-proxy-auth", "")
+    if not expected or not supplied or not hmac.compare_digest(
+            supplied.encode("utf-8"), expected.encode("utf-8")):
+        return None
+    fingerprint = request.headers.get("x-nexora-client-cert-sha256", "")
+    try:
+        return ZeroTrustEngine.normalize_fingerprint(fingerprint)
+    except ValueError:
+        return None
+
+
 def _security_headers(response):
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
@@ -127,6 +147,16 @@ def validate_startup_security() -> None:
     production = settings.app_env.lower() == "production"
     if production and not settings.api_access_token:
         raise RuntimeError("API_ACCESS_TOKEN must be configured when APP_ENV=production")
+    if settings.zero_trust_enforce_mtls:
+        if not settings.trusted_proxy_ips:
+            raise RuntimeError("NEXORA_ZERO_TRUST_ENFORCE_MTLS requires TRUSTED_PROXY_IPS")
+        if not settings.mtls_proxy_token or len(settings.mtls_proxy_token.get_secret_value()) < 32:
+            raise RuntimeError("NEXORA_MTLS_PROXY_TOKEN must contain at least 32 characters")
+        try:
+            for network in settings.trusted_proxy_ips:
+                ipaddress.ip_network(network, strict=False)
+        except ValueError as exc:
+            raise RuntimeError("TRUSTED_PROXY_IPS must contain valid IP addresses or CIDR networks") from exc
     if settings.scim_token:
         if len(settings.scim_token.get_secret_value()) < 32:
             raise RuntimeError("SCIM_TOKEN must contain at least 32 characters")
@@ -168,6 +198,11 @@ def validate_startup_security() -> None:
 
 
 validate_startup_security()
+
+zero_trust_engine = ZeroTrustEngine(
+    settings.zero_trust_database_path
+    or str(Path(settings.database_path).with_name("nexora-zero-trust.db"))
+)
 
 from nexora.api.routes import router
 from nexora.api.future import router as future_router
@@ -306,6 +341,48 @@ async def protect_api(request: Request, call_next):
             if rank.get(role, -1) < rank[required_role]:
                 return _security_headers(JSONResponse(
                     status_code=403, content={"detail": f"{required_role} role required"}))
+    if (request.url.path.startswith("/api/") and settings.zero_trust_enforce_mtls
+            and not public_auth):
+        fingerprint = _verified_client_certificate_fingerprint(request)
+        if fingerprint is None:
+            return _security_headers(JSONResponse(
+                status_code=401,
+                content={"detail": "A verified device certificate from the trusted mTLS gateway is required"},
+                headers={"WWW-Authenticate": "Mutual"}))
+        principal = getattr(request.state, "principal", None)
+        if not principal or principal.get("auth_type") != "session" or not principal.get("session_id"):
+            return _security_headers(JSONResponse(
+                status_code=401, content={"detail": "A device-bound user session is required"}))
+        device = zero_trust_engine.get_device_identity(fingerprint)
+        workspace_id = principal.get("workspace_id", "default")
+        if device is None or device["tenant_id"] != workspace_id:
+            return _security_headers(JSONResponse(
+                status_code=403, content={"detail": "Device is not enrolled for this workspace"}))
+        try:
+            expires = datetime.fromisoformat(str(principal["expires_at"]).replace("Z", "+00:00"))
+            if expires.tzinfo is None:
+                expires = expires.replace(tzinfo=timezone.utc)
+            expiry_epoch = expires.timestamp()
+        except (KeyError, TypeError, ValueError, OverflowError):
+            return _security_headers(JSONResponse(
+                status_code=401, content={"detail": "Invalid identity session expiry"}))
+        if not zero_trust_engine.bind_session(
+                principal["session_id"], principal["user_id"], workspace_id,
+                device["device_id"], expiry_epoch):
+            return _security_headers(JSONResponse(
+                status_code=403, content={"detail": "Device-bound session is revoked or invalid"}))
+        action = "read" if request.method in {"GET", "HEAD", "OPTIONS"} else "write"
+        decision = zero_trust_engine.authorize(
+            subject_id=principal["user_id"], tenant_id=workspace_id,
+            role=principal["role"], session_id=principal["session_id"],
+            device_id=device["device_id"], cert_sha256=fingerprint,
+            resource_tenant_id=workspace_id, action=action)
+        if not decision.allowed:
+            return _security_headers(JSONResponse(
+                status_code=403, content={"detail": "Zero-trust policy denied this request",
+                                          "reason": decision.reason}))
+        request.state.device_identity = device
+
     workspace_id = "default"
     if request.url.path.startswith("/api/"):
         principal = getattr(request.state, "principal", None)
