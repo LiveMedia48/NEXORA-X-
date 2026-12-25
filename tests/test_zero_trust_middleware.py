@@ -91,3 +91,22 @@ def test_privileged_admin_route_fails_closed_without_approval(mtls_environment):
                           headers=request_headers(token, CERT_A))
     assert response.status_code == 403
     assert response.json()["reason"] == "privileged_operation_requires_approval"
+
+def test_governance_and_research_admin_mutations_require_approval(mtls_environment):
+    _, engine, token = mtls_environment
+    engine.register_device("workstation-admin", "default", CERT_A)
+    headers = request_headers(token, CERT_A)
+    paths = [
+        ("/api/v1/technology/profiles", {"manifest": {"profile_id": "example"}}),
+        ("/api/v1/future/technologies/example/transition", {"target": "approved"}),
+        ("/api/v1/platform/research/claims/example/assess", {
+            "status": "supported", "rationale": "Evidence reviewed for this test."
+        }),
+        ("/api/v1/platform/evolution/candidates/example/transition", {
+            "target": "approved", "reason": "Reviewed evidence and approval."
+        }),
+    ]
+    for path, payload in paths:
+        response = client.post(path, headers=headers, json=payload)
+        assert response.status_code == 403, (path, response.text)
+        assert response.json()["reason"] == "privileged_operation_requires_approval"
