@@ -8,6 +8,10 @@ services:
       - APP_ENV=production
       - API_ACCESS_TOKEN
       - DATABASE_PATH=/data/nexora.db
+      - NEXORA_ZERO_TRUST_ENFORCE_MTLS=${NEXORA_ZERO_TRUST_ENFORCE_MTLS:-false}
+      - NEXORA_ZERO_TRUST_DATABASE_PATH=/data/nexora-zero-trust.db
+      - NEXORA_MTLS_PROXY_TOKEN
+      - 'TRUSTED_PROXY_IPS=${TRUSTED_PROXY_IPS:-[]}'
       - DATABASE_ENCRYPTION_KEY
       - REDIS_URL=${REDIS_URL:-redis://redis:6379/0}
       - POSTGRES_QUEUE_URL
