@@ -211,3 +211,17 @@ The migration converts the central identity database and each existing workspace
 ## Optional centralized observability with OpenTelemetry
 
 The application retains its low-overhead Prometheus `/api/v1/metrics` endpoint and can additionally export FastAPI request traces and periodic metrics over OTLP/HTTP. Install with `python -m pip install -e ".[observability]"` (the production container includes this extra). Set `OTEL_EXPORTER_OTLP_ENDPOINT` to the collector base URL, `OTEL_SERVICE_NAME` to the deployment identity, and optionally `OTEL_EXPORTER_OTLP_HEADERS` for collector authentication. The exporter sends to `/v1/traces` and `/v1/metrics`. Production requires HTTPS. Authentication headers are treated as secrets. Request bodies and authorization headers are not captured by this integration. If no endpoint is configured, the exporter remains disabled.
+
+
+## Hardened production deployment (recommended)
+
+For the TLS-terminated production stack, use the production overlay rather than the local-development command above. Set `APP_ENV=production`, `APP_PUBLIC_URL=https://your-domain.example`, `NEXORA_DOMAIN` and `ACME_EMAIL`; supply secrets through `secrets/` or an external secret manager. Then run:
+
+```powershell
+.\scripts\validate-production.ps1
+docker compose -f docker-compose.yml -f docker-compose.production.yml --profile workers up -d --build
+docker compose -f docker-compose.yml -f docker-compose.production.yml --profile workers ps
+.\scripts\smoke-test.ps1 -BaseUrl https://your-domain.example
+```
+
+The overlay starts Caddy, API, worker and Redis. See [PRODUCTION_OPERATIONS.md](PRODUCTION_OPERATIONS.md) for TLS, monitoring, resource sizing, backup/restore and disaster recovery procedures. A real deployment is not validated until the public endpoint, alerts and an isolated restore drill have been tested.

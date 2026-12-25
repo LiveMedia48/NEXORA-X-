@@ -123,3 +123,8 @@ nexora-load-test --url http://127.0.0.1:8000/health --requests 1000 --concurrenc
 ```
 
 The default target is the unauthenticated liveness endpoint. For authenticated routes, the tool reads the bearer token from the environment variable named by `--token-env` (default: `API_ACCESS_TOKEN`). It only issues GET requests and limits runs to 100,000 requests, 128 concurrent workers and a 60-second per-request timeout. Treat results as an initial load signal, not a capacity certification; run against a staging deployment and monitor server, database and Redis resources.
+
+
+## Production release and recovery controls
+
+Use the hardened production overlay documented in [PRODUCTION_OPERATIONS.md](PRODUCTION_OPERATIONS.md). Before release, run `.scriptsalidate-production.ps1`, deploy with `docker compose -f docker-compose.yml -f docker-compose.production.yml --profile workers up -d --build`, then run `.scriptssmoke-test.ps1 -BaseUrl https://your-domain.example`. Keep API and worker on the same host while SQLite is the application database. Stop both writers before restore; test off-host backup recovery in an isolated environment and record actual RPO/RTO. Do not treat a green CI run as proof of a live production deployment.
