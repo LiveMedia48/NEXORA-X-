@@ -1,5 +1,6 @@
 """Permission-gated local agent task runtime; never executes arbitrary code."""
 from dataclasses import dataclass
+import threading
 from datetime import datetime, timezone
 from uuid import uuid4
 
@@ -90,46 +91,72 @@ class AgentRuntime:
     def run_next(self, lease_seconds: int = 300) -> AgentTask | None:
         self.enqueue_due_schedules()
         worker_id = str(uuid4())
-        record = _task_store().claim_next_task(worker_id, lease_seconds=lease_seconds)
+        task_store = _task_store()
+        record = task_store.claim_next_task(worker_id, lease_seconds=lease_seconds)
         if record is None:
             return None
         task = AgentTask(**record)
-        store.update_task(task.task_id, "running")
+        if queue_store is None:
+            store.update_task(task.task_id, "running")
         audit_log.record(task.agent_name, "agent_task_started", task.tool_name,
                          details={"task_id": task.task_id, "worker_id": worker_id})
+
+        heartbeat_stop = threading.Event()
+        heartbeat_thread = None
+        if queue_store is not None and hasattr(queue_store, "renew_lease"):
+            def renew_while_running() -> None:
+                interval = max(1.0, min(30.0, lease_seconds / 3))
+                while not heartbeat_stop.wait(interval):
+                    try:
+                        if not queue_store.renew_lease(task.task_id, worker_id, lease_seconds):
+                            break
+                    except Exception:
+                        # Never report ownership as renewed when the queue is unavailable.
+                        break
+            heartbeat_thread = threading.Thread(
+                target=renew_while_running, name=f"lease-{task.task_id[:8]}", daemon=True
+            )
+            heartbeat_thread.start()
         try:
-            task.result = tool_registry.execute(task.tool_name, task.input_data)
-            committed = _task_store().finish_queued_task(
-                task.task_id, worker_id, "completed", task.result
-            )
-            if committed:
-                task.status = "completed"
-                store.update_task(task.task_id, "completed", task.result)
-                audit_log.record(task.agent_name, "agent_task_completed", task.tool_name,
-                                 details={"task_id": task.task_id})
-            else:
-                task.status = "lease_lost"
-                task.error = "Worker lease expired or task was reclaimed; result was not committed."
-                audit_log.record(task.agent_name, "agent_task_lease_lost", task.tool_name,
-                                 outcome="conflict", details={"task_id": task.task_id})
-        except Exception as exc:
-            error = str(exc) if isinstance(exc, (ValueError, TypeError, KeyError)) else "Tool execution failed."
-            committed = _task_store().finish_queued_task(
-                task.task_id, worker_id, "failed", error=error
-            )
-            if committed:
-                task.status = "failed"
-                task.error = error
-                store.update_task(task.task_id, "failed", error=error)
-                audit_log.record(task.agent_name, "agent_task_failed", task.tool_name,
-                                 outcome="error", details={"task_id": task.task_id,
-                                                           "error_type": type(exc).__name__})
-            else:
-                task.status = "lease_lost"
-                task.error = "Worker lease expired or task was reclaimed; failure was not committed."
-                audit_log.record(task.agent_name, "agent_task_lease_lost", task.tool_name,
-                                 outcome="conflict", details={"task_id": task.task_id})
-        return task
+            try:
+                task.result = tool_registry.execute(task.tool_name, task.input_data)
+                committed = task_store.finish_queued_task(
+                    task.task_id, worker_id, "completed", task.result
+                )
+                if committed:
+                    task.status = "completed"
+                    if queue_store is None:
+                        store.update_task(task.task_id, "completed", task.result)
+                    audit_log.record(task.agent_name, "agent_task_completed", task.tool_name,
+                                     details={"task_id": task.task_id})
+                else:
+                    task.status = "lease_lost"
+                    task.error = "Worker lease expired or task was reclaimed; result was not committed."
+                    audit_log.record(task.agent_name, "agent_task_lease_lost", task.tool_name,
+                                     outcome="conflict", details={"task_id": task.task_id})
+            except Exception as exc:
+                error = str(exc) if isinstance(exc, (ValueError, TypeError, KeyError)) else "Tool execution failed."
+                committed = task_store.finish_queued_task(
+                    task.task_id, worker_id, "failed", error=error
+                )
+                if committed:
+                    task.status = "failed"
+                    task.error = error
+                    if queue_store is None:
+                        store.update_task(task.task_id, "failed", error=error)
+                    audit_log.record(task.agent_name, "agent_task_failed", task.tool_name,
+                                     outcome="error", details={"task_id": task.task_id,
+                                                               "error_type": type(exc).__name__})
+                else:
+                    task.status = "lease_lost"
+                    task.error = "Worker lease expired or task was reclaimed; failure was not committed."
+                    audit_log.record(task.agent_name, "agent_task_lease_lost", task.tool_name,
+                                     outcome="conflict", details={"task_id": task.task_id})
+            return task
+        finally:
+            heartbeat_stop.set()
+            if heartbeat_thread is not None:
+                heartbeat_thread.join(timeout=1.0)
 
     def cancel(self, task_id: str) -> bool:
         if queue_store is not None:
