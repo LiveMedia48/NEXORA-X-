@@ -172,6 +172,7 @@ validate_startup_security()
 from nexora.api.routes import router
 from nexora.api.future import router as future_router
 from nexora.api.platform import router as platform_router
+from nexora.hardware.intelligence.api import router as hardware_intelligence_router
 
 def create_app() -> FastAPI:
     production = settings.app_env.lower() == "production"
@@ -326,6 +327,7 @@ async def protect_api(request: Request, call_next):
 app.include_router(router)
 app.include_router(future_router)
 app.include_router(platform_router)
+app.include_router(hardware_intelligence_router)
 
 
 @app.get("/", tags=["system"])
