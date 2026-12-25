@@ -19,7 +19,7 @@ class SecurityEvent(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
     event_id: str
     sequence: int = Field(ge=1)
-    occurred_at: datetime
+    occurred_at: str
     category: str = Field(min_length=1, max_length=64)
     severity: str = Field(pattern="^(info|low|medium|high|critical)$")
     event_type: str = Field(min_length=1, max_length=128)
@@ -33,10 +33,14 @@ class SecurityEvent(BaseModel):
 
     @field_validator("occurred_at")
     @classmethod
-    def utc_timestamp(cls, value: datetime) -> datetime:
-        if value.tzinfo is None:
+    def utc_timestamp(cls, value: str) -> str:
+        try:
+            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError as exc:
+            raise ValueError("occurred_at must be an ISO-8601 timestamp") from exc
+        if parsed.tzinfo is None:
             raise ValueError("occurred_at must include a timezone")
-        return value.astimezone(timezone.utc)
+        return value
 
     @model_validator(mode="after")
     def bounded_details(self):
