@@ -84,7 +84,7 @@ def test_unknown_profile_cannot_be_operator_verified_without_identity():
 
 def test_protocol_catalog_is_transport_neutral_and_declares_active_io():
     assert {"usb", "ble-gatt", "modbus", "opcua", "scpi", "artnet", "sacn", "midi"} <= set(PROTOCOLS)
-    assert PROTOCOLS["modbus"].active_io is False
+    assert PROTOCOLS["modbus"].active_io is True
     assert PROTOCOLS["ble-gatt"].active_io is True
 
 
