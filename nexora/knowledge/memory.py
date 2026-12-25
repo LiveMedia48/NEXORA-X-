@@ -260,7 +260,7 @@ def recall_hybrid(query: str, *, owner_id: str, limit: int = 10,
         else:
             fused[key]["semantic_rank"] = rank
         fused[key]["score"] += 1.0 / (60 + rank)
-    active_ids = {str(item["note"]["id"]) for item in _notes(owner)}
+    active_ids = {str(item["id"]) for item in _notes(owner)}
     fused = {key: value for key, value in fused.items() if key in active_ids}
     return sorted(fused.values(), key=lambda item: (item["score"], item["created_at"]),
                   reverse=True)[:bounded]
