@@ -12,7 +12,8 @@ driver proposals, and physical operations.
 All routes are under `/api/v1/hardware-intelligence` and inherit the application's
 normal authentication, role and rate-limit middleware.
 
-- `GET /discover`: local OS metadata inventory only.
+- `GET /discover`: local OS metadata inventory only by default; optional USB descriptor, mDNS and SSDP probes require explicit query flags and bounded timeouts.
+- `POST /probe/ble-gatt`: connect to one explicitly named BLE address and enumerate GATT descriptors; no characteristic values are read.
 - `GET /protocols`: provider-independent protocol family catalog.
 - `GET /devices`: locally persisted device profiles.
 - `POST /identify`: submit an observation and store its profile.
@@ -31,8 +32,7 @@ source and confidence.
 
 ## Safety boundary
 
-Discovery is read-only by default. BLE scanning and video capture probing remain
-explicit opt-ins in the lower-level discovery CLI. This API does not pair devices,
+Discovery is read-only by default. BLE advertisement scanning and video capture probing remain explicit opt-ins in the lower-level discovery CLI. USB descriptor enumeration, mDNS and SSDP probes are also opt-in; BLE GATT requires an explicitly supplied address. This API does not pair devices,
 open arbitrary network endpoints, capture audio/video, send commands, update
 firmware, install drivers, or activate outputs. Driver proposals are inert text
 artifacts and always require operator review. The existing hardware driver
