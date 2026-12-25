@@ -12,12 +12,23 @@ _FIELD_WEIGHTS = {"vid_pid": 0.45, "manufacturer": 0.20, "model": 0.25,
                   "serial_identity": 0.30, "firmware": 0.10}
 
 
+def _usb_id(value: Any) -> int:
+    if isinstance(value, str):
+        token = value.strip().lower()
+        if token.startswith("0x"):
+            return int(token, 16)
+        if len(token) <= 4 and all(char in "0123456789abcdef" for char in token):
+            return int(token, 16)
+        return int(token, 10)
+    return int(value)
+
+
 def _normalise_evidence(observation: DeviceObservation) -> list[Evidence]:
     evidence = list(observation.evidence)
     ids = observation.identifiers
     if ids.get("vid") is not None and ids.get("pid") is not None:
         evidence.append(Evidence("os-enumeration", "vid_pid",
-                                 f"{int(str(ids['vid']), 0) if isinstance(ids['vid'], str) else int(ids['vid']):04x}:{int(str(ids['pid']), 0) if isinstance(ids['pid'], str) else int(ids['pid']):04x}", 0.9))
+                                 f"{_usb_id(ids['vid']):04x}:{_usb_id(ids['pid']):04x}", 0.9))
     for key in ("manufacturer", "model", "firmware"):
         value = observation.metadata.get(key)
         if isinstance(value, str) and value.strip():
@@ -39,7 +50,9 @@ def identify_device(observation: DeviceObservation,
         total = 0.0
         for key, weight in _FIELD_WEIGHTS.items():
             left = candidate_ids.get(key, candidate.get(key))
-            right = (f"{observation.identifiers.get('vid')}:{observation.identifiers.get('pid')}"
+            if key == "vid_pid" and left is None and candidate_ids.get("vid") is not None and candidate_ids.get("pid") is not None:
+                left = f"{_usb_id(candidate_ids['vid']):04x}:{_usb_id(candidate_ids['pid']):04x}"
+            right = (f"{_usb_id(observation.identifiers.get('vid')):04x}:{_usb_id(observation.identifiers.get('pid')):04x}"
                      if key == "vid_pid" and observation.identifiers.get("vid") is not None
                      and observation.identifiers.get("pid") is not None
                      else observation.identifiers.get(key))
