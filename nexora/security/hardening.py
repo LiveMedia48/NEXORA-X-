@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import ipaddress
 import logging
-import os
 import re
 import threading
 import time
@@ -76,6 +75,8 @@ def validate_external_url(
 def resolve_under_root(root: str | Path, candidate: str | Path) -> Path:
     """Resolve a user-controlled path and ensure it remains under root."""
     base = Path(root).resolve(strict=True)
+    if not isinstance(candidate, (str, Path)) or not str(candidate).strip():
+        raise ValueError("Path must not be empty")
     raw = Path(candidate)
     if raw.is_absolute():
         raise ValueError("Absolute paths are not allowed")
