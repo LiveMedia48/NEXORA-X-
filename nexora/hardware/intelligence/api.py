@@ -11,6 +11,7 @@ from .engineering import create_driver_proposal
 from .knowledge import HardwareKnowledgeBase
 from .models import DeviceObservation
 from .research import build_vendor_research_plan
+from . import probes
 
 router = APIRouter(prefix="/api/v1/hardware-intelligence", tags=["hardware-intelligence"])
 knowledge = HardwareKnowledgeBase()
@@ -35,6 +36,11 @@ class VerifyRequest(BaseModel):
     evidence_note: str = Field(min_length=1, max_length=1000)
 
 
+class BleGattProbeRequest(BaseModel):
+    address: str = Field(min_length=1, max_length=64)
+    timeout_seconds: float = Field(default=8.0, ge=1.0, le=15.0)
+
+
 class CatalogEntryRequest(BaseModel):
     manufacturer: str = Field(min_length=1, max_length=160)
     model: str = Field(min_length=1, max_length=160)
@@ -46,9 +52,27 @@ class CatalogEntryRequest(BaseModel):
 
 
 @router.get("/discover")
-def discover_hardware():
-    """Enumerate local OS metadata only; no active scans or device writes."""
-    return discover()
+def discover_hardware(scan_usb: bool = False, scan_mdns: bool = False,
+                      scan_ssdp: bool = False, probe_timeout: float = 2.0):
+    """Local metadata by default; optional bounded discovery probes require explicit flags."""
+    report = discover()
+    report["extended_probes"] = {"mode": "explicit_opt_in", "usb": [],
+                                 "mdns": [], "ssdp": []}
+    if scan_usb:
+        report["extended_probes"]["usb"] = probes.discover_usb_descriptors()
+    if scan_mdns:
+        report["extended_probes"]["mdns"] = probes.discover_mdns(probe_timeout)
+    if scan_ssdp:
+        report["extended_probes"]["ssdp"] = probes.discover_ssdp(probe_timeout)
+    report["safety"]["network_discovery_sent"] = bool(scan_mdns or scan_ssdp)
+    report["safety"]["usb_descriptors_enumerated"] = bool(scan_usb)
+    return report
+
+
+@router.post("/probe/ble-gatt")
+async def probe_ble_services(payload: BleGattProbeRequest):
+    """Connect to one explicitly named BLE device and enumerate GATT descriptors only."""
+    return await probes.discover_ble_gatt(payload.address, payload.timeout_seconds)
 
 
 @router.get("/protocols")
