@@ -1969,3 +1969,92 @@ def probe_ai_provider(payload: AIProviderProbeInput, request: Request) -> dict[s
             "message": "AI provider probe failed", "error_type": type(exc).__name__,
             "provider": payload.provider, "latency_ms": elapsed,
         }) from None
+
+# Tenant-scoped backup operations. Restore is intentionally an offline maintenance
+# operation: replacing a live SQLite database from an API request is unsafe.
+class WorkspaceBackupInput(APIInput):
+    mode: str = Field(default="full", pattern="^(full|incremental)$")
+    parent_id: str | None = Field(default=None, min_length=32, max_length=32)
+
+
+def _workspace_backup_engine():
+    from nexora.storage.backup_engine import BackupEngine
+    if settings.backup_encryption_key is None:
+        raise HTTPException(status_code=503, detail="NEXORA_BACKUP_ENCRYPTION_KEY must be configured before backups are enabled")
+    key = settings.backup_encryption_key.get_secret_value().encode("utf-8")
+    try:
+        return BackupEngine(settings.backup_directory, encryption_key=key, immutable=True)
+    except ValueError as exc:
+        raise HTTPException(status_code=503, detail="Backup encryption configuration is invalid") from exc
+
+
+@router.get("/backups", tags=["backup"])
+def list_workspace_backups(request: Request) -> dict[str, object]:
+    principal = getattr(request.state, "principal", {})
+    tenant_id = str(principal.get("workspace_id", "default"))
+    engine = _workspace_backup_engine()
+    items = engine.list_backups(tenant_id=tenant_id)
+    return {
+        "tenant_id": tenant_id,
+        "count": len(items),
+        "items": items,
+        "encryption_configured": settings.backup_encryption_key is not None,
+        "repository": settings.backup_directory,
+        "note": "Only this workspace's backup manifests are listed.",
+    }
+
+
+@router.post("/backups", tags=["backup"], status_code=201)
+def create_workspace_backup(payload: WorkspaceBackupInput, request: Request) -> dict[str, object]:
+    import tempfile
+    from pathlib import Path
+    from nexora.storage.maintenance import backup_database
+    from nexora.storage.workspace_maintenance import workspace_database_path
+    principal = getattr(request.state, "principal", {})
+    tenant_id = str(principal.get("workspace_id", "default"))
+    source = (Path(settings.database_path) if tenant_id == "default"
+              else workspace_database_path(settings.database_path, tenant_id))
+    if not source.is_file():
+        raise HTTPException(status_code=404, detail="Workspace database does not exist")
+    engine = _workspace_backup_engine()
+    if payload.mode == "incremental" and not payload.parent_id:
+        raise HTTPException(status_code=422, detail="Incremental backup requires parent_id")
+    if payload.mode == "full" and payload.parent_id:
+        raise HTTPException(status_code=422, detail="Full backup cannot specify parent_id")
+    try:
+        with tempfile.TemporaryDirectory(prefix="nexora-db-snapshot-") as temporary:
+            snapshot = Path(temporary) / "workspace.sqlite"
+            backup_database(str(source), str(snapshot))
+            result = engine.create_backup(
+                {"database/workspace.sqlite": snapshot},
+                tenant_id=tenant_id, mode=payload.mode,
+                parent_id=payload.parent_id,
+                metadata={"source_type": "sqlite-online-backup"},
+            )
+        from nexora.security.audit import audit_log
+        audit_log.record(principal.get("user_id", "unknown"), "workspace_backup_created",
+                         result["backup_id"], details={
+                             "tenant_id": tenant_id, "mode": payload.mode,
+                             "encrypted": result["encrypted"],
+                         })
+        return result
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except (ValueError, FileNotFoundError, RuntimeError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.post("/backups/{backup_id}/verify", tags=["backup"])
+def verify_workspace_backup(backup_id: str, request: Request) -> dict[str, object]:
+    principal = getattr(request.state, "principal", {})
+    tenant_id = str(principal.get("workspace_id", "default"))
+    try:
+        result = _workspace_backup_engine().verify_backup(backup_id, tenant_id=tenant_id)
+        from nexora.security.audit import audit_log
+        audit_log.record(principal.get("user_id", "unknown"), "workspace_backup_verified",
+                         backup_id, details={"tenant_id": tenant_id, "integrity": result["integrity"]})
+        return result
+    except PermissionError as exc:
+        raise HTTPException(status_code=404, detail="Backup not found") from exc
+    except (ValueError, FileNotFoundError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
