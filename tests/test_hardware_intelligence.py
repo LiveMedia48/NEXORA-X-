@@ -12,7 +12,7 @@ def test_unknown_hardware_is_not_guessed():
     profile = identify_device(DeviceObservation("usb", {"vid": "0xffff", "pid": "0xeeee"}))
     assert profile.identification_status == "unknown"
     assert profile.manufacturer is None and profile.model is None
-    assert profile.confidence == 0
+    assert 0 < profile.confidence < 0.5
 
 
 def test_exact_match_requires_strong_corroborated_evidence():
