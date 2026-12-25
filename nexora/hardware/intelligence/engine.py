@@ -32,6 +32,8 @@ def identify_device(observation: DeviceObservation,
     evidence = _normalise_evidence(observation)
     candidates: list[tuple[float, dict[str, Any]]] = []
     for candidate in known_profiles or []:
+        if candidate.get("identification_status") != "verified":
+            continue
         candidate_ids = candidate.get("identifiers", {})
         score = 0.0
         total = 0.0
