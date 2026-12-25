@@ -156,12 +156,49 @@ async function probeAIProvider(){try{const provider=document.getElementById('aiP
   for(const item of titleMap){const page=document.createElement('div');page.className='nx-page';page.dataset.module=item.id;const head=document.createElement('div');head.className='nx-page-head';const left=document.createElement('div');const h=document.createElement('h1');h.className='nx-page-title';h.textContent=item.label;const d=document.createElement('p');d.className='nx-page-description';d.textContent=item.desc;left.append(h,d);const meta=document.createElement('div');meta.className='nx-page-meta';meta.textContent='Live data appears only when the API reports it';head.append(left,meta);const grid=document.createElement('div');grid.className='nx-page-grid';page.append(head,grid);pages.append(page);pageNodes.set(item.id,{page,grid,item});const b=document.createElement('button');b.type='button';b.innerHTML='<span class="nx-nav-icon">'+item.icon+'</span><span>'+item.label+'</span>';b.addEventListener('click',()=>activate(item.id));nav.append(b);b.dataset.target=item.id;}
   const originalSections=[...sourceMain.querySelectorAll(':scope > section')];
   for(const section of originalSections){const headingText=section.querySelector('h2')?.textContent?.trim()||'Platform tools';let chosen=titleMap.find(x=>x.id!=='platform'&&x.match.test(headingText));if(!chosen)chosen=titleMap.find(x=>x.id==='platform');const grid=pageNodes.get(chosen.id).grid;grid.append(section);section.dataset.module=chosen.id;}
+
+  /* Capability-aware registry: render only configured records returned by the API.
+     A configured driver declaration is never presented as a live hardware connection. */
+  const hardwareGrid=pageNodes.get('hardware').grid;
+  const registry=document.createElement('section');registry.className='wide';registry.id='nx-hardware-registry';
+  const registryTitle=document.createElement('h2');registryTitle.textContent='Configured Hardware Registry';
+  const registryNote=document.createElement('p');registryNote.textContent='This list reflects server-side device configuration only. Inventory listing does not probe equipment; driver-declared capabilities are not proof of live connectivity or certification.';
+  const refreshDevices=document.createElement('button');refreshDevices.type='button';refreshDevices.textContent='Refresh configured devices';
+  const registryStatus=document.createElement('p');registryStatus.setAttribute('aria-live','polite');registryStatus.textContent='Not loaded yet.';
+  const registryList=document.createElement('div');registryList.className='nx-device-list';
+  registry.append(registryTitle,registryNote,refreshDevices,registryStatus,registryList);hardwareGrid.prepend(registry);
+  async function loadAdaptiveHardware(){
+    registryStatus.textContent='Loading configured device records…';registryList.replaceChildren();
+    try{
+      const result=await call('/hardware/devices');
+      const devices=Array.isArray(result.items)?result.items:[];
+      registryStatus.textContent=devices.length+' configured device record(s). Physical connection state is not checked by this request.';
+      if(!devices.length){const emptyState=document.createElement('p');emptyState.textContent='No hardware endpoints are configured in this workspace. This is not evidence that no physical devices are attached to the computer.';registryList.append(emptyState);return;}
+      for(const device of devices){
+        const card=document.createElement('article');card.className='nx-device-card';
+        const title=document.createElement('strong');title.textContent=String(device.device_id||'Unnamed device');
+        const details=document.createElement('p');details.textContent=[device.domain||'Domain unknown',device.driver||'Driver unknown'].join(' · ');
+        const state=document.createElement('span');state.className='nx-device-state';state.textContent=device.enabled===false?'Disabled':device.connection==='not_checked'?'Not checked':String(device.connection||'State unknown');
+        const inspect=document.createElement('button');inspect.type='button';inspect.textContent='Inspect driver-declared capabilities';
+        const output=document.createElement('pre');output.hidden=true;
+        inspect.addEventListener('click',async()=>{
+          output.hidden=false;output.textContent='Loading declared capabilities…';inspect.disabled=true;
+          try{const data=await call('/hardware/devices/'+encodeURIComponent(String(device.device_id))+'/capabilities');output.textContent=JSON.stringify(data,null,2);}
+          catch(error){output.textContent='Capabilities unavailable: '+String(error.message||error);}
+          finally{inspect.disabled=false;}
+        });
+        card.append(title,details,state,inspect,output);registryList.append(card);
+      }
+    }catch(error){registryStatus.textContent='Unable to load configured device records: '+String(error.message||error);}
+  }
+  refreshDevices.addEventListener('click',loadAdaptiveHardware);
+
   sourceMain.replaceWith(pages);
   const brandCopy=document.createElement('div');brandCopy.className='nx-top-brand';if(heading){heading.className='nx-hidden-original';heading.setAttribute('aria-hidden','true');}if(sub){sub.className='nx-hidden-original';sub.setAttribute('aria-hidden','true');}
   mainCol.append(top,pages);app.append(sidebar,mainCol);body.insertBefore(app,body.firstChild);
   header.remove();
   const navButtons=[...nav.querySelectorAll('button')];
-  function activate(id){for(const [key,value] of pageNodes){value.page.classList.toggle('is-active',key===id);}for(const b of navButtons){if(b.dataset.target===id)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');}const item=titleMap.find(x=>x.id===id);crumb.textContent='Workspace / '+(item?.label||id);body.classList.remove('nx-menu-open');}
+  function activate(id){if(id==='hardware')loadAdaptiveHardware();for(const [key,value] of pageNodes){value.page.classList.toggle('is-active',key===id);}for(const b of navButtons){if(b.dataset.target===id)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');}const item=titleMap.find(x=>x.id===id);crumb.textContent='Workspace / '+(item?.label||id);body.classList.remove('nx-menu-open');}
   navButtons.forEach(b=>{const count=pageNodes.get(b.dataset.target).grid.children.length;const badge=document.createElement('span');badge.className='nx-nav-count';badge.textContent=count||'';b.append(badge);});
   const allSections=[...pages.querySelectorAll('.nx-page-grid > section')];
   const empty=document.createElement('div');empty.className='nx-empty-search';empty.textContent='No modules match your search.';empty.hidden=true;pages.append(empty);
