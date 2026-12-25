@@ -12,6 +12,7 @@ This module provides a low-overhead foundation for predictable responsiveness on
 - BoundedWorkQueue provides non-blocking admission and rejects overflow instead of silently growing memory usage.
 - Agent workflow parallelism is now clamped by both detected CPU count and the selected resource profile.
 - Standalone agent workers choose an adaptive concurrency default; an explicit `--concurrency` setting remains an operator override.
+- AI generation uses a condition-based admission gate sized from the active profile. Requests beyond capacity receive HTTP 503 with `Retry-After: 1`; active requests are allowed to finish when the profile changes.
 - GET /api/v1/performance/resources returns a read-only resource snapshot and selected profile budgets. It is protected by existing API authentication middleware.
 - The dashboard requests this endpoint on demand. No periodic polling is enabled by default.
 
@@ -31,7 +32,7 @@ These are policy defaults, not a promise that every workload can safely use thes
 
 ## Integration boundaries and next stages
 
-1. Connect profile budgets to AI inference admission and database pools using explicit configuration and graceful reload semantics.
+1. Connect profile budgets to database pools using explicit configuration and graceful reload semantics.
 2. Add frontend route-level code splitting, lazy module activation, tab suspension and request cancellation in the dashboard architecture.
 3. Add bounded, low-cardinality per-module telemetry and benchmark p50/p95/p99 on named hardware.
 4. Add platform-specific GPU/NPU telemetry adapters only where vendor APIs are available and verified.
