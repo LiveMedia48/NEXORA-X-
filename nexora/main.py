@@ -172,6 +172,7 @@ validate_startup_security()
 from nexora.api.routes import router
 from nexora.api.future import router as future_router
 from nexora.api.platform import router as platform_router
+from nexora.api.distributed import router as distributed_router
 
 def create_app() -> FastAPI:
     production = settings.app_env.lower() == "production"
@@ -240,7 +241,7 @@ async def protect_api(request: Request, call_next):
             return _security_headers(response)
 
         path = request.url.path
-        public_auth = path in {"/api/v1/auth/bootstrap", "/api/v1/auth/login", "/api/v1/auth/password-reset/request", "/api/v1/auth/password-reset/confirm", "/api/v1/auth/email-verification/request", "/api/v1/auth/email-verification/confirm", "/api/v1/auth/oidc/login", "/api/v1/auth/oidc/callback", "/api/v1/auth/saml/login", "/api/v1/auth/saml/acs", "/api/v1/auth/saml/metadata"}
+        public_auth = path in {"/api/v1/auth/bootstrap", "/api/v1/auth/login", "/api/v1/auth/password-reset/request", "/api/v1/auth/password-reset/confirm", "/api/v1/auth/email-verification/request", "/api/v1/auth/email-verification/confirm", "/api/v1/auth/oidc/login", "/api/v1/auth/oidc/callback", "/api/v1/auth/saml/login", "/api/v1/auth/saml/acs", "/api/v1/auth/saml/metadata", "/api/v1/distributed/nodes/heartbeat"}
         principal = None
         scim_path = path.startswith("/api/v1/scim/v2/")
         if scim_path:
@@ -326,6 +327,7 @@ async def protect_api(request: Request, call_next):
 app.include_router(router)
 app.include_router(future_router)
 app.include_router(platform_router)
+app.include_router(distributed_router)
 
 
 @app.get("/", tags=["system"])
