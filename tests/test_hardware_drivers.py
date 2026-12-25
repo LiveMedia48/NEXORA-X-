@@ -725,3 +725,28 @@ def test_bluetooth_rfcomm_reads_fragmented_json_line(monkeypatch):
     monkeypatch.setattr(transports.BluetoothRfcommDriver, "_socket", lambda self: FakeSocket())
     result = transports.BluetoothRfcommDriver().execute(d, "request", {"command": "status"}, False)
     assert result["response"] == {"ready": True}
+
+
+def test_udp_json_read_only_command_skips_write_approval(monkeypatch):
+    d = drivers.DeviceConfig.parse({
+        "id": "udp-readonly", "domain": "edge-iot", "driver": "udp-json",
+        "endpoint": "192.0.2.33", "port": 9003,
+        "settings": {
+            "command_allowlist": ["status", "set_level"],
+            "read_only_commands": ["status"],
+            "allow_writes": True
+        }
+    })
+    sent = []
+    class FakeSocket:
+        def __enter__(self): return self
+        def __exit__(self, *args): pass
+        def sendto(self, packet, address):
+            sent.append(packet)
+            return len(packet)
+    monkeypatch.setattr(drivers.socket, "socket", lambda *a, **k: FakeSocket())
+    impl = drivers._DRIVER_IMPL["udp-json"]
+    assert impl.execute(d, "send", {"command": "status"}, False)["delivery"] == "unconfirmed_udp_send"
+    with pytest.raises(PermissionError, match="approval"):
+        impl.execute(d, "send", {"command": "set_level"}, False)
+    assert len(sent) == 1
