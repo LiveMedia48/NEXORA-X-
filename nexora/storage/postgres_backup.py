@@ -75,6 +75,6 @@ def restore_postgres(database_url: str, backup_path: str, *, confirm: bool = Fal
     path = Path(backup_path).expanduser().resolve()
     if not path.is_file():
         raise FileNotFoundError(path)
-    subprocess.run([_tool("pg_restore"), "--clean", "--if-exists", "--no-owner",
+    subprocess.run([_tool("pg_restore"), "--clean", "--if-exists", "--single-transaction", "--no-owner",
                     "--no-acl", "--exit-on-error", "--dbname", conninfo, str(path)],
                    env=env, check=True, capture_output=True, text=True, timeout=7200)
