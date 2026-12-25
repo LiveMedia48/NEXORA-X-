@@ -142,3 +142,13 @@ def create_security_checkpoint(request: Request) -> dict:
         raise HTTPException(503, str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(409, str(exc)) from exc
+
+@router.post("/archive/flush")
+def flush_security_archive(request: Request, limit: int = Query(default=50, ge=1, le=500)) -> dict:
+    principal = _principal(request)
+    if principal.get("role") != "admin":
+        raise HTTPException(403, "admin role required")
+    try:
+        return ledger.flush_archive(limit)
+    except RuntimeError as exc:
+        raise HTTPException(503, str(exc)) from exc
