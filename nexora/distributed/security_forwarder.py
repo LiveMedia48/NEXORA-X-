@@ -2,6 +2,7 @@
 from __future__ import annotations
 import hashlib, hmac, json, sqlite3, time
 from datetime import datetime, timezone
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -34,11 +35,16 @@ class SecurityEventForwarder:
             db.execute("CREATE TABLE IF NOT EXISTS security_spool_meta(key TEXT PRIMARY KEY,value INTEGER NOT NULL)")
             db.execute("INSERT OR IGNORE INTO security_spool_meta(key,value) VALUES(?,?)", ("next_sequence",1))
 
+    @contextmanager
     def _db(self):
         db = sqlite3.connect(self.path, timeout=10)
         db.execute("PRAGMA journal_mode=WAL")
         db.execute("PRAGMA busy_timeout=10000")
-        return db
+        try:
+            with db:
+                yield db
+        finally:
+            db.close()
 
     def enqueue(self, *, category: str, severity: str, event_type: str,
                 source: str, details: dict[str, Any] | None = None,
