@@ -34,7 +34,7 @@ PROTOCOLS: dict[str, ProtocolDescriptor] = {
     "udp": ProtocolDescriptor("UDP", ("wifi", "ethernet"), ("send", "receive"), ()),
     "http": ProtocolDescriptor("HTTP", ("wifi", "ethernet"), ("get", "post"), ("httpx",)),
     "mqtt": ProtocolDescriptor("MQTT", ("wifi", "ethernet"), ("subscribe", "publish"), ("paho-mqtt",)),
-    "modbus": ProtocolDescriptor("Modbus TCP/RTU", ("ethernet", "serial"), ("read-coils", "read-registers", "write"), ("pymodbus",)),
+    "modbus": ProtocolDescriptor("Modbus TCP/RTU", ("ethernet", "serial"), ("read-coils", "read-registers", "write"), ("pymodbus",), True),
     "opcua": ProtocolDescriptor("OPC UA", ("ethernet",), ("browse", "read", "write", "subscribe"), ("asyncua",)),
     "scpi": ProtocolDescriptor("SCPI", ("ethernet", "serial", "usb"), ("identify", "measure", "configure"), ()),
     "can": ProtocolDescriptor("CAN", ("can", "usb"), ("receive", "transmit"), ("python-can",)),
