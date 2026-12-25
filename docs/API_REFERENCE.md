@@ -44,7 +44,7 @@ The dashboard refreshes this endpoint periodically while the tab is visible and 
 
 ## Endpoint groups
 
-API routes below are prefixed with /api/v1. The liveness and readiness probes are root-level routes.
+API routes below are prefixed with /api/v1. The liveness and readiness probes are root-level routes. The reviewed inventory contains 141 versioned API route definitions across the core, platform and future-intelligence routers plus the application-level capability and system-status routes.
 
 | Group | Endpoint family | Purpose |
 |---|---|---|
