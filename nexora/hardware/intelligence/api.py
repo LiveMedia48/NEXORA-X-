@@ -204,7 +204,7 @@ def discover_and_identify(scan_bluetooth: bool = False, probe_video: bool = Fals
             for item in report.get(group,[])[:512]:
                 if not isinstance(item,dict): continue
                 ids={}
-                vid=item.get("vid",item.get("vendor_id"));pid=item.get("pid",item.get("product_id"))
+                vid=item.get("vid",item.get("vendor_id"));pid=item.get("pid",item.get("product_id",item.get("device_id")))
                 if transport=="pcie":
                     if vid is not None and pid is not None: ids.update({"vendor_id":vid,"device_id":pid})
                 elif vid is not None and pid is not None:

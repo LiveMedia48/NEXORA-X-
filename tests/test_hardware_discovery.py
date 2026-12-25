@@ -2,6 +2,7 @@ from nexora.hardware import discovery
 
 
 def test_discovery_default_is_metadata_only(monkeypatch):
+    monkeypatch.setattr(discovery, "_platform_bus_devices", lambda: ([], []))
     monkeypatch.setattr(discovery, "_network_interfaces", lambda: [{"name": "eth0"}])
     monkeypatch.setattr(discovery, "_serial_devices", lambda: [])
     monkeypatch.setattr(discovery, "_hid_devices", lambda: [])
