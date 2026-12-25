@@ -291,7 +291,7 @@ async def protect_api(request: Request, call_next):
             request.state.principal = principal
             role = principal["role"]
             if ((path.startswith("/api/v1/hardware-intelligence/devices/")
-                    and path.endswith("/dashboard/layout") and request.method == "PUT")
+                    and path.endswith("/dashboard/layout") and request.method in {"PUT", "DELETE"})
                     or (path == "/api/v1/hardware-intelligence/discover/identify"
                         and request.method == "POST")):
                 required_role = "viewer"

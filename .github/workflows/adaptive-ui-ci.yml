@@ -1,0 +1,23 @@
+name: Adaptive UI focused validation
+on:
+  push:
+    branches: [feature/universal-adaptive-interface-engine]
+  pull_request:
+    branches: [feature/universal-hardware-intelligence]
+jobs:
+  adaptive-ui:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: python -m pip install --upgrade pip
+      - run: pip install -e ".[dev]"
+      - run: python -m compileall -q nexora tests/test_adaptive_ui.py
+      - run: pytest -q tests/test_adaptive_ui.py tests/test_hardware_intelligence.py tests/test_hardware_probes.py
+      - run: node --check nexora/dashboard/adaptive.js

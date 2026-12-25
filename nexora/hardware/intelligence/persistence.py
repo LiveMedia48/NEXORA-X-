@@ -104,3 +104,9 @@ class AdaptiveUIStore(_DB):
         with self.db() as db:
             row=db.execute("SELECT component_ids_json FROM adaptive_ui_layouts WHERE workspace_id=? AND user_id=? AND profile_id=?",(self.workspace(),user_id,profile_id)).fetchone()
         return json.loads(row["component_ids_json"]) if row else None
+
+    def delete_layout(self,user_id,profile_id):
+        with self.db() as db:
+            cursor=db.execute("DELETE FROM adaptive_ui_layouts WHERE workspace_id=? AND user_id=? AND profile_id=?",
+                (self.workspace(),user_id,profile_id))
+        return cursor.rowcount==1

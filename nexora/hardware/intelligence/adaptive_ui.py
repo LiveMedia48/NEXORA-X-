@@ -106,7 +106,7 @@ def build_adaptive_dashboard(profile: dict[str,Any], *, intent="", role="viewer"
         by_id={x["id"]:x for x in components}
         ordered=[by_id[x] for x in saved_component_ids if x in by_id]
         mandatory=[x for x in components if x["id"] in {"device:identity","device:unknown"} and x["id"] not in {y["id"] for y in ordered}]
-        components=mandatory+ordered+[x for x in components if x["id"] not in {y["id"] for y in mandatory+ordered}]
+        components=mandatory+ordered
     return {"schema_version":1,"generated_at":datetime.now(timezone.utc).isoformat(),
         "composition":"capability_driven","fixed_device_template":False,"profile_id":profile["profile_id"],
         "user_role":role if role in ROLES else "viewer","intent":query,

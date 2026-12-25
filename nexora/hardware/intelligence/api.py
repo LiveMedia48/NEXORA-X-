@@ -252,3 +252,11 @@ def save_adaptive_device_layout(profile_id: str,payload: AdaptiveLayoutRequest,r
         ids=validate_component_layout(payload.component_ids,dashboard)
         return adaptive_ui_store.save_layout(user_id,profile_id,ids)
     except ValueError as exc: raise HTTPException(status_code=422,detail=str(exc)) from exc
+
+
+@router.delete("/devices/{profile_id}/dashboard/layout")
+def reset_adaptive_device_layout(profile_id: str, request: Request):
+    principal=getattr(request.state,"principal",{}) or {}
+    user_id=str(principal.get("user_id") or "")
+    if not user_id: raise HTTPException(status_code=401,detail="authenticated user required")
+    return {"deleted":adaptive_ui_store.delete_layout(user_id,profile_id)}
