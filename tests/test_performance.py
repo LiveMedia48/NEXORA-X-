@@ -126,9 +126,12 @@ def test_ai_admission_gate_validates_capacity_and_timeout():
 def test_local_benchmark_is_bounded_and_reports_local_measurement():
     from nexora.performance.benchmark import run_local_benchmark
     result = run_local_benchmark(0.05)
-    assert result["benchmark"] == "sha256_cpu_throughput_v1"
-    assert result["iterations"] > 0 and result["operations_per_second"] > 0
-    assert result["measurement_scope"] == "local_process_only"
+    assert result["benchmark"] == "nexora_host_microbench_v1"
+    assert result["cpu"]["iterations"] > 0 and result["cpu"]["operations_per_second"] > 0
+    assert result["memory"]["bytes_copied"] > 0
+    assert result["memory"]["throughput_mib_per_second"] > 0
+    assert result["storage"]["state"] in {"Measured", "Partial"}
+    assert result["measurement_scope"] == "local_process_and_temporary_filesystem"
     with pytest.raises(ValueError):
         run_local_benchmark(2.0)
 
