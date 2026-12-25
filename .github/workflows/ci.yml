@@ -116,6 +116,14 @@ jobs:
         run: |
           docker compose --profile workers config --format json | python -c "import json,sys; c=json.load(sys.stdin); s=c['services']; assert s['nexora-worker']['image']=='nexora-x:0.34.0'; assert s['nexora']['read_only'] and s['nexora-worker']['read_only']; assert s['nexora']['cap_drop']==['ALL'] and s['nexora-worker']['cap_drop']==['ALL']; assert s['nexora-worker']['user']=='10001:10001'; assert 'POSTGRES_QUEUE_URL' in s['nexora']['environment'] and 'POSTGRES_QUEUE_URL' in s['nexora-worker']['environment']; assert s['nexora-worker']['pids_limit']==128 and str(s['nexora-worker']['mem_limit']).lower() in ('768m','805306368b','805306368'); assert any(v.get('target')=='/run/secrets' and v.get('read_only') for v in s['nexora']['volumes']); assert any(v.get('target')=='/run/secrets' and v.get('read_only') for v in s['nexora-worker']['volumes']); print('worker image and read-only secret mounts verified')"
           API_ACCESS_TOKEN=ci-config-token-0123456789-abcdefghijklmnopqrstuvwxyz docker compose --profile workers config --format json | python -c "import json,sys; c=json.load(sys.stdin); e=c['services']['nexora']['environment']; assert e['API_ACCESS_TOKEN']=='ci-config-token-0123456789-abcdefghijklmnopqrstuvwxyz'; assert json.loads(e['AI_PROVIDER_ORDER'])==['openai','anthropic','gemini','ollama']; assert json.loads(e['NEXORA_BRIDGE_HTTP_ALLOWLIST'])==[]; print('Compose token forwarding and JSON settings verified')"
+      - name: Validate production TLS and worker Compose overlay
+        env:
+          API_ACCESS_TOKEN: ci-test-token-0123456789-abcdefghijklmnopqrstuvwxyz
+          NEXORA_DOMAIN: nexora-ci.example.com
+          ACME_EMAIL: ci@example.com
+        run: |
+          docker compose -f docker-compose.yml -f docker-compose.production.yml --profile workers config --quiet
+          docker compose -f docker-compose.yml -f docker-compose.production.yml --profile workers config --format json | python -c "import json,sys; c=json.load(sys.stdin); s=c['services']; assert 'caddy' in s and 'nexora-worker' in s; assert s['caddy']['ports'] and s['nexora']['healthcheck']['test']; assert s['nexora']['image']=='nexora-x:0.49.0'; print('production TLS proxy and worker overlay verified')"
       - name: Build production container
         run: docker build --tag nexora-x:ci .
       - name: Verify physical protocol, SAML, SQLCipher and OTLP runtimes
