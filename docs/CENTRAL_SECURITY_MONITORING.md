@@ -35,7 +35,7 @@ a 32-byte hex-encoded private seed. In production, provision it from an HSM,
 KMS or independently administered secret store, not from client devices or
 the repository. Export signed checkpoints to a separate trust domain.
 
-An archive outbox is recorded for every event and signed checkpoint. Configure\nNEXORA_AUDIT_ARCHIVE_URL and NEXORA_AUDIT_ARCHIVE_TOKEN to forward records\nover HTTPS; the sender uses an idempotency key and HMAC signature, disables\nredirects, and retains failed deliveries for retry. Protect the archive token\nas a write-only credential and provision the checkpoint seed separately.\nThis increment does not claim
+An archive outbox is recorded for every event and signed checkpoint. Deploy the separate write-only receiver using the nexora-audit-archive command\non a different host or trust domain. Set NEXORA_AUDIT_ARCHIVE_HOST,\nNEXORA_AUDIT_ARCHIVE_PORT, NEXORA_AUDIT_ARCHIVE_DB and\nNEXORA_AUDIT_ARCHIVE_TOKEN on that host. On the Main Server set\nNEXORA_AUDIT_ARCHIVE_URL to the receiver HTTPS endpoint\n(/v1/archive/records) and NEXORA_AUDIT_ARCHIVE_TOKEN to the same write-only\ncredential. The sender uses an idempotency key and HMAC signature, disables\nredirects, and retains failed deliveries for retry. The receiver exposes no\nrecord read/delete API. Protect the archive token as a write-only credential\nand provision the checkpoint seed separately.\nThis increment does not claim
 that remote immutable archival is already deployed. Configure a separately
 administered archive receiver/object store with write-only credentials,
 provider-enforced retention lock/Object Lock, independent encryption keys,
@@ -71,3 +71,10 @@ NEXORA_CA_BUNDLE and NEXORA_SECURITY_SPOOL_KEY. The spool key must be a
 system secret store or TPM-backed mechanism rather than source control. Run
 nexora-security-agent as a dedicated least-privilege service account. The
 agent uses an encrypted SQLite spool and bounded retry backoff while offline.
+
+
+The independent receiver has its own append-only SQLite ledger and hash chain.
+For production evidence preservation, place its database on separately
+administered storage and replicate it to provider-enforced immutable object
+storage or offline media. A second service on the same host is not an
+independent recovery boundary.
