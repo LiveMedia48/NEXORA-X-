@@ -1,7 +1,7 @@
 import pytest
 
 from nexora.hardware.intelligence.adapters import AdapterRegistry, PROTOCOLS
-from nexora.hardware.intelligence.engine import identify_device
+from nexora.hardware.intelligence.engine import HardwareIntelligenceEngine, identify_device
 from nexora.hardware.intelligence.engineering import create_driver_proposal
 from nexora.hardware.intelligence.knowledge import HardwareKnowledgeBase
 from nexora.hardware.intelligence.models import DeviceObservation, Evidence
@@ -56,6 +56,22 @@ def test_knowledge_base_atomic_persistence_and_verification(tmp_path):
     assert verified["identification_status"] == "verified"
     reloaded = HardwareKnowledgeBase(tmp_path / "profiles.json")
     assert reloaded.get(profile["profile_id"])["verification"][0]["operator"] == "tester"
+
+
+def test_verified_vendor_catalog_entry_identifies_matching_usb_vid_pid(tmp_path):
+    kb = HardwareKnowledgeBase(tmp_path / "catalog.json")
+    candidate = kb.register_catalog_candidate(
+        manufacturer="Example", model="Interface 2", category="audio-interface",
+        identifiers={"vid": "1234", "pid": "5678"},
+        source_url="https://vendor.example/interface-2/manual",
+        source_title="Interface 2 manual",
+    )
+    kb.verify(candidate["profile_id"], operator="reviewer", evidence_note="Compared device label and official manual")
+    engine = HardwareIntelligenceEngine(kb)
+    result = engine.identify(DeviceObservation("usb", {"vid": "0x1234", "pid": "0x5678"}))
+    assert result["identification_status"] == "identified"
+    assert result["manufacturer"] == "Example"
+    assert result["model"] == "Interface 2"
 
 
 def test_unknown_profile_cannot_be_operator_verified_without_identity():
