@@ -1,7 +1,7 @@
 """Read-only HTTP API for universal hardware intelligence."""
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from nexora.hardware.discovery import discover
@@ -53,7 +53,7 @@ class CatalogEntryRequest(BaseModel):
 
 @router.get("/discover")
 def discover_hardware(scan_usb: bool = False, scan_mdns: bool = False,
-                      scan_ssdp: bool = False, probe_timeout: float = 2.0):
+                      scan_ssdp: bool = False, probe_timeout: float = Query(default=2.0, ge=0.5, le=5.0)):
     """Local metadata by default; optional bounded discovery probes require explicit flags."""
     report = discover()
     report["extended_probes"] = {"mode": "explicit_opt_in", "usb": [],
