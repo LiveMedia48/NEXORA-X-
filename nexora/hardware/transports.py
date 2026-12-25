@@ -143,11 +143,11 @@ class BluetoothRfcommDriver:
                 if not chunk:
                     break
                 response.extend(chunk)
-                if b"\\n" in chunk:
+                if b"\n" in chunk:
                     break
             if not response or len(response) > 4096:
                 raise HardwareError("Bluetooth response is empty or exceeds 4 KiB")
-            first_line = bytes(response).split(b"\\n", 1)[0].decode("utf-8")
+            first_line = bytes(response).split(b"\n", 1)[0].decode("utf-8")
             result = json.loads(first_line)
             if not isinstance(result, dict):
                 raise HardwareError("Bluetooth response must be a JSON object")
