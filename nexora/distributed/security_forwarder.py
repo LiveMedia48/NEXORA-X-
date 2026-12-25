@@ -61,9 +61,13 @@ class SecurityEventForwarder:
                 occurred_at: datetime | str | None = None) -> dict[str, Any]:
         if severity not in {"info", "low", "medium", "high", "critical"}:
             raise ValueError("Invalid event severity")
-        if not category or len(category) > 64 or not event_type or len(event_type) > 128:
-            raise ValueError("Invalid event category or type")
+        if not category or len(category) > 64 or not event_type or len(event_type) > 128 or not isinstance(source, str):
+            raise ValueError("Invalid event category, type or source")
+        details = details or {}
+        if not isinstance(details, dict) or len(_canonical(details)) > 16384:
+            raise ValueError("Event details must be an object no larger than 16 KiB")
         with self._db() as db:
+            db.execute("BEGIN IMMEDIATE")
             row = db.execute("SELECT value FROM security_spool_meta WHERE key='next_sequence'").fetchone()
             sequence = int(row[0])
             db.execute("UPDATE security_spool_meta SET value=? WHERE key='next_sequence'", (sequence+1,))
@@ -75,7 +79,7 @@ class SecurityEventForwarder:
             event = {"event_id": str(uuid4()), "sequence": sequence,
                      "occurred_at": timestamp.astimezone(timezone.utc).isoformat(),
                      "category": category, "severity": severity, "event_type": event_type,
-                     "source": source[:128], "details": details or {}}
+                     "source": source[:128], "details": details}
             body = _canonical(event).decode("utf-8")
             signature = hmac.new(self.token.encode(), body.encode(), hashlib.sha256).hexdigest()
             nonce = os.urandom(12)
