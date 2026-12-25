@@ -159,6 +159,10 @@ def search(query_vector: list[float], *, owner_id: str, index_name: str = "defau
             record = json.loads(note["body"])
             if record.get("index_name", "default") != index_name.strip():
                 continue
+            if embedding_provider is not None and record.get("embedding_provider") != embedding_provider:
+                continue
+            if embedding_model is not None and record.get("embedding_model") != embedding_model:
+                continue
             stored_vector = _vector(record.get("vector", []))
         except (ValueError, TypeError, KeyError):
             continue
