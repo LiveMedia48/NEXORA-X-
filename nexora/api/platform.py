@@ -2,7 +2,7 @@
 from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 from nexora.evolution.governance import create_candidate, get_candidate, list_candidates, transition_candidate
-from nexora.knowledge.memory import list_memories, recall, remember
+from nexora.knowledge.memory import (apply_retention, delete_memory, list_memories, recall, recall_hybrid, remember, update_memory)
 from nexora.knowledge.graph import create_entity, create_relation, get_subgraph, list_entities, list_relations
 from nexora.knowledge.vector import add_document, index_info, search as search_vectors
 from nexora.ai.embeddings import embed_text
@@ -316,3 +316,62 @@ def import_research_discovery(payload: ResearchDiscoveryImportInput, request: Re
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+# Additive memory lifecycle and hybrid retrieval endpoints.
+class MemoryUpdateInput(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    content: str = Field(min_length=1, max_length=20000)
+    metadata: dict[str, object] | None = None
+
+class MemoryRetentionInput(BaseModel):
+    retention_days: int = Field(ge=1, le=36500)
+
+class MemoryHybridSearchInput(BaseModel):
+    query: str = Field(min_length=1, max_length=1000)
+    vector: list[float] | None = Field(default=None, min_length=1, max_length=4096)
+    embedding_provider: str | None = Field(default=None, max_length=80)
+    embedding_model: str | None = Field(default=None, max_length=160)
+    limit: int = Field(default=10, ge=1, le=50)
+
+@router.put("/memory/{memory_id}")
+def edit_memory(memory_id: int, payload: MemoryUpdateInput, request: Request) -> dict:
+    try:
+        item = update_memory(memory_id, payload.content,
+            owner_id=str(_principal(request).get("user_id", "")),
+            title=payload.title, metadata=payload.metadata)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if item is None:
+        raise HTTPException(status_code=404, detail="Memory not found")
+    return item
+
+@router.delete("/memory/{memory_id}", status_code=204)
+def remove_memory(memory_id: int, request: Request) -> None:
+    removed = delete_memory(memory_id, owner_id=str(_principal(request).get("user_id", "")))
+    if not removed:
+        raise HTTPException(status_code=404, detail="Memory not found")
+
+@router.post("/memory/retention")
+def memory_retention(payload: MemoryRetentionInput, request: Request) -> dict:
+    try:
+        removed = apply_retention(
+            owner_id=str(_principal(request).get("user_id", "")),
+            retention_days=payload.retention_days)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {"deleted": removed, "retention_days": payload.retention_days}
+
+@router.post("/memory/hybrid-recall")
+def memory_hybrid_recall(payload: MemoryHybridSearchInput, request: Request) -> dict:
+    try:
+        items = recall_hybrid(payload.query,
+            owner_id=str(_principal(request).get("user_id", "")),
+            limit=payload.limit, query_vector=payload.vector,
+            embedding_provider=payload.embedding_provider,
+            embedding_model=payload.embedding_model)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail="Vector retrieval is temporarily unavailable") from exc
+    return {"count": len(items), "items": items, "retrieval": "reciprocal_rank_fusion"}
