@@ -153,9 +153,11 @@ def get_technology_concept(technology_id: str) -> dict[str, object] | None:
     """Find a catalogue entry by stable ID."""
     for item in TECHNOLOGY_CATALOG:
         if item.id == technology_id:
-            return list_technology_concepts(domain=item.domain)[
-                next(i for i, candidate in enumerate(
-                    [entry for entry in TECHNOLOGY_CATALOG if entry.domain == item.domain]
-                ) if candidate.id == technology_id)
-            ]
+            return {
+                **asdict(item),
+                "maturity": item.maturity.value,
+                "risk": item.risk.value,
+                "integration_surfaces": list(item.integration_surfaces),
+                "dependencies": list(item.dependencies),
+            }
     return None
