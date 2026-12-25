@@ -202,9 +202,11 @@ class QdrantVectorStore:
                 {"key": "owner_id", "match": {"value": owner_id}},
                 {"key": "index_name", "match": {"value": index_name}},
                 {"key": "document_id", "match": {"value": document_id}},
-                {"key": "embedding_provider", "match": {"value": embedding_provider}},
-                {"key": "embedding_model", "match": {"value": embedding_model}},
             ]
+            if embedding_provider is not None:
+                filters.append({"key": "embedding_provider", "match": {"value": embedding_provider}})
+            if embedding_model is not None:
+                filters.append({"key": "embedding_model", "match": {"value": embedding_model}})
             count = self._request("POST", f"/collections/{name}/points/count", {
                 "exact": True, "filter": {"must": filters},
             }).get("result", {}).get("count", 0)
