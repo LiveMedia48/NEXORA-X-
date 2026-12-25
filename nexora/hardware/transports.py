@@ -74,8 +74,14 @@ class UdpJsonDriver:
         command = payload.get("command")
         if command not in d.settings.get("command_allowlist", []):
             raise PermissionError("UDP command is not allow-listed")
-        packet = json.dumps({"command": command, "data": payload.get("data", {})},
-                            separators=(",", ":"), allow_nan=False).encode()
+        data = payload.get("data", {})
+        if not isinstance(data, dict):
+            raise ValueError("UDP JSON data must be an object")
+        try:
+            packet = json.dumps({"command": command, "data": data},
+                                separators=(",", ":"), allow_nan=False).encode("utf-8")
+        except (TypeError, ValueError) as exc:
+            raise ValueError("UDP JSON data must contain finite JSON values") from exc
         if len(packet) > 1400:
             raise ValueError("UDP payload exceeds 1400 bytes")
         try:
@@ -131,7 +137,18 @@ class BluetoothRfcommDriver:
             sock.settimeout(d.timeout_seconds)
             sock.connect((d.endpoint, int(d.port or 1)))
             sock.sendall(packet)
-            result = json.loads(sock.recv(4096).decode().splitlines()[0])
+            response = bytearray()
+            while len(response) <= 4096:
+                chunk = sock.recv(min(1024, 4097 - len(response)))
+                if not chunk:
+                    break
+                response.extend(chunk)
+                if b"\\n" in chunk:
+                    break
+            if not response or len(response) > 4096:
+                raise HardwareError("Bluetooth response is empty or exceeds 4 KiB")
+            first_line = bytes(response).split(b"\\n", 1)[0].decode("utf-8")
+            result = json.loads(first_line)
             if not isinstance(result, dict):
                 raise HardwareError("Bluetooth response must be a JSON object")
             return {"protocol": "Bluetooth Classic RFCOMM", "response": result}
