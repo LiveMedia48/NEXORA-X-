@@ -82,14 +82,16 @@ def test_worker_limit_enforces_profile_and_cpu_capacity(monkeypatch, total_gib, 
         manager, "_memory",
         lambda: (total_gib * 1024**3, total_gib * 1024**3 // 2, 50.0, False),
     )
-    monkeypatch.setattr("nexora.performance.resource_manager.os.cpu_count", lambda: cpu_count)
+    import nexora.performance.resource_manager as resource_module
+    monkeypatch.setattr(resource_module.os, "cpu_count", lambda: cpu_count)
     assert manager.worker_limit() == expected
 
 
 def test_worker_limit_respects_explicit_upper_bound(monkeypatch):
     manager = ResourceManager()
     monkeypatch.setattr(manager, "_memory", lambda: (32 * 1024**3, 16 * 1024**3, 50.0, False))
-    monkeypatch.setattr("nexora.performance.resource_manager.os.cpu_count", lambda: 16)
+    import nexora.performance.resource_manager as resource_module
+    monkeypatch.setattr(resource_module.os, "cpu_count", lambda: 16)
     assert manager.worker_limit(maximum=3) == 3
     with pytest.raises(ValueError):
         manager.worker_limit(maximum=0)
