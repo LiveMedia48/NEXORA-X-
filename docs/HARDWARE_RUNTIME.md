@@ -69,3 +69,7 @@ python -m pytest tests/test_hardware_drivers.py tests/test_hardware_discovery.py
 
 These tests use fake drivers and protocol fixtures. They do not prove that any
 physical hardware has been connected or qualified.
+
+## Fleet inventory and health monitoring
+
+`HardwareFleetRuntime` accepts a bounded set of already validated `DeviceConfig` objects and builds metadata-only runtime entries. `inventory()` does not connect. An operator or scheduler explicitly calls `probe(device_id)` or `probe_all()`; each device is isolated so one failed probe does not stop checks for other devices. The returned snapshots expose lifecycle state, last successful check, consecutive failures and next-probe time. `remove()` closes one runtime; `close()` closes all runtime sessions. The coordinator starts no background thread and never performs an automatic network scan.
