@@ -261,3 +261,10 @@ def test_fleet_rejects_duplicate_ids_and_removal_closes_runtime():
     assert removed["state"] == RuntimeState.CLOSED
     with pytest.raises(KeyError):
         fleet.probe("runtime-device")
+
+
+def test_rfcomm_backend_fails_closed_when_platform_socket_family_is_missing(monkeypatch):
+    from nexora.hardware.transports import BluetoothRfcommDriver
+    monkeypatch.delattr("socket.AF_BLUETOOTH", raising=False)
+    with pytest.raises(HardwareError, match="unavailable"):
+        BluetoothRfcommDriver()._socket()
