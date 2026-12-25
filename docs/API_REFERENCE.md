@@ -44,11 +44,11 @@ The dashboard refreshes this endpoint periodically while the tab is visible and 
 
 ## Endpoint groups
 
-Every route below is prefixed with /api/v1.
+API routes below are prefixed with /api/v1. The liveness and readiness probes are root-level routes.
 
 | Group | Endpoint family | Purpose |
 |---|---|---|
-| System | /health, /ready, /metrics, /system/diagnostics, /system/status, /capabilities | Liveness, readiness, metrics and operational status |
+| System | Root: /health, /ready; API: /metrics, /system/diagnostics, /system/status, /capabilities | Liveness, readiness, metrics and operational status |
 | Identity | /auth/*, /workspaces/*, /scim/v2/* | Login, sessions, MFA, recovery, SSO, workspace and SCIM lifecycle |
 | Agents | /agents/tasks*, /agents/queue*, /agents/workflows*, /agents/schedules*, /agents/permissions | Task execution/queueing, workflow orchestration and recurring jobs |
 | AI | /ai/* | Provider generation, tool agents, provider probes, model registry, evaluation and runtime metrics |
