@@ -12,6 +12,8 @@ class Settings(BaseSettings):
     api_port: int = 8000
     api_access_token: str | None = Field(default=None, min_length=32)
     database_path: str = "data/nexora.db"
+    backup_directory: str = Field(default="data/backups", validation_alias="NEXORA_BACKUP_DIR")
+    backup_encryption_key: SecretStr | None = Field(default=None, validation_alias="NEXORA_BACKUP_ENCRYPTION_KEY")
     database_encryption_key: SecretStr | None = Field(default=None, validation_alias="DATABASE_ENCRYPTION_KEY")
     mqtt_password: SecretStr | None = Field(default=None, validation_alias="MQTT_PASSWORD")
     device_api_token: SecretStr | None = Field(default=None, validation_alias="NEXORA_DEVICE_API_TOKEN")
