@@ -28,6 +28,11 @@ engine.restore_backup(
     incremental["backup_id"], "/srv/nexora-restore",
     tenant_id="tenant_123",
 )
+# Restore one prior version without replacing the whole workspace:
+engine.restore_file(
+    full["backup_id"], "projects/project-a.zip", "/srv/recovered/project-a.zip",
+    tenant_id="tenant_123",
+)
 ```
 
 Incremental manifests are complete logical snapshots that reference deduplicated
