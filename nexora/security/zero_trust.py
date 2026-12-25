@@ -1,0 +1,222 @@
+"""Persistent zero-trust policy primitives for NEXORA-X service boundaries.
+
+This module is deliberately transport- and identity-provider-independent. Callers
+must pass identities established by a trusted authentication layer; never build a
+principal from arbitrary client-supplied headers.
+"""
+from __future__ import annotations
+
+import hashlib
+import re
+import sqlite3
+import threading
+import time
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Iterable
+
+
+_FINGERPRINT = re.compile(r"^[0-9a-f]{64}$")
+_ALLOWED_ROLES = {"admin", "operator", "viewer"}
+_ROLE_ACTIONS = {
+    "viewer": {"read"},
+    "operator": {"read", "write", "execute"},
+    "admin": {"read", "write", "execute", "manage"},
+}
+
+
+@dataclass(frozen=True)
+class Decision:
+    allowed: bool
+    reason: str
+
+
+class ZeroTrustEngine:
+    """SQLite-backed device, session, replay and tenant-aware policy engine.
+
+    Device enrollment/revocation and session registration are privileged
+    control-plane operations. Expose them only through a separately protected
+    administrator workflow; never expose these methods directly to clients.
+    """
+
+    def __init__(self, database_path: str = "data/nexora-zero-trust.db") -> None:
+        self.database_path = database_path
+        self._lock = threading.RLock()
+        if database_path != ":memory:":
+            Path(database_path).parent.mkdir(parents=True, exist_ok=True)
+        self._initialize()
+
+    def _connect(self) -> sqlite3.Connection:
+        db = sqlite3.connect(self.database_path, timeout=10, check_same_thread=False)
+        db.row_factory = sqlite3.Row
+        db.execute("PRAGMA foreign_keys=ON")
+        db.execute("PRAGMA busy_timeout=10000")
+        if self.database_path != ":memory:":
+            db.execute("PRAGMA journal_mode=WAL")
+        return db
+
+    def _initialize(self) -> None:
+        with self._lock, self._connect() as db:
+            db.executescript("""
+                CREATE TABLE IF NOT EXISTS zero_trust_devices (
+                    device_id TEXT PRIMARY KEY,
+                    tenant_id TEXT NOT NULL,
+                    cert_sha256 TEXT NOT NULL UNIQUE,
+                    enabled INTEGER NOT NULL DEFAULT 1 CHECK(enabled IN (0,1)),
+                    created_at REAL NOT NULL,
+                    revoked_at REAL
+                );
+                CREATE INDEX IF NOT EXISTS idx_zt_devices_tenant
+                    ON zero_trust_devices(tenant_id, enabled);
+                CREATE TABLE IF NOT EXISTS zero_trust_sessions (
+                    session_id TEXT PRIMARY KEY,
+                    subject_id TEXT NOT NULL,
+                    tenant_id TEXT NOT NULL,
+                    device_id TEXT NOT NULL,
+                    expires_at REAL NOT NULL,
+                    revoked_at REAL,
+                    FOREIGN KEY(device_id) REFERENCES zero_trust_devices(device_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_zt_sessions_subject
+                    ON zero_trust_sessions(subject_id, tenant_id);
+                CREATE TABLE IF NOT EXISTS zero_trust_nonces (
+                    nonce_hash TEXT PRIMARY KEY,
+                    expires_at REAL NOT NULL
+                );
+            """)
+
+    @staticmethod
+    def normalize_fingerprint(value: str) -> str:
+        fingerprint = value.lower().replace(":", "").strip() if isinstance(value, str) else ""
+        if not _FINGERPRINT.fullmatch(fingerprint):
+            raise ValueError("A SHA-256 certificate fingerprint is required")
+        return fingerprint
+
+    def register_device(self, device_id: str, tenant_id: str, cert_sha256: str) -> None:
+        """Enroll a device; caller must enforce privileged approval."""
+        if not device_id or not tenant_id:
+            raise ValueError("device_id and tenant_id are required")
+        fingerprint = self.normalize_fingerprint(cert_sha256)
+        with self._lock, self._connect() as db:
+            db.execute(
+                """INSERT INTO zero_trust_devices
+                   (device_id,tenant_id,cert_sha256,enabled,created_at,revoked_at)
+                   VALUES(?,?,?,1,?,NULL)""",
+                (device_id, tenant_id, fingerprint, time.time()),
+            )
+
+    def revoke_device(self, device_id: str) -> bool:
+        """Revoke a device and all its active sessions."""
+        now = time.time()
+        with self._lock, self._connect() as db:
+            row = db.execute(
+                "SELECT device_id FROM zero_trust_devices WHERE device_id=?", (device_id,)
+            ).fetchone()
+            if row is None:
+                return False
+            db.execute(
+                "UPDATE zero_trust_devices SET enabled=0,revoked_at=? WHERE device_id=?",
+                (now, device_id),
+            )
+            db.execute(
+                "UPDATE zero_trust_sessions SET revoked_at=? WHERE device_id=? AND revoked_at IS NULL",
+                (now, device_id),
+            )
+            return True
+
+    def verify_device(self, device_id: str, cert_sha256: str, tenant_id: str) -> bool:
+        try:
+            fingerprint = self.normalize_fingerprint(cert_sha256)
+        except ValueError:
+            return False
+        with self._lock, self._connect() as db:
+            row = db.execute(
+                """SELECT 1 FROM zero_trust_devices
+                   WHERE device_id=? AND tenant_id=? AND cert_sha256=? AND enabled=1""",
+                (device_id, tenant_id, fingerprint),
+            ).fetchone()
+        return row is not None
+
+    def register_session(self, session_id: str, subject_id: str, tenant_id: str,
+                         device_id: str, expires_at: float) -> None:
+        if not all((session_id, subject_id, tenant_id, device_id)):
+            raise ValueError("session, subject, tenant and device identifiers are required")
+        if expires_at <= time.time():
+            raise ValueError("session expiry must be in the future")
+        with self._lock, self._connect() as db:
+            device = db.execute(
+                "SELECT 1 FROM zero_trust_devices WHERE device_id=? AND tenant_id=? AND enabled=1",
+                (device_id, tenant_id),
+            ).fetchone()
+            if device is None:
+                raise PermissionError("An active device enrolled in this tenant is required")
+            db.execute(
+                """INSERT INTO zero_trust_sessions
+                   (session_id,subject_id,tenant_id,device_id,expires_at,revoked_at)
+                   VALUES(?,?,?,?,?,NULL)""",
+                (session_id, subject_id, tenant_id, device_id, float(expires_at)),
+            )
+
+    def revoke_session(self, session_id: str) -> bool:
+        with self._lock, self._connect() as db:
+            cur = db.execute(
+                """UPDATE zero_trust_sessions SET revoked_at=?
+                   WHERE session_id=? AND revoked_at IS NULL""",
+                (time.time(), session_id),
+            )
+            return cur.rowcount == 1
+
+    def session_is_active(self, session_id: str, subject_id: str,
+                          tenant_id: str, device_id: str) -> bool:
+        with self._lock, self._connect() as db:
+            row = db.execute(
+                """SELECT 1 FROM zero_trust_sessions s
+                   JOIN zero_trust_devices d ON d.device_id=s.device_id
+                   WHERE s.session_id=? AND s.subject_id=? AND s.tenant_id=?
+                     AND s.device_id=? AND s.revoked_at IS NULL
+                     AND s.expires_at>? AND d.enabled=1""",
+                (session_id, subject_id, tenant_id, device_id, time.time()),
+            ).fetchone()
+        return row is not None
+
+    def consume_nonce(self, nonce: str, *, ttl_seconds: int = 120) -> bool:
+        """Atomically accept a one-time nonce; return False for replay."""
+        if not isinstance(nonce, str) or not 16 <= len(nonce) <= 256:
+            return False
+        if not 1 <= ttl_seconds <= 600:
+            raise ValueError("nonce TTL must be between 1 and 600 seconds")
+        digest = hashlib.sha256(nonce.encode("utf-8")).hexdigest()
+        now = time.time()
+        with self._lock, self._connect() as db:
+            db.execute("DELETE FROM zero_trust_nonces WHERE expires_at<=?", (now,))
+            try:
+                db.execute(
+                    "INSERT INTO zero_trust_nonces(nonce_hash,expires_at) VALUES(?,?)",
+                    (digest, now + ttl_seconds),
+                )
+            except sqlite3.IntegrityError:
+                return False
+        return True
+
+    def authorize(self, *, subject_id: str, tenant_id: str, role: str,
+                  session_id: str, device_id: str, cert_sha256: str,
+                  resource_tenant_id: str, action: str, risk_score: float = 0.0,
+                  approval_granted: bool = False) -> Decision:
+        """Evaluate identity, device, session, tenant, role and risk on each request."""
+        if not all((subject_id, tenant_id, session_id, device_id, resource_tenant_id)):
+            return Decision(False, "missing_identity_context")
+        if tenant_id != resource_tenant_id:
+            return Decision(False, "tenant_boundary_violation")
+        if role not in _ALLOWED_ROLES or action not in _ROLE_ACTIONS[role]:
+            return Decision(False, "least_privilege_denied")
+        if not isinstance(risk_score, (int, float)) or not 0 <= risk_score <= 100:
+            return Decision(False, "invalid_risk_score")
+        if risk_score >= 80:
+            return Decision(False, "high_risk_session_blocked")
+        if not self.verify_device(device_id, cert_sha256, tenant_id):
+            return Decision(False, "device_not_trusted")
+        if not self.session_is_active(session_id, subject_id, tenant_id, device_id):
+            return Decision(False, "session_inactive_or_revoked")
+        if action == "manage" and not approval_granted:
+            return Decision(False, "privileged_operation_requires_approval")
+        return Decision(True, "allowed")
