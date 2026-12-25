@@ -147,6 +147,10 @@ class PostgresApplicationStore:
                     "SELECT version,checksum FROM nexora_schema_migrations"
                 ).fetchall()
                 known = {int(row["version"]): row["checksum"] for row in rows}
+                supported = {migration[0] for migration in _MIGRATIONS}
+                unknown = set(known) - supported
+                if unknown:
+                    raise RuntimeError(f"Database contains unsupported migration versions: {sorted(unknown)}")
                 import hashlib
                 for version, name, up, _down in _MIGRATIONS:
                     checksum = hashlib.sha256(up.encode("utf-8")).hexdigest()
@@ -183,6 +187,18 @@ class PostgresApplicationStore:
                     "DELETE FROM nexora_schema_migrations WHERE version=%s", (version,)
                 )
                 return version
+
+    def ensure_workspace(self, workspace_id: str, name: str) -> None:
+        """Create workspace metadata idempotently; IDs are validated before SQL."""
+        if not isinstance(workspace_id, str) or not 1 <= len(workspace_id) <= 64:
+            raise ValueError("workspace_id must contain 1 to 64 characters")
+        if not isinstance(name, str) or not 1 <= len(name.strip()) <= 120:
+            raise ValueError("workspace name must contain 1 to 120 characters")
+        with self.transaction(workspace_id) as connection:
+            connection.execute("""
+                INSERT INTO nexora_workspaces(workspace_id,name)
+                VALUES (%s,%s) ON CONFLICT(workspace_id) DO NOTHING
+            """, (workspace_id, name.strip()))
 
     def put_record(self, workspace_id: str, namespace: str, record_id: str,
                    payload: dict[str, Any]) -> None:
