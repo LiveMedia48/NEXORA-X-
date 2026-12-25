@@ -132,7 +132,7 @@ def redact_event_fields(fields: dict, *, _depth: int = 0) -> dict:
         return {"_truncated": True}
     safe = {}
     for key, value in list(fields.items())[:64]:
-        name = str(key)[:80]
+        name = str(key).replace("\\r", " ").replace("\\n", " ")[:80]
         safe[name] = "[REDACTED]" if _SENSITIVE_KEYS.search(name) else _redact_value(value, _depth)
     return safe
 
@@ -144,8 +144,8 @@ def emit_security_event(event: str, *, actor_id: str | None = None,
     payload = redact_event_fields(fields)
     payload.update({
         "event": event,
-        "actor_id": str(actor_id)[:128] if actor_id else None,
-        "workspace_id": str(workspace_id)[:128] if workspace_id else None,
+        "actor_id": _redact_value(str(actor_id)[:128]) if actor_id else None,
+        "workspace_id": _redact_value(str(workspace_id)[:128]) if workspace_id else None,
     })
     _LOG.warning("security_event %s", payload)
 
