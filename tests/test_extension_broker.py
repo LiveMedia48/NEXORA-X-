@@ -277,3 +277,27 @@ def test_hardware_approval_capability_rejects_viewer_identity(monkeypatch):
             granted_capabilities=["write:hardware"], owner_id=owner,
             workspace_id=workspace,
         )
+
+
+@pytest.mark.parametrize("payload", [
+    {"apiKey": "secret"},
+    {"api-key": "secret"},
+    {"nested": {"clientSecret": "secret"}},
+    {"items": [{"privateKey": "secret"}]},
+    {"Authorization": "Bearer secret"},
+])
+def test_secret_key_detection_is_case_and_separator_insensitive(payload):
+    from nexora.extensions.broker import _contains_secret_key
+
+    assert _contains_secret_key(payload) is True
+
+
+def test_secret_key_detection_allows_non_sensitive_metadata():
+    from nexora.extensions.broker import _contains_secret_key
+
+    assert _contains_secret_key({
+        "api_version": "v1",
+        "device_token_count": 12,
+        "display_name": "Mixer",
+        "nested": [{"channel": 4}],
+    }) is False
