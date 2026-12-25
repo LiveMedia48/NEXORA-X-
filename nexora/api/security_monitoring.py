@@ -124,6 +124,29 @@ def ingest_security_event(payload: SignedEvent, request: Request) -> dict:
         archive = {"status": "error"}
     return {"accepted": True, **result, "archive": archive, "archive_status": ledger.archive_status()}
 
+
+@router.get("/nodes")
+def list_security_nodes(request: Request) -> dict:
+    principal = _principal(request)
+    workspace_id = str(principal.get("workspace_id") or "default")
+    timeout = max(30, min(3600, int(os.getenv("NEXORA_NODE_HEARTBEAT_TIMEOUT_SECONDS", "90"))))
+    now = datetime.now(timezone.utc)
+    items = node_registry.list_nodes(workspace_id)
+    for item in items:
+        last_seen = item.get("last_seen_at")
+        if item.get("status") != "revoked":
+            try:
+                seen = datetime.fromisoformat(str(last_seen).replace("Z", "+00:00"))
+                age = max(0, int((now - seen.astimezone(timezone.utc)).total_seconds()))
+            except (ValueError, TypeError):
+                age = None
+            item["heartbeat_age_seconds"] = age
+            if age is None or age > timeout:
+                item["status"] = "offline"
+        else:
+            item["heartbeat_age_seconds"] = None
+    return {"count": len(items), "items": items, "heartbeat_timeout_seconds": timeout}
+
 @router.get("/events")
 def list_security_events(request: Request, node_id: str | None = None,
                          severity: str | None = None,
