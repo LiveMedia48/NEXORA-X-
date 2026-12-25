@@ -17,6 +17,7 @@ normal authentication, role and rate-limit middleware.
 - `GET /protocols`: provider-independent protocol family catalog.
 - `GET /devices`: locally persisted device profiles.
 - `POST /identify`: submit an observation and store its profile.
+- `POST /ai-analyze`: request a provider-backed AI hypothesis; it never changes a profile and excludes unique serial/MAC identifiers.
 - `POST /catalog`: register an unverified manufacturer/model entry with an official HTTPS source.
 - `GET /devices/{profile_id}/research-plan`: create official-source research queries.
 - `POST /driver-proposals`: create a non-executable adapter proposal.
@@ -27,7 +28,7 @@ normal authentication, role and rate-limit middleware.
 No model is inferred from a transport name, generic device description, or partial
 identifier. A profile remains `unknown` unless a candidate knowledge-base entry
 matches at high confidence and includes strong identity evidence. Confidence is
-not a probability of safety or compatibility. All evidence is retained with its
+not a probability of safety or compatibility. AI suggestions are explicitly unverified hypotheses and cannot be promoted to a verified identity automatically. All evidence is retained with its
 source and confidence.
 
 ## Safety boundary
