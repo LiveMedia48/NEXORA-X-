@@ -100,8 +100,10 @@ nexora-zero-trust list --tenant-id default
 nexora-zero-trust revoke --device-id workstation-01
 ```
 
-The CLI hashes the leaf certificate's DER encoding with SHA-256. Enroll only
-certificates issued by the CA configured at the mTLS gateway. Protect the policy
+The CLI hashes the leaf certificate's DER encoding with SHA-256 and records
+attempt, success, inventory-read and revocation events in the existing NEXORA
+audit log. Enroll only certificates issued by the CA configured at the mTLS
+gateway. Protect the policy
 database and its directory with OS-level permissions and backups. Never expose
 the CLI or its database to client computers. A dedicated remote control plane
 with strong administrator MFA and auditable approvals remains future work.
