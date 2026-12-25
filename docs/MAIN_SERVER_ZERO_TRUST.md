@@ -89,9 +89,22 @@ need service-to-service access. This is container-level segmentation, not a
 replacement for host firewalls, VLANs, cloud security groups, a separately
 isolated management plane, or an independent backup network. Docker host
 administrators remain inside the host trust boundary.
-Device enrollment/revocation remains an administrator-only operation
-and must be performed out of band until a dedicated protected control plane is
-implemented.
+Device enrollment/revocation remains an administrator-only operation and is
+provided as a local Main Server CLI rather than a remotely callable endpoint.
+Install the project, then run these commands from a trusted administrator
+session on the Main Server:
+
+```bash
+nexora-zero-trust enroll --device-id workstation-01 --tenant-id default --certificate /secure/path/workstation-01.pem
+nexora-zero-trust list --tenant-id default
+nexora-zero-trust revoke --device-id workstation-01
+```
+
+The CLI hashes the leaf certificate's DER encoding with SHA-256. Enroll only
+certificates issued by the CA configured at the mTLS gateway. Protect the policy
+database and its directory with OS-level permissions and backups. Never expose
+the CLI or its database to client computers. A dedicated remote control plane
+with strong administrator MFA and auditable approvals remains future work.
 
 ## Production deployment gates
 
