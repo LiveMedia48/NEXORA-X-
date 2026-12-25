@@ -82,7 +82,11 @@ class BackupEngine:
 
     def _read_manifest(self, backup_id: str) -> dict:
         path = self._manifest_path(backup_id)
+        if path.is_symlink() or not path.is_file():
+            raise ValueError("Backup manifest must be a regular file")
         data = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(data, dict) or not isinstance(data.get("files"), dict):
+            raise ValueError("Backup manifest structure is invalid")
         checksum = data.pop("manifest_auth", None)
         expected = self._manifest_auth(data)
         if not isinstance(checksum, str) or not hmac.compare_digest(checksum, expected):
@@ -273,6 +277,43 @@ class BackupEngine:
         finally:
             if staging.exists():
                 shutil.rmtree(staging, ignore_errors=True)
+
+    def restore_file(self, backup_id: str, logical_path: str, destination: str | Path, *,
+                     tenant_id: str, confirm_overwrite: bool = False) -> dict:
+        """Restore one file version after verifying the complete recovery point."""
+        manifest = self._read_manifest(backup_id)
+        if not hmac.compare_digest(manifest["tenant_id"], tenant_id):
+            raise PermissionError("Backup belongs to another tenant")
+        name = _safe_name(logical_path)
+        entry = manifest["files"].get(name)
+        if entry is None:
+            raise FileNotFoundError(f"File is not present in this recovery point: {name}")
+        self.verify_backup(backup_id, tenant_id=tenant_id)
+        target = Path(destination).expanduser().resolve()
+        if target == self.root or self.root in target.parents:
+            raise ValueError("Restore destination must be outside the backup repository")
+        if target.exists() and not confirm_overwrite:
+            raise FileExistsError("Restore destination exists; explicit overwrite confirmation required")
+        if target.exists() and not target.is_file():
+            raise ValueError("Single-file restore destination must be a file")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        digest = entry["sha256"]
+        payload = (self.objects / digest[:2] / digest[2:]).read_bytes()
+        content = self._decode_object(digest, payload)
+        if len(content) != entry["size"] or hashlib.sha256(content).hexdigest() != digest:
+            raise ValueError("Single-file restore integrity check failed")
+        temporary = target.with_name(f".{target.name}.restore-{uuid4().hex}")
+        try:
+            with temporary.open("xb") as handle:
+                handle.write(content)
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(temporary, target)
+        finally:
+            temporary.unlink(missing_ok=True)
+        return {"backup_id": backup_id, "tenant_id": tenant_id,
+                "file": name, "destination": str(target),
+                "integrity": "ok", "restored_bytes": len(content)}
 
     def list_backups(self, *, tenant_id: str | None = None) -> list[dict]:
         items = []
