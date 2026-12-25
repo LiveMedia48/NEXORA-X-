@@ -111,23 +111,30 @@ def build_argv(executable: str, arguments: Iterable[str]) -> list[str]:
     return result
 
 
-def redact_event_fields(fields: dict) -> dict:
-    """Return bounded, log-safe fields with credential-like keys redacted."""
+def _redact_value(value, depth: int = 0):
+    if depth > 4:
+        return "[TRUNCATED]"
+    if isinstance(value, dict):
+        return redact_event_fields(value, _depth=depth + 1)
+    if isinstance(value, (list, tuple)):
+        return [_redact_value(item, depth + 1) for item in list(value)[:64]]
+    if value is None or isinstance(value, (bool, int, float)):
+        return value
+    text = str(value).replace("\r", " ").replace("\n", " ")
+    return text[:512]
+
+
+def redact_event_fields(fields: dict, *, _depth: int = 0) -> dict:
+    """Return bounded, recursively log-safe fields with credentials redacted."""
     if not isinstance(fields, dict):
         raise TypeError("event fields must be a dictionary")
+    if _depth > 4:
+        return {"_truncated": True}
     safe = {}
     for key, value in list(fields.items())[:64]:
         name = str(key)[:80]
-        if _SENSITIVE_KEYS.search(name):
-            safe[name] = "[REDACTED]"
-            continue
-        if value is None or isinstance(value, (bool, int, float)):
-            safe[name] = value
-        else:
-            text = str(value).replace("\r", " ").replace("\n", " ")
-            safe[name] = text[:512]
+        safe[name] = "[REDACTED]" if _SENSITIVE_KEYS.search(name) else _redact_value(value, _depth)
     return safe
-
 
 def emit_security_event(event: str, *, actor_id: str | None = None,
                         workspace_id: str | None = None, **fields) -> None:
