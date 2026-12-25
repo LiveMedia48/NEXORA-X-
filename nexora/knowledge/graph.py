@@ -202,3 +202,45 @@ def delete_entity(entity_id: str, *, owner_id: str) -> bool:
                               required_tags=[_RELATION_TAG, f"owner:{owner}"])
     return bool(store.delete_note(target["note"]["id"],
                                   required_tags=[_ENTITY_TAG, f"owner:{owner}"]))
+
+
+def update_relation(relation_id: str, *, owner_id: str,
+                    predicate: str | None = None, confidence: float | None = None,
+                    evidence: list[str] | None = None) -> dict[str, Any] | None:
+    owner = _owner(owner_id)
+    for item in _notes(owner, _RELATION_TAG):
+        relation = item["payload"]
+        if relation.get("relation_id") != relation_id:
+            continue
+        if predicate is not None:
+            if not isinstance(predicate, str) or not predicate.strip() or len(predicate) > 120:
+                raise ValueError("predicate must contain 1 to 120 characters")
+            relation["predicate"] = predicate.strip().casefold()
+        if confidence is not None:
+            if isinstance(confidence, bool) or not isinstance(confidence, (int, float)) or not 0 <= confidence <= 1:
+                raise ValueError("confidence must be between 0 and 1")
+            relation["confidence"] = float(confidence)
+        if evidence is not None:
+            if not isinstance(evidence, list) or len(evidence) > 20 or any(
+                not isinstance(value, str) or not value.strip() or len(value) > 1000
+                for value in evidence
+            ):
+                raise ValueError("evidence must contain at most 20 non-empty strings of at most 1000 characters")
+            relation["evidence"] = evidence
+        relation["updated_at"] = datetime.now(timezone.utc).isoformat()
+        updated = store.update_note(item["note"]["id"],
+            required_tags=[_RELATION_TAG, f"owner:{owner}"],
+            title="Graph relation: " + relation["predicate"],
+            body=json.dumps(relation, ensure_ascii=False, allow_nan=False),
+            created_at=relation["updated_at"])
+        return relation if updated else None
+    return None
+
+
+def delete_relation(relation_id: str, *, owner_id: str) -> bool:
+    owner = _owner(owner_id)
+    for item in _notes(owner, _RELATION_TAG):
+        if item["payload"].get("relation_id") == relation_id:
+            return bool(store.delete_note(item["note"]["id"],
+                required_tags=[_RELATION_TAG, f"owner:{owner}"]))
+    return False
