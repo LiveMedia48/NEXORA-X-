@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from hashlib import sha256
+from uuid import uuid4
 from typing import Any
 
 _SCRIPT = """
@@ -35,6 +36,6 @@ class RedisRateLimiter:
         key = f"{self.prefix}:{digest}"
         result = self.client.eval(
             _SCRIPT, 1, key, window_seconds * 1000, limit,
-            self.client.client_id() if hasattr(self.client, "client_id") else digest + ":" + str(self.client.time()[1]),
+            uuid4().hex,
         )
         return int(result[0]) == 0
