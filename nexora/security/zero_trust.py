@@ -146,6 +146,53 @@ class ZeroTrustEngine:
             ).fetchone()
         return row is not None
 
+    def get_device_identity(self, cert_sha256: str) -> dict[str, str] | None:
+        """Resolve an enrolled certificate to its active device and tenant."""
+        try:
+            fingerprint = self.normalize_fingerprint(cert_sha256)
+        except ValueError:
+            return None
+        with self._lock, self._db() as db:
+            row = db.execute(
+                """SELECT device_id,tenant_id FROM zero_trust_devices
+                   WHERE cert_sha256=? AND enabled=1""",
+                (fingerprint,),
+            ).fetchone()
+        return dict(row) if row is not None else None
+
+    def bind_session(self, session_id: str, subject_id: str, tenant_id: str,
+                     device_id: str, expires_at: float) -> bool:
+        """Bind an existing identity-provider session to one enrolled device.
+
+        INSERT OR IGNORE makes first-use binding atomic across workers. A session
+        already bound to another device, or previously revoked, is never rebound.
+        """
+        if not all((session_id, subject_id, tenant_id, device_id)):
+            return False
+        if not isinstance(expires_at, (int, float)) or expires_at <= time.time():
+            return False
+        with self._lock, self._db() as db:
+            device = db.execute(
+                """SELECT 1 FROM zero_trust_devices
+                   WHERE device_id=? AND tenant_id=? AND enabled=1""",
+                (device_id, tenant_id),
+            ).fetchone()
+            if device is None:
+                return False
+            db.execute(
+                """INSERT OR IGNORE INTO zero_trust_sessions
+                   (session_id,subject_id,tenant_id,device_id,expires_at,revoked_at)
+                   VALUES(?,?,?,?,?,NULL)""",
+                (session_id, subject_id, tenant_id, device_id, float(expires_at)),
+            )
+            row = db.execute(
+                """SELECT 1 FROM zero_trust_sessions
+                   WHERE session_id=? AND subject_id=? AND tenant_id=? AND device_id=?
+                     AND expires_at>? AND revoked_at IS NULL""",
+                (session_id, subject_id, tenant_id, device_id, time.time()),
+            ).fetchone()
+        return row is not None
+
     def register_session(self, session_id: str, subject_id: str, tenant_id: str,
                          device_id: str, expires_at: float) -> None:
         if not all((session_id, subject_id, tenant_id, device_id)):
