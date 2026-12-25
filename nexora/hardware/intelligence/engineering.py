@@ -33,7 +33,7 @@ def create_driver_proposal(profile: dict[str, Any], protocol: str,
             'class ProposedAdapter:\n'
             '    """Untrusted starter: implement vendor-specific protocol after review."""\n'
             '    def identify(self, transport):\n'
-            '        raise NotImplementedError("Implement from verified vendor documentation")\n'
+            '        raise RuntimeError("Proposal is inert until a reviewed vendor implementation is supplied")\n'
         ),
         "note": "No driver was installed, imported or executed.",
     }
