@@ -52,12 +52,19 @@ def validate_grants(manifest_capabilities: list[str], grants: list[str] | None,
 
 
 def _contains_secret_key(value: Any) -> bool:
-    sensitive = ("password", "passphrase", "secret", "token", "credential",
-                 "authorization", "api_key", "private_key", "access_key", "client_secret")
+    """Reject credential-like keys regardless of snake/camel/kebab casing."""
+    sensitive = (
+        "password", "passphrase", "secret", "token", "credential",
+        "authorization", "apikey", "privatekey", "accesskey", "clientsecret",
+    )
     if isinstance(value, dict):
-        return any(any(part in str(key).casefold() for part in sensitive)
-                   or _contains_secret_key(nested) for key, nested in value.items())
-    if isinstance(value, list):
+        for key, nested in value.items():
+            normalized = re.sub(r"[^a-z0-9]", "", str(key).casefold())
+            if any(part in normalized for part in sensitive):
+                return True
+            if _contains_secret_key(nested):
+                return True
+    elif isinstance(value, list):
         return any(_contains_secret_key(item) for item in value)
     return False
 
