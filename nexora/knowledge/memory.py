@@ -88,6 +88,15 @@ def remember(content: str, *, owner_id: str, title: str = "Memory",
         except (ValueError, TypeError, KeyError):
             continue
         if payload.get("content_hash") == digest or hashlib.sha256(" ".join(str(payload.get("content", "")).casefold().split()).encode("utf-8")).hexdigest() == digest:
+            if vector is not None:
+                from nexora.knowledge.vector import add_document
+                try:
+                    add_document(f"memory-{note['id']}", clean, vector, owner_id=owner,
+                                 index_name="memory", metadata={"memory_id": note["id"]},
+                                 embedding_provider=embedding_provider, embedding_model=embedding_model)
+                except ValueError as exc:
+                    if "already exists" not in str(exc):
+                        raise
             return {**note, "deduplicated": True}
     now = datetime.now(timezone.utc).isoformat()
     body = json.dumps({"owner_id": owner, "content": clean, "metadata": safe_metadata,
