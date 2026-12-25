@@ -63,6 +63,13 @@ workspace/tenant equality, atomically binds the existing NEXORA bearer session
 to that device on first use, and evaluates device/session/role policy on every
 protected API request. A session cannot silently migrate to another device.
 Device revocation invalidates all policy sessions bound to that device.
+Sensitive administrator operations (user/role administration, workspace creation,
+AI provider probing, and model lifecycle changes) are classified as `manage`.
+The current middleware deliberately denies these actions until a separate,
+auditable approval workflow supplies a verified approval grant. This is
+fail-closed behavior, not an implemented approval UI/API; do not enable strict
+mode for an operational deployment that depends on these endpoints until that
+control plane has been delivered and qualified.
 
 Login/bootstrap and other explicitly public authentication endpoints remain
 available for the initial authentication flow. Protected API calls require a
