@@ -206,7 +206,7 @@ def discover_and_identify(scan_bluetooth: bool = False, probe_video: bool = Fals
                 ids={}
                 vid=item.get("vid",item.get("vendor_id"));pid=item.get("pid",item.get("product_id"))
                 if vid is not None and pid is not None: ids.update({"vid":vid,"pid":pid})
-                for key in ("port","index","usage_page","interface_number"):
+                for key in ("port","index","usage_page","interface_number","instance_hint"):
                     if item.get(key) is not None: ids[key]=item[key]
                 if item.get("address"):
                     import hashlib
