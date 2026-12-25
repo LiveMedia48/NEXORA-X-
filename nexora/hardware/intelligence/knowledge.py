@@ -114,6 +114,9 @@ class HardwareKnowledgeBase:
             if not row.get("manufacturer") or not row.get("model"):
                 raise ValueError("unknown profiles cannot be verified; add manufacturer/model evidence first")
             row["identification_status"] = "verified"
+            row["confidence"] = max(float(row.get("confidence", 0.0)), 0.95)
+            for evidence in row.get("evidence", []):
+                evidence["verified"] = True
             row.setdefault("verification", []).append({"operator": operator[:100],
                                                         "evidence_note": evidence_note[:1000]})
             self._persist()
