@@ -14,6 +14,10 @@ from nexora.hardware.drivers import DeviceConfig, HardwareError
 
 
 class AcmeRobotDriver:
+    API_VERSION = 1
+    VENDOR = "Acme Robotics"
+    MODEL_FAMILY = "XR-Series"
+
     def _call(self, device: DeviceConfig, operation: str, payload: dict | None = None):
         # Device endpoint is operator configuration, never supplied by an API caller.
         token_env = device.settings.get("token_env", "NEXORA_DEVICE_API_TOKEN")

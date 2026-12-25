@@ -921,28 +921,59 @@ class MidiDriver:
 
 
 class PluginDriver:
-    """Vendor drivers register via the nexora.hardware.drivers entry-point group."""
+    """Load reviewed vendor drivers through the nexora.hardware.drivers entry-point group.
+
+    Loading an entry point executes trusted package code. Install plugins only on a
+    dedicated hardware worker after package/source review and deployment verification.
+    """
+    API_VERSION = 1
+
     def __init__(self):
-        self._plugins=None
-        self._lock=threading.Lock()
+        self._plugins = None
+        self._lock = threading.Lock()
+
+    @classmethod
+    def _validate(cls, adapter):
+        for method in ("health", "capabilities", "execute"):
+            if not callable(getattr(adapter, method, None)):
+                raise HardwareError("Vendor plugin does not implement the hardware driver contract")
+        if getattr(adapter, "API_VERSION", None) != cls.API_VERSION:
+            raise HardwareError("Vendor plugin API version is incompatible")
+        for field_name in ("VENDOR", "MODEL_FAMILY"):
+            value = getattr(adapter, field_name, None)
+            if not isinstance(value, str) or not value.strip() or len(value) > 120:
+                raise HardwareError("Vendor plugin metadata is incomplete")
+        return adapter
+
     def _load(self):
         with self._lock:
             if self._plugins is None:
-                plugins={}
+                plugins = {}
                 for entry in importlib.metadata.entry_points(group="nexora.hardware.drivers"):
-                    if entry.name in plugins: raise HardwareError("Duplicate hardware driver plugin")
-                    factory=entry.load()
-                    plugins[entry.name]=factory()
-                self._plugins=plugins
+                    if entry.name in plugins:
+                        raise HardwareError("Duplicate hardware driver plugin")
+                    factory = entry.load()
+                    if not callable(factory):
+                        raise HardwareError("Vendor plugin entry point must expose a factory")
+                    plugins[entry.name] = self._validate(factory())
+                self._plugins = plugins
         return self._plugins
-    def _get(self,d):
-        name=str(d.settings.get("plugin",""))
-        plugins=self._load()
-        if name not in plugins: raise HardwareError("Configured vendor hardware plugin is not installed")
+
+    def _get(self, d):
+        name = str(d.settings.get("plugin", ""))
+        plugins = self._load()
+        if name not in plugins:
+            raise HardwareError("Configured vendor hardware plugin is not installed")
         return plugins[name]
-    def health(self,d): return self._get(d).health(d)
-    def capabilities(self,d): return self._get(d).capabilities(d)
-    def execute(self,d,operation,payload,approved): return self._get(d).execute(d,operation,payload,approved)
+
+    def health(self, d):
+        return self._get(d).health(d)
+
+    def capabilities(self, d):
+        return self._get(d).capabilities(d)
+
+    def execute(self, d, operation, payload, approved):
+        return self._get(d).execute(d, operation, payload, approved)
 
 
 from nexora.hardware.transports import (
