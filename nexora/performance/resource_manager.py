@@ -8,8 +8,11 @@ from __future__ import annotations
 
 import os
 import queue
+import threading
+import time
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass
-from typing import Generic, TypeVar
+from typing import Generic, Iterator, TypeVar
 
 
 @dataclass(frozen=True)
@@ -47,6 +50,39 @@ class ResourceSnapshot:
 
     def to_dict(self) -> dict[str, object]:
         return asdict(self)
+
+
+class ResourceCapacityExceeded(RuntimeError):
+    """Raised when the active resource profile has no available AI execution slot."""
+
+
+class AdaptiveAdmissionGate:
+    """Dynamically enforce a concurrency ceiling without cancelling active work."""
+
+    def __init__(self) -> None:
+        self._condition = threading.Condition()
+        self._active = 0
+
+    @contextmanager
+    def slot(self, capacity: int, timeout: float = 0.05) -> Iterator[None]:
+        if isinstance(capacity, bool) or not isinstance(capacity, int) or capacity < 1:
+            raise ValueError("capacity must be a positive integer")
+        if timeout < 0:
+            raise ValueError("timeout cannot be negative")
+        deadline = time.monotonic() + timeout
+        with self._condition:
+            while self._active >= capacity:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise ResourceCapacityExceeded("AI execution capacity is busy; retry shortly")
+                self._condition.wait(remaining)
+            self._active += 1
+        try:
+            yield
+        finally:
+            with self._condition:
+                self._active -= 1
+                self._condition.notify_all()
 
 
 T = TypeVar("T")
@@ -88,6 +124,7 @@ class ResourceManager:
         if profile_override is not None and profile_override not in PROFILES:
             raise ValueError(f"Unknown resource profile: {profile_override}")
         self._profile_override = profile_override
+        self._ai_gate = AdaptiveAdmissionGate()
 
     @staticmethod
     def _memory() -> tuple[int | None, int | None, float | None, bool]:
@@ -187,6 +224,13 @@ class ResourceManager:
                 raise ValueError("maximum must be a positive integer")
             limit = min(limit, maximum)
         return max(1, limit)
+
+    @contextmanager
+    def ai_slot(self, timeout: float = 0.05) -> Iterator[None]:
+        """Admit AI work under the current profile; active requests finish normally."""
+        capacity = self.profile().max_concurrent_ai
+        with self._ai_gate.slot(capacity, timeout):
+            yield
 
 
 resource_manager = ResourceManager()
