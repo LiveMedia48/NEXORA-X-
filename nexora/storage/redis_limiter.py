@@ -9,17 +9,17 @@ _SCRIPT = """
 local t = redis.call('TIME')
 local now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
 local window = tonumber(ARGV[1])
-local maximum = tonumber(ARGV[2])
-local member = ARGV[3]
+local member = ARGV[2]
+local maximum = tonumber(ARGV[3])
 redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', now - window)
 local count = redis.call('ZCARD', KEYS[1])
 if count >= maximum then
   redis.call('PEXPIRE', KEYS[1], window)
-  return {1, count, now}
+  return 1
 end
 redis.call('ZADD', KEYS[1], now, member)
 redis.call('PEXPIRE', KEYS[1], window)
-return {0, count + 1, now}
+return 0
 """
 
 
@@ -35,7 +35,7 @@ class RedisRateLimiter:
         digest = sha256(identity.encode("utf-8")).hexdigest()
         key = f"{self.prefix}:{digest}"
         result = self.client.eval(
-            _SCRIPT, 1, key, window_seconds * 1000, limit,
-            uuid4().hex,
+            _SCRIPT, 1, key, window_seconds * 1000, uuid4().hex,
+            limit,
         )
-        return int(result[0]) == 0
+        return int(result) == 0
