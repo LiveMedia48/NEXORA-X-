@@ -1,6 +1,7 @@
 """Tenant-scoped node registry. Raw node credentials are never persisted."""
 from __future__ import annotations
 import hashlib, hmac, json, secrets, threading
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -28,9 +29,17 @@ class NodeRegistry:
               memory_percent REAL, storage_free_bytes INTEGER, network_rx_bytes INTEGER,
               network_tx_bytes INTEGER)""")
             db.execute("CREATE INDEX IF NOT EXISTS idx_distributed_nodes_workspace ON distributed_nodes(workspace_id,status,last_seen_at)")
+    @contextmanager
     def _db(self):
-        db=connect(self.path,uri=self._uri,check_same_thread=False,timeout=10); db.row_factory=sqlite3.Row
-        db.execute("PRAGMA foreign_keys=ON"); db.execute("PRAGMA busy_timeout=10000"); return db
+        db=connect(self.path,uri=self._uri,check_same_thread=False,timeout=10)
+        db.row_factory=sqlite3.Row
+        db.execute("PRAGMA foreign_keys=ON")
+        db.execute("PRAGMA busy_timeout=10000")
+        try:
+            with db:
+                yield db
+        finally:
+            db.close()
     @staticmethod
     def _now(): return datetime.now(timezone.utc).isoformat()
     @staticmethod
