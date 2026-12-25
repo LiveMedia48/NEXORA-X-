@@ -34,9 +34,9 @@ def test_nonideal_photonics_conserves_or_loses_power_only():
  assert r["insertion_loss_mw"] >= 0
 def test_state_space_deterministic_and_step_refinement():
  from nexora.simulation.state_space import simulate_state_space
- kwargs=dict(A=[[-1.0]],B=[[0.0]],C=[[1.0]],D=[[0.0]],initial_state=[1.0],input_vector=[0.0],steps=100)
- coarse=simulate_state_space(**kwargs,dt=.01)
+ kwargs=dict(A=[[-1.0]],B=[[0.0]],C=[[1.0]],D=[[0.0]],initial_state=[1.0],input_vector=[0.0])
+ coarse=simulate_state_space(**kwargs,dt=.01,steps=100)
  fine=simulate_state_space(**kwargs,dt=.005,steps=200)
  exact=math.exp(-1.0)
  assert abs(fine["final_state"][0]-exact) < abs(coarse["final_state"][0]-exact)
- assert simulate_state_space(**kwargs,dt=.01)==coarse
+ assert simulate_state_space(**kwargs,dt=.01,steps=100)==coarse
