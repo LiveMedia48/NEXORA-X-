@@ -38,6 +38,24 @@ def _safe_metadata(metadata: dict[str, Any]) -> dict[str, Any]:
     return metadata
 
 
+def _owner_notes(owner: str):
+    """Stream only this owner's vector notes in bounded keyset-paginated batches."""
+    required = [_TAG, f"owner:{owner}"]
+    if not hasattr(store, "list_notes_by_tags"):
+        yield from (note for note in store.list_notes()
+                    if set(required).issubset(set(note.get("tags", []))))
+        return
+    before_id = None
+    while True:
+        batch = store.list_notes_by_tags(required, limit=1000, before_id=before_id)
+        if not batch:
+            break
+        yield from batch
+        before_id = min(int(item["id"]) for item in batch)
+        if len(batch) < 1000:
+            break
+
+
 def _vector(value: list[float], *, expected_dimensions: int | None = None) -> list[float]:
     if not isinstance(value, list) or not 1 <= len(value) <= _MAX_DIMENSIONS:
         raise ValueError("vector must contain 1 to 4096 numeric dimensions")
@@ -83,7 +101,7 @@ def add_document(document_id: str, content: str, vector: list[float], *,
             content=content.strip(), vector=values, metadata=metadata,
             embedding_provider=embedding_provider, embedding_model=embedding_model,
         )
-    for note in (store.list_notes_by_tags([_TAG, f"owner:{owner}"], limit=50000) if hasattr(store, "list_notes_by_tags") else store.list_notes()):
+    for note in _owner_notes(owner):
         if _TAG not in note.get("tags", []) or f"owner:{owner}" not in note.get("tags", []):
             continue
         try:
@@ -133,7 +151,7 @@ def search(query_vector: list[float], *, owner_id: str, index_name: str = "defau
 
     candidates = []
     dimensions = None
-    for note in (store.list_notes_by_tags([_TAG, f"owner:{owner}"], limit=50000) if hasattr(store, "list_notes_by_tags") else store.list_notes()):
+    for note in _owner_notes(owner):
         tags = note.get("tags", [])
         if _TAG not in tags or f"owner:{owner}" not in tags:
             continue
@@ -192,7 +210,7 @@ def index_info(*, owner_id: str, index_name: str = "default",
     embedding_models: set[tuple[str, str]] = set()
     count = 0
     has_unlabelled = False
-    for note in (store.list_notes_by_tags([_TAG, f"owner:{owner}"], limit=50000) if hasattr(store, "list_notes_by_tags") else store.list_notes()):
+    for note in _owner_notes(owner):
         tags = note.get("tags", [])
         if _TAG not in tags or f"owner:{owner}" not in tags:
             continue
@@ -235,8 +253,7 @@ def delete_document(document_id: str, *, owner_id: str, index_name: str = "defau
             embedding_provider=embedding_provider, embedding_model=embedding_model)
     if backend != "sqlite":
         raise ValueError("NEXORA_VECTOR_BACKEND must be sqlite or qdrant")
-    notes = (store.list_notes_by_tags([_TAG, f"owner:{owner}"], limit=50000)
-             if hasattr(store, "list_notes_by_tags") else store.list_notes())
+    notes = _owner_notes(owner)
     removed = False
     for note in notes:
         try:
