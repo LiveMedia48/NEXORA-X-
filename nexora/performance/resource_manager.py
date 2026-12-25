@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import os
 import queue
-import threading
 from dataclasses import asdict, dataclass
 from typing import Generic, TypeVar
 
@@ -178,6 +177,16 @@ class ResourceManager:
 
     def budgets(self, name: str | None = None) -> dict[str, object]:
         return asdict(self.profile(name))
+
+    def worker_limit(self, maximum: int | None = None) -> int:
+        """Return a safe worker count bounded by both host CPUs and profile policy."""
+        snapshot = self.snapshot()
+        limit = min(snapshot.cpu_count, self.profile(snapshot.profile).max_workers)
+        if maximum is not None:
+            if isinstance(maximum, bool) or not isinstance(maximum, int) or maximum < 1:
+                raise ValueError("maximum must be a positive integer")
+            limit = min(limit, maximum)
+        return max(1, limit)
 
 
 resource_manager = ResourceManager()
