@@ -6,7 +6,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.x509.oid import NameOID
 
 from nexora.security.zero_trust import ZeroTrustEngine
-from nexora.security.zero_trust_admin import certificate_fingerprint, main
+from nexora.security.zero_trust_admin import audit_log, certificate_fingerprint, main
 
 
 def make_certificate(path):
@@ -35,7 +35,9 @@ def test_certificate_fingerprint_matches_x509_sha256(tmp_path):
     ).hex()
 
 
-def test_local_admin_cli_enroll_list_and_revoke(tmp_path, capsys):
+def test_local_admin_cli_enroll_list_and_revoke(tmp_path, capsys, monkeypatch):
+    events = []
+    monkeypatch.setattr(audit_log, "record", lambda actor, action, resource, outcome="success", details=None: events.append((action, outcome)))
     certificate_path = tmp_path / "device.pem"
     make_certificate(certificate_path)
     database = str(tmp_path / "policy.db")
@@ -56,3 +58,10 @@ def test_local_admin_cli_enroll_list_and_revoke(tmp_path, capsys):
     assert main(["revoke", "--device-id", "host-01", "--database", database]) == 0
     assert '"status": "revoked"' in capsys.readouterr().out
     assert engine.get_device_identity(certificate_fingerprint(str(certificate_path))) is None
+    assert [action for action, _ in events] == [
+        "zero_trust_device_enrollment_attempted",
+        "zero_trust_device_enrolled",
+        "zero_trust_device_inventory_read",
+        "zero_trust_device_revocation_attempted",
+        "zero_trust_device_revoked",
+    ]
