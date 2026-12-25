@@ -23,7 +23,7 @@ from nexora.security.vault import load_vault_secrets
 load_vault_secrets(settings)
 from nexora.technology_catalog import list_capabilities
 from nexora.storage.sqlite import store
-from nexora.agents.runtime import queue_store
+from nexora.agents.runtime import queue_store, agent_runtime
 from nexora.security.identity import identity_store
 from nexora.storage.tenancy import set_current_workspace, reset_current_workspace
 
@@ -111,8 +111,18 @@ def _client_ip(request: Request) -> str:
         index -= 1
     return hops[index]
 
+def _is_loopback_client(address: str) -> bool:
+    """Allow unauthenticated development access only from loopback peers."""
+    if address == "testclient":
+        return True
+    try:
+        return ipaddress.ip_address(address).is_loopback
+    except ValueError:
+        return False
+
 
 def _security_headers(response):
+    response.headers["X-NEXORA-API-Version"] = "v1"
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "no-referrer"
@@ -282,8 +292,15 @@ async def protect_api(request: Request, call_next):
                     status_code=401, content={"detail": "Valid bearer token required"},
                     headers={"WWW-Authenticate": "Bearer"}))
             else:
-                # Development mode is intended for localhost; keep the original
-                # unauthenticated developer workflow while production is protected.
+                # Non-production mode must not grant remote peers implicit admin access.
+                if not _is_loopback_client(client_ip):
+                    request_metrics.observe(request.method, "__development_remote_denied__", 401,
+                                            time.perf_counter() - started)
+                    return _security_headers(JSONResponse(
+                        status_code=401,
+                        content={"detail": "Bearer token required for non-local development access"},
+                        headers={"WWW-Authenticate": "Bearer"},
+                    ))
                 principal = {"user_id": "developer", "email": "local", "role": "admin",
                              "auth_type": "development"}
 
@@ -354,6 +371,71 @@ def readiness() -> JSONResponse:
 def capabilities() -> dict[str, object]:
     items = list_capabilities()
     return {"count": len(items), "items": items}
+
+@app.get("/api/v1/system/status", tags=["system"])
+def system_status(request: Request) -> dict[str, object]:
+    """Return observed subsystem configuration and sanitized job progress."""
+    from nexora.ai.governance import provider_registry
+    from nexora.agents.permissions import default_permissions
+    from nexora.hardware.drivers import device_status
+    from nexora.integrations.bridges import bridge_status
+    from nexora.integrations.registry import integration_registry
+
+    principal = getattr(request.state, "principal", {})
+    workspace_id = str(principal.get("workspace_id", "default"))
+    providers = provider_registry()
+    bridges = bridge_status()
+    try:
+        devices = [item for item in device_status() if item.get("workspace_id", "default") == workspace_id]
+        hardware_error = None
+    except (ValueError, RuntimeError):
+        devices = []
+        hardware_error = "Hardware configuration is invalid"
+
+    terminal_states = {"completed", "failed", "cancelled", "lease_lost"}
+    task_items = []
+    for task in agent_runtime.list(limit=20):
+        terminal = task.status in terminal_states
+        task_items.append({
+            "task_id": task.task_id, "agent_name": task.agent_name, "tool_name": task.tool_name,
+            "status": task.status, "created_at": task.created_at, "attempts": task.attempts,
+            "max_attempts": task.max_attempts,
+            "progress_percent": 100 if terminal else (0 if task.status == "queued" else None),
+        })
+
+    workflow_items = []
+    for workflow in store.list_workflows(limit=20):
+        steps = workflow.get("steps") or []
+        results = workflow.get("results") or []
+        total_steps = len(steps)
+        completed_steps = sum(1 for item in results if item.get("status") == "completed")
+        progress = round(completed_steps * 100 / total_steps) if total_steps else (100 if workflow.get("status") == "completed" else None)
+        workflow_items.append({
+            "workflow_id": workflow.get("workflow_id"), "agent_name": workflow.get("agent_name"),
+            "status": workflow.get("status"), "created_at": workflow.get("created_at"),
+            "completed_steps": completed_steps, "total_steps": total_steps, "progress_percent": progress,
+        })
+
+    catalog = list_capabilities()
+    permissions = default_permissions.list_permissions()
+    return {
+        "api_version": "v1",
+        "observed_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "modules": {
+            "ai": {"status": "configured" if any(x.get("configured") for x in providers) else "not_configured",
+                   "configured_provider_count": sum(1 for x in providers if x.get("configured")), "providers": providers},
+            "agents": {"status": "available", "available_tool_count": len(permissions),
+                       "queue_backend": "postgres" if queue_store is not None else "sqlite"},
+            "hardware": {"status": "configuration_error" if hardware_error else ("configured" if devices else "not_configured"),
+                         "configured_device_count": len(devices), "connection_checks_performed": False,
+                         "error": hardware_error, "devices": devices},
+            "research": {"status": "available", "capability_count": len(catalog)},
+            "integrations": {"status": "configured" if any(x.get("configured") for x in bridges) else "not_configured",
+                             "registry": integration_registry.list(), "bridges": bridges},
+        },
+        "jobs": {"tasks": {"count": len(task_items), "items": task_items},
+                 "workflows": {"count": len(workflow_items), "items": workflow_items}},
+    }
 
 
 @app.get("/dashboard", include_in_schema=False)
