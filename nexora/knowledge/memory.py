@@ -138,6 +138,20 @@ def update_memory(memory_id: int, content: str, *, owner_id: str,
         safe_metadata = _metadata(previous.get("metadata", {}) if metadata is None else metadata)
         clean = content.strip()
         digest = hashlib.sha256(" ".join(clean.casefold().split()).encode("utf-8")).hexdigest()
+        for other in _notes(owner):
+            if int(other["id"]) == int(memory_id):
+                continue
+            try:
+                other_payload = json.loads(other["body"])
+            except (ValueError, TypeError):
+                continue
+            other_digest = other_payload.get("content_hash") or hashlib.sha256(
+                " ".join(str(other_payload.get("content", "")).casefold().split()).encode("utf-8")
+            ).hexdigest()
+            if other_digest == digest:
+                raise ValueError("Another memory with the same normalized content already exists")
+        if title is not None and (not isinstance(title, str) or not title.strip() or len(title) > 200):
+            raise ValueError("title must contain 1 to 200 characters")
         body = json.dumps({"owner_id": owner, "content": clean, "metadata": safe_metadata,
                            "content_hash": digest}, ensure_ascii=False, allow_nan=False)
         updated = store.update_note(int(memory_id), required_tags=[_TAG, f"owner:{owner}"],
