@@ -66,12 +66,14 @@ class PostgresQueueStore:
                         attempts SMALLINT NOT NULL DEFAULT 0 CHECK (attempts >= 0),
                         max_attempts SMALLINT NOT NULL DEFAULT 3 CHECK (max_attempts BETWEEN 1 AND 10),
                         worker_id VARCHAR(128),
-                        lease_expires_at TIMESTAMPTZ
+                        lease_expires_at TIMESTAMPTZ,
+                        available_at TIMESTAMPTZ NOT NULL DEFAULT now()
                     )
                 """)
+                connection.execute("ALTER TABLE nexora_agent_tasks ADD COLUMN IF NOT EXISTS available_at TIMESTAMPTZ NOT NULL DEFAULT now()")
                 connection.execute("""
                     CREATE INDEX IF NOT EXISTS idx_nexora_queue_claim
-                    ON nexora_agent_tasks(workspace_id,status,created_at,task_id)
+                    ON nexora_agent_tasks(workspace_id,status,available_at,created_at,task_id)
                 """)
                 connection.execute("""
                     CREATE INDEX IF NOT EXISTS idx_nexora_queue_lease
@@ -107,11 +109,11 @@ class PostgresQueueStore:
             connection.execute("""
                 INSERT INTO nexora_agent_tasks
                     (task_id,workspace_id,agent_name,tool_name,input_json,status,
-                     created_at,updated_at,max_attempts)
-                VALUES (%s,%s,%s,%s,%s,'queued',%s,%s,%s)
+                     created_at,updated_at,max_attempts,available_at)
+                VALUES (%s,%s,%s,%s,%s,'queued',%s,%s,%s,%s)
             """, (
                 task["task_id"], get_current_workspace(), task["agent_name"],
-                task["tool_name"], Jsonb(task["input_data"]), created, now, max_attempts,
+                task["tool_name"], Jsonb(task["input_data"]), created, now, max_attempts, now,
             ))
         queued = dict(task)
         queued.update(status="queued", attempts=0, max_attempts=max_attempts,
@@ -130,15 +132,17 @@ class PostgresQueueStore:
                 SET status=CASE WHEN attempts >= max_attempts THEN 'failed' ELSE 'queued' END,
                     error=CASE WHEN attempts >= max_attempts
                         THEN 'Worker lease expired after maximum attempts' ELSE NULL END,
+                    available_at=CASE WHEN attempts >= max_attempts THEN available_at
+                        ELSE %s + make_interval(secs => LEAST(300, (2 ^ LEAST(attempts,8))::int)) END,
                     worker_id=NULL, lease_expires_at=NULL, updated_at=%s
                 WHERE workspace_id=%s AND status='running'
                   AND lease_expires_at IS NOT NULL AND lease_expires_at <= %s
-            """, (now, workspace, now))
+            """, (now, now, workspace, now))
             row = connection.execute("""
                 WITH candidate AS (
                     SELECT task_id FROM nexora_agent_tasks
-                    WHERE workspace_id=%s AND status='queued'
-                    ORDER BY created_at,task_id
+                    WHERE workspace_id=%s AND status='queued' AND available_at <= %s
+                    ORDER BY available_at,created_at,task_id
                     FOR UPDATE SKIP LOCKED
                     LIMIT 1
                 )
@@ -148,7 +152,7 @@ class PostgresQueueStore:
                 FROM candidate
                 WHERE task.task_id=candidate.task_id
                 RETURNING task.*
-            """, (workspace, worker_id, now + timedelta(seconds=lease_seconds), now)).fetchone()
+            """, (workspace, now, worker_id, now + timedelta(seconds=lease_seconds), now)).fetchone()
         return self._record(row) if row else None
 
     def finish_queued_task(self, task_id: str, worker_id: str, status: str,
@@ -177,7 +181,7 @@ class PostgresQueueStore:
                     error='Cancelled by user',updated_at=%s
                 WHERE task_id=%s AND workspace_id=%s AND status='queued'
                 RETURNING task_id
-            """, (datetime.now(timezone.utc), task_id, get_current_workspace())).fetchone()
+            """, (datetime.now(timezone.utc), datetime.now(timezone.utc), task_id, get_current_workspace())).fetchone()
         return row is not None
 
     def retry_task(self, task_id: str) -> bool:
@@ -185,10 +189,27 @@ class PostgresQueueStore:
         with self._connect() as connection:
             row = connection.execute("""
                 UPDATE nexora_agent_tasks SET status='queued',result_json=NULL,error=NULL,
-                    attempts=0,worker_id=NULL,lease_expires_at=NULL,updated_at=%s
+                    attempts=0,worker_id=NULL,lease_expires_at=NULL,available_at=%s,updated_at=%s
                 WHERE task_id=%s AND workspace_id=%s AND status='failed'
                 RETURNING task_id
             """, (datetime.now(timezone.utc), task_id, get_current_workspace())).fetchone()
+        return row is not None
+
+    def renew_lease(self, task_id: str, worker_id: str, lease_seconds: int = 60) -> bool:
+        """Extend a live lease; a worker that lost ownership cannot renew it."""
+        if not worker_id or len(worker_id) > 128 or not 1 <= lease_seconds <= 3600:
+            raise ValueError("worker_id and a lease between 1 and 3600 seconds are required")
+        self._ensure_schema()
+        now = datetime.now(timezone.utc)
+        with self._connect() as connection:
+            row = connection.execute("""
+                UPDATE nexora_agent_tasks
+                SET lease_expires_at=%s,updated_at=%s
+                WHERE task_id=%s AND workspace_id=%s AND status='running'
+                  AND worker_id=%s AND lease_expires_at>%s
+                RETURNING task_id
+            """, (now + timedelta(seconds=lease_seconds), now, task_id,
+                  get_current_workspace(), worker_id, now)).fetchone()
         return row is not None
 
     def recover_interrupted_tasks(self) -> int:
@@ -198,10 +219,10 @@ class PostgresQueueStore:
             rows = connection.execute("""
                 UPDATE nexora_agent_tasks SET status='queued',worker_id=NULL,
                     lease_expires_at=NULL,updated_at=%s
-                WHERE status='running' AND lease_expires_at IS NOT NULL
+                WHERE workspace_id=%s AND status='running' AND lease_expires_at IS NOT NULL
                   AND lease_expires_at<=%s AND attempts<max_attempts
                 RETURNING task_id
-            """, (now, now)).fetchall()
+            """, (now, get_current_workspace(), now)).fetchall()
         return len(rows)
 
     def get_task(self, task_id: str) -> dict[str, Any] | None:
