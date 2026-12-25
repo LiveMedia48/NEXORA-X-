@@ -209,6 +209,14 @@ def _windows_pnp_devices() -> tuple[list[dict[str, Any]],list[dict[str, Any]]]:
     return usb,pci
 
 
+def _mac_numeric_id(value: Any) -> str | None:
+    raw=str(value or "").strip()
+    match=re.search(r"0x([0-9a-fA-F]{4,8})",raw)
+    if match: return "0x"+match.group(1).lower()
+    if re.fullmatch(r"[0-9a-fA-F]{4,8}",raw): return "0x"+raw.lower()
+    return None
+
+
 def _mac_usb_pci() -> tuple[list[dict[str, Any]],list[dict[str, Any]]]:
     try:
         done=subprocess.run(["/usr/sbin/system_profiler","SPUSBDataType","SPPCIDataType","-json"],
@@ -223,9 +231,14 @@ def _mac_usb_pci() -> tuple[list[dict[str, Any]],list[dict[str, Any]]]:
             vendor=node.get("vendor_id") or node.get("vendorID")
             product=node.get("product_id") or node.get("device_id") or node.get("deviceID")
             if vendor is not None and product is not None:
-                row={"vendor_id":str(vendor)[:80],"product_id" if kind=="usb" else "device_id":str(product)[:80],
-                     "product":str(name)[:160] if name else None,"manufacturer":str(node.get("manufacturer") or "")[:120] or None,
-                     "transport_hint":kind}
+                vendor_id=_mac_numeric_id(vendor); product_id=_mac_numeric_id(product)
+                row={"product":str(name)[:160] if name else None,
+                     "manufacturer":str(node.get("manufacturer") or "")[:120] or None,
+                     "transport_hint":kind,
+                     "instance_hint":hashlib.sha256(str(node.get("location_id") or (name,vendor,product)).encode()).hexdigest()[:20]}
+                if vendor_id and product_id:
+                    row["vendor_id"]=vendor_id
+                    row["product_id" if kind=="usb" else "device_id"]=product_id
                 (usb if kind=="usb" else pci).append(row)
             for key,value in node.items():
                 if key=="_items" or isinstance(value,(dict,list)): walk(value,kind)

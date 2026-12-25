@@ -76,3 +76,19 @@ def test_windows_pnp_parser_hashes_instance_ids_and_extracts_usb_pci(monkeypatch
     assert usb[0]["vendor_id"]=="0x1234" and usb[0]["product_id"]=="0x5678"
     assert pci[0]["vendor_id"]=="0x8086" and pci[0]["device_id"]=="0x1234"
     assert "SERIAL123" not in str(usb) and "INSTANCE" not in str(pci)
+
+
+def test_macos_system_profiler_ids_are_normalized_and_serials_are_not_exported(monkeypatch):
+    import json
+    from types import SimpleNamespace
+    payload={"SPUSBDataType":[{"_name":"USB Bus","_items":[
+        {"_name":"Example Sensor","manufacturer":"Example","vendor_id":"Example Inc. (0x1234)",
+         "product_id":"Sensor (0x5678)","serial_num":"PRIVATE-SERIAL","location_id":"0x001"}]}],
+        "SPPCIDataType":[{"_name":"PCI Bus","_items":[
+        {"_name":"Example PCI","manufacturer":"Example","vendor_id":"Intel","device_id":"Accelerator",
+         "serial_num":"PRIVATE-PCI","location_id":"0x002"}]}]}
+    monkeypatch.setattr(discovery.subprocess,"run",lambda *a,**k:SimpleNamespace(returncode=0,stdout=json.dumps(payload)))
+    usb,pci=discovery._mac_usb_pci()
+    assert usb[0]["vendor_id"]=="0x1234" and usb[0]["product_id"]=="0x5678"
+    assert "vendor_id" not in pci[0] and "device_id" not in pci[0]
+    assert "PRIVATE-SERIAL" not in str(usb) and "PRIVATE-PCI" not in str(pci)
