@@ -140,7 +140,10 @@ class RemoteAuditLedger:
             last = db.execute("""SELECT event_hash FROM remote_security_events
                 WHERE workspace_id=? ORDER BY row_id DESC LIMIT 1""", (workspace_id,)).fetchone()
             previous_hash = last["event_hash"] if last else _ZERO_HASH
-            event_hash = hashlib.sha256(previous_hash.encode("ascii") + payload).hexdigest()
+            chain_payload = canonical_json({"workspace_id":workspace_id,"node_id":node_id,
+                "event_id":event_id,"sequence":sequence,"received_at":received_at,
+                "event":event})
+            event_hash = hashlib.sha256(previous_hash.encode("ascii") + chain_payload).hexdigest()
             received_at = datetime.now(timezone.utc).isoformat()
             db.execute("""INSERT INTO remote_security_events
                 (workspace_id,node_id,event_id,sequence,occurred_at,received_at,severity,
@@ -179,12 +182,15 @@ class RemoteAuditLedger:
         previous = _ZERO_HASH
         count = 0
         with self._db() as db:
-            rows = db.execute("""SELECT payload_json,previous_hash,event_hash
+            rows = db.execute("""SELECT workspace_id,node_id,event_id,sequence,received_at,payload_json,previous_hash,event_hash
                 FROM remote_security_events WHERE workspace_id=? ORDER BY row_id""",
                 (workspace_id,)).fetchall()
         for row in rows:
-            payload = row["payload_json"].encode("utf-8")
-            expected = hashlib.sha256(previous.encode("ascii") + payload).hexdigest()
+            chain_payload = canonical_json({"workspace_id":row["workspace_id"],
+                "node_id":row["node_id"],"event_id":row["event_id"],
+                "sequence":row["sequence"],"received_at":row["received_at"],
+                "event":json.loads(row["payload_json"])})
+            expected = hashlib.sha256(previous.encode("ascii") + chain_payload).hexdigest()
             if not hmac.compare_digest(row["previous_hash"], previous) or not hmac.compare_digest(row["event_hash"], expected):
                 return {"integrity": "failed", "verified_events": count}
             previous = expected
