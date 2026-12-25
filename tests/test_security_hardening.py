@@ -46,6 +46,8 @@ def test_path_resolution_rejects_traversal_and_absolute_paths(tmp_path):
     root.mkdir()
     assert resolve_under_root(root, "safe/file.txt") == root / "safe/file.txt"
     with pytest.raises(ValueError):
+        resolve_under_root(root, "")
+    with pytest.raises(ValueError):
         resolve_under_root(root, "../outside.txt")
     with pytest.raises(ValueError):
         resolve_under_root(root, str(tmp_path / "outside.txt"))
