@@ -35,7 +35,7 @@ a 32-byte hex-encoded private seed. In production, provision it from an HSM,
 KMS or independently administered secret store, not from client devices or
 the repository. Export signed checkpoints to a separate trust domain.
 
-An archive outbox is recorded for every event. This increment does not claim
+An archive outbox is recorded for every event and signed checkpoint. Configure\nNEXORA_AUDIT_ARCHIVE_URL and NEXORA_AUDIT_ARCHIVE_TOKEN to forward records\nover HTTPS; the sender uses an idempotency key and HMAC signature, disables\nredirects, and retains failed deliveries for retry. Protect the archive token\nas a write-only credential and provision the checkpoint seed separately.\nThis increment does not claim
 that remote immutable archival is already deployed. Configure a separately
 administered archive receiver/object store with write-only credentials,
 provider-enforced retention lock/Object Lock, independent encryption keys,
@@ -60,3 +60,14 @@ depend on installed providers, OS policy, sensor permissions and hardware.
 
 Tests here are simulation/unit tests, not an endpoint-security validation,
 mTLS gateway qualification, penetration test or WORM recovery drill.
+
+
+## Endpoint agent setup
+
+Install the package with its standard project dependencies, then configure
+NEXORA_SERVER_URL, NEXORA_NODE_TOKEN, NEXORA_CLIENT_CERT, NEXORA_CLIENT_KEY,
+NEXORA_CA_BUNDLE and NEXORA_SECURITY_SPOOL_KEY. The spool key must be a
+64-character hex encoding of 32 random bytes; provision it from the operating
+system secret store or TPM-backed mechanism rather than source control. Run
+nexora-security-agent as a dedicated least-privilege service account. The
+agent uses an encrypted SQLite spool and bounded retry backoff while offline.
