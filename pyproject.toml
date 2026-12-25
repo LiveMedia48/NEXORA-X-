@@ -32,6 +32,7 @@ nexora-load-test = "nexora.diagnostics.load_test:main"
 nexora-hardware-qualify = "nexora.hardware.qualification:main"
 nexora-hardware-discover = "nexora.hardware.discovery:main"
 nexora-security-agent = "nexora.distributed.security_agent_cli:main"
+nexora-audit-archive = "nexora.audit_archive.receiver:main"
 nexora-extension-run = "nexora.extensions.runtime:main"
 
 [project.optional-dependencies]
