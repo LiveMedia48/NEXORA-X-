@@ -70,3 +70,13 @@ def test_checkpoint_is_signed_and_queued_for_independent_archive(tmp_path, monke
     monkeypatch.delenv("NEXORA_AUDIT_ARCHIVE_URL", raising=False)
     monkeypatch.delenv("NEXORA_AUDIT_ARCHIVE_TOKEN", raising=False)
     assert ledger.flush_archive()["status"] == "not_configured"
+
+def test_event_id_reuse_with_different_payload_is_rejected(tmp_path):
+    ledger = RemoteAuditLedger(str(tmp_path / "audit.db"))
+    node_id = str(uuid4())
+    original = event(1)
+    ledger.append("tenant_a", node_id, original)
+    changed = dict(original)
+    changed["severity"] = "critical"
+    with pytest.raises(ValueError, match="different payload"):
+        ledger.append("tenant_a", node_id, changed)
