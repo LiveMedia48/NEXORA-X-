@@ -6,6 +6,7 @@ It intentionally exposes no network endpoint for device enrollment.
 from __future__ import annotations
 
 import argparse
+import getpass
 import json
 import sqlite3
 import sys
@@ -15,6 +16,7 @@ from cryptography import x509
 from cryptography.hazmat.primitives import hashes
 
 from nexora.config import settings
+from nexora.security.audit import audit_log
 from nexora.security.zero_trust import ZeroTrustEngine
 
 
@@ -69,7 +71,16 @@ def main(argv: list[str] | None = None) -> int:
             if not 1 <= len(args.device_id) <= 128 or not 1 <= len(args.tenant_id) <= 128:
                 parser.error("device-id and tenant-id must contain 1 to 128 characters")
             fingerprint = certificate_fingerprint(args.certificate)
+            actor = getpass.getuser()
+            audit_log.record(actor, "zero_trust_device_enrollment_attempted",
+                             args.device_id, outcome="attempted",
+                             details={"tenant_id": args.tenant_id,
+                                      "certificate_sha256": fingerprint})
             engine.register_device(args.device_id, args.tenant_id, fingerprint)
+            audit_log.record(actor, "zero_trust_device_enrolled", args.device_id,
+                             outcome="success",
+                             details={"tenant_id": args.tenant_id,
+                                      "certificate_sha256": fingerprint})
             print(json.dumps({
                 "status": "enrolled",
                 "device_id": args.device_id,
@@ -79,13 +90,24 @@ def main(argv: list[str] | None = None) -> int:
             return 0
 
         if args.command == "revoke":
+            actor = getpass.getuser()
+            audit_log.record(actor, "zero_trust_device_revocation_attempted",
+                             args.device_id, outcome="attempted")
             if not engine.revoke_device(args.device_id):
+                audit_log.record(actor, "zero_trust_device_revocation_not_found",
+                                 args.device_id, outcome="not_found")
                 print(json.dumps({"status": "not_found", "device_id": args.device_id}))
                 return 1
+            audit_log.record(actor, "zero_trust_device_revoked", args.device_id,
+                             outcome="success")
             print(json.dumps({"status": "revoked", "device_id": args.device_id}))
             return 0
 
-        print(json.dumps(engine.list_devices(args.tenant_id), sort_keys=True, default=str))
+        devices = engine.list_devices(args.tenant_id)
+        audit_log.record(getpass.getuser(), "zero_trust_device_inventory_read",
+                         args.tenant_id or "*", outcome="success",
+                         details={"count": len(devices)})
+        print(json.dumps(devices, sort_keys=True, default=str))
         return 0
     except (OSError, ValueError, PermissionError, sqlite3.IntegrityError) as exc:
         print(f"nexora-zero-trust: {exc}", file=sys.stderr)
