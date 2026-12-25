@@ -26,6 +26,7 @@ dependencies = [
 nexora-db = "nexora.storage.maintenance:main"
 nexora-db-encrypt = "nexora.storage.encryption:main"
 nexora-worker = "nexora.agents.worker:main"
+nexora-node = "nexora.distributed.client:main"
 nexora-reference-gateway = "nexora.integrations.reference_gateway:main"
 nexora-load-test = "nexora.diagnostics.load_test:main"
 nexora-hardware-qualify = "nexora.hardware.qualification:main"
