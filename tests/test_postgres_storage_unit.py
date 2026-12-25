@@ -37,7 +37,7 @@ def test_redis_limiter_hashes_identity_and_calls_atomic_script():
     client = FakeRedis()
     limiter = RedisRateLimiter(client)
     assert limiter.allow("203.0.113.7", limit=10)
-    assert client.args[0].startswith("\\nlocal t")
+    assert client.args[0].lstrip().startswith("local t")
     assert "203.0.113.7" not in client.args[2]
 
 
