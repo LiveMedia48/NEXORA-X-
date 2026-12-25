@@ -114,7 +114,11 @@ def ingest_security_event(payload: SignedEvent, request: Request) -> dict:
         result = ledger.append(workspace_id, node_id, event)
     except (ValueError, KeyError, TypeError, sqlite3.IntegrityError) as exc:
         raise HTTPException(409, "Duplicate sequence or invalid event") from exc
-    return {"accepted": True, **result, "archive_status": ledger.archive_status()}
+    try:
+        archive = ledger.flush_archive(limit=1)
+    except RuntimeError:
+        archive = {"status": "error"}
+    return {"accepted": True, **result, "archive": archive, "archive_status": ledger.archive_status()}
 
 @router.get("/events")
 def list_security_events(request: Request, node_id: str | None = None,
