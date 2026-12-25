@@ -41,6 +41,10 @@ def test_migrations_tenant_rls_and_transactional_record_lifecycle():
                         (workspace_id,namespace,record_id,payload)
                     VALUES (%s,%s,%s,%s)
                 """, (workspace_a, namespace, record_id, Jsonb({"bad": True})))
+        with pytest.raises(PermissionError):
+            store.rollback_latest()
+        assert store.rollback_latest(confirm_destructive=True) == 2
+        assert store.rollback_latest(confirm_destructive=True) == 1
     finally:
         store.close()
 
