@@ -38,6 +38,7 @@ services:
     build: .
     image: nexora-x:0.28.0
     container_name: nexora-reference-gateway
+    networks: [app_ingress]
     restart: unless-stopped
     command: ["nexora-reference-gateway"]
     environment:
