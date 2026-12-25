@@ -226,7 +226,7 @@ def research_source_detail(source_id: str, request: Request) -> dict:
 class VectorIngestTextInput(BaseModel):
     document_id: str = Field(min_length=1, max_length=160)
     content: str = Field(min_length=1, max_length=20000)
-    provider: str = Field(pattern="^(openai|ollama|gemini|openai-compatible)$")
+    provider: str = Field(pattern="^[a-z][a-z0-9_-]{1,63}$")
     model: str | None = Field(default=None, max_length=160)
     index_name: str = Field(default="default", min_length=1, max_length=80)
     metadata: dict[str, object] = Field(default_factory=dict)
