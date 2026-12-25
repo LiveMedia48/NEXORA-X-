@@ -9,14 +9,15 @@ import uuid
 class AuditLog:
     def record(self, actor: str, action: str, resource: str,
                outcome: str = "success", details: dict[str, Any] | None = None) -> dict[str, Any]:
+        from nexora.security.hardening import redact_event_fields
         event = {
             "event_id": str(uuid.uuid4()),
             "timestamp": datetime.now(timezone.utc).isoformat(),
-            "actor": actor,
-            "action": action,
-            "resource": resource,
-            "outcome": outcome,
-            "details": details or {},
+            "actor": str(actor)[:128],
+            "action": str(action)[:128],
+            "resource": str(resource)[:256],
+            "outcome": str(outcome)[:32],
+            "details": redact_event_fields(details or {}),
         }
         from nexora.storage.sqlite import store
         return store.create_audit_event(event)
