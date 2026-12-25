@@ -248,11 +248,12 @@ class DeviceConfig:
             port = channel
             commands = options.get("command_allowlist", [])
             if (not isinstance(commands, list) or not 1 <= len(commands) <= 64
-                    or any(not isinstance(x, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_.-]{0,47}", x) for x in commands)):
-                raise ValueError("Bluetooth RFCOMM command_allowlist must contain 1 to 64 identifiers")
+                    or any(not isinstance(x, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_.-]{0,47}", x) for x in commands)
+                    or len(commands) != len(set(commands))):
+                raise ValueError("Bluetooth RFCOMM command_allowlist must contain 1 to 64 unique identifiers")
             read_only = options.get("read_only_commands", [])
             if (not isinstance(read_only, list) or len(read_only) > 64
-                    or any(command not in commands for command in read_only)
+                    or any(not isinstance(command, str) or command not in commands for command in read_only)
                     or len(read_only) != len(set(read_only))):
                 raise ValueError("read_only_commands must be a unique subset of command_allowlist")
         if driver == "usb-hid":
