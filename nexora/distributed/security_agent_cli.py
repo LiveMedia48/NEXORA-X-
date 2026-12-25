@@ -16,7 +16,7 @@ def main() -> None:
     parser.add_argument("--interval", type=float, default=15.0)
     args = parser.parse_args()
     if not all((args.server,args.token,args.cert,args.key,args.spool_key)):
-        parser.error("Configure NEXORA_SERVER_URL, NEXORA_NODE_TOKEN, NEXORA_CLIENT_CERT and NEXORA_CLIENT_KEY")
+        parser.error("Configure NEXORA_SERVER_URL, NEXORA_NODE_TOKEN, NEXORA_CLIENT_CERT, NEXORA_CLIENT_KEY and NEXORA_SECURITY_SPOOL_KEY")
     try:
         spool_key = bytes.fromhex(args.spool_key)
     except ValueError:
