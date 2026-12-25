@@ -86,7 +86,7 @@ class ArchiveStore:
         for row in rows:
             chain_body=canonical_json({"workspace_id":row["workspace_id"],
                 "event_id":row["event_id"],"received_at":row["received_at"],
-                "record":__import__("json").loads(row["record_json"])})
+                "record":__import__("json").loads(row["record_json"])["record"]})
             expected=hashlib.sha256(previous.encode("ascii")+chain_body).hexdigest()
             if not hmac.compare_digest(previous,row["previous_hash"]) or not hmac.compare_digest(expected,row["record_hash"]):
                 return {"integrity":"failed","verified_records":count}
