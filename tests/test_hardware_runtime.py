@@ -1,6 +1,6 @@
 import pytest
 
-from nexora.hardware.drivers import DeviceConfig, HardwareError
+from nexora.hardware.drivers import DeviceConfig, HardwareError, PluginDriver
 from nexora.hardware.runtime import (
     DeviceRuntime, InterlockPolicy, RetryPolicy, RuntimeState,
     VendorAdapterRegistry,
@@ -172,3 +172,33 @@ def test_vendor_registry_rejects_incompatible_or_incomplete_adapters():
         registry.register("wrong", WrongVersion())
     with pytest.raises(TypeError, match="must implement"):
         registry.register("missing", object())
+
+def test_entrypoint_plugin_contract_requires_version_and_vendor_metadata():
+    class Adapter:
+        API_VERSION = 1
+        VENDOR = "Acme"
+        MODEL_FAMILY = "XR"
+        def health(self, device): return {"reachable": True}
+        def capabilities(self, device): return {}
+        def execute(self, device, operation, payload, approved): return {}
+
+    assert PluginDriver._validate(Adapter()) is not None
+
+    class LegacyAdapter:
+        VENDOR = "Acme"
+        MODEL_FAMILY = "XR"
+        def health(self, device): return {"reachable": True}
+        def capabilities(self, device): return {}
+        def execute(self, device, operation, payload, approved): return {}
+
+    with pytest.raises(HardwareError, match="API version"):
+        PluginDriver._validate(LegacyAdapter())
+
+    class IncompleteAdapter:
+        API_VERSION = 1
+        VENDOR = "Acme"
+        MODEL_FAMILY = "XR"
+        def health(self, device): return {"reachable": True}
+
+    with pytest.raises(HardwareError, match="driver contract"):
+        PluginDriver._validate(IncompleteAdapter())
