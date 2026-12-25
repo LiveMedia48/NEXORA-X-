@@ -7,14 +7,13 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from typing import Any, Iterator
-from uuid import UUID
 
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 from psycopg_pool import ConnectionPool
 
 
-_MIGRATIONS: tuple[tuple[int, str, str], ...] = (
+_MIGRATIONS: tuple[tuple[int, str, str, str], ...] = (
     (1, "tenant_application_storage", """
         CREATE TABLE nexora_workspaces (
             workspace_id VARCHAR(64) PRIMARY KEY,
