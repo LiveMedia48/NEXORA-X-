@@ -133,7 +133,7 @@ class PostgresQueueStore:
                     error=CASE WHEN attempts >= max_attempts
                         THEN 'Worker lease expired after maximum attempts' ELSE NULL END,
                     available_at=CASE WHEN attempts >= max_attempts THEN available_at
-                        ELSE %s + make_interval(secs => LEAST(300, (2 ^ LEAST(attempts,8))::int)) END,
+                        ELSE %s + make_interval(secs => LEAST(300, power(2, LEAST(attempts,8))::int)) END,
                     worker_id=NULL, lease_expires_at=NULL, updated_at=%s
                 WHERE workspace_id=%s AND status='running'
                   AND lease_expires_at IS NOT NULL AND lease_expires_at <= %s
@@ -243,6 +243,17 @@ class PostgresQueueStore:
                 ORDER BY created_at DESC,task_id DESC LIMIT %s
             """, (get_current_workspace(), bounded)).fetchall()
         return [self._record(row) for row in rows]
+
+    def list_workspace_ids(self) -> list[str]:
+        """Return tenant IDs with queued/running work for distributed worker replicas."""
+        self._ensure_schema()
+        with self._connect() as connection:
+            rows = connection.execute("""
+                SELECT DISTINCT workspace_id FROM nexora_agent_tasks
+                WHERE status IN ('queued','running')
+                ORDER BY workspace_id
+            """).fetchall()
+        return [str(row["workspace_id"]) for row in rows]
 
     def health_check(self) -> dict[str, Any]:
         try:
