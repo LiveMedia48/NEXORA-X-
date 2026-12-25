@@ -35,6 +35,16 @@ class VerifyRequest(BaseModel):
     evidence_note: str = Field(min_length=1, max_length=1000)
 
 
+class CatalogEntryRequest(BaseModel):
+    manufacturer: str = Field(min_length=1, max_length=160)
+    model: str = Field(min_length=1, max_length=160)
+    category: str = Field(min_length=1, max_length=80)
+    identifiers: dict = Field(default_factory=dict)
+    source_url: str = Field(min_length=9, max_length=2048)
+    source_title: str = Field(min_length=1, max_length=240)
+    protocols: list[str] = Field(default_factory=list, max_length=32)
+
+
 @router.get("/discover")
 def discover_hardware():
     """Enumerate local OS metadata only; no active scans or device writes."""
@@ -80,6 +90,19 @@ def driver_proposal(payload: ProposalRequest):
         raise HTTPException(status_code=404, detail="Device profile not found")
     try:
         return create_driver_proposal(profile, payload.protocol, payload.operations)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.post("/catalog")
+def register_vendor_catalog_entry(payload: CatalogEntryRequest):
+    try:
+        return knowledge.register_catalog_candidate(
+            manufacturer=payload.manufacturer, model=payload.model,
+            category=payload.category, identifiers=payload.identifiers,
+            source_url=payload.source_url, source_title=payload.source_title,
+            protocols=payload.protocols,
+        )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
