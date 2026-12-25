@@ -33,7 +33,7 @@ def test_redis_limiter_hashes_identity_and_calls_atomic_script():
             self.args = None
         def eval(self, *args):
             self.args = args
-            return [0, 1, 1234]
+            return 0
     client = FakeRedis()
     limiter = RedisRateLimiter(client)
     assert limiter.allow("203.0.113.7", limit=10)
