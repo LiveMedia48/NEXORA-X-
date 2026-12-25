@@ -3,7 +3,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 from nexora.evolution.governance import create_candidate, get_candidate, list_candidates, transition_candidate
 from nexora.knowledge.memory import (apply_retention, delete_memory, list_memories, recall, recall_hybrid, remember, update_memory)
-from nexora.knowledge.graph import create_entity, create_relation, delete_entity, get_subgraph, list_entities, list_relations, update_entity
+from nexora.knowledge.graph import create_entity, create_relation, delete_entity, delete_relation, get_subgraph, list_entities, list_relations, update_entity, update_relation
 from nexora.knowledge.vector import add_document, delete_document, index_info, search as search_vectors
 from nexora.ai.embeddings import embed_text
 from nexora.research.evidence import assess_claim, create_claim, get_source, list_claims, list_sources, register_source
@@ -416,3 +416,28 @@ def vector_remove_document(document_id: str, request: Request,
         raise HTTPException(status_code=503, detail="Vector backend is temporarily unavailable") from exc
     if not removed:
         raise HTTPException(status_code=404, detail="Vector document not found")
+
+
+class GraphRelationUpdateInput(BaseModel):
+    predicate: str | None = Field(default=None, min_length=1, max_length=120)
+    confidence: float | None = Field(default=None, ge=0.0, le=1.0)
+    evidence: list[str] | None = Field(default=None, max_length=20)
+
+@router.patch("/knowledge-graph/relations/{relation_id}")
+def graph_update_relation(relation_id: str, payload: GraphRelationUpdateInput,
+                          request: Request) -> dict:
+    try:
+        item = update_relation(relation_id,
+            owner_id=str(_principal(request).get("user_id", "")),
+            predicate=payload.predicate, confidence=payload.confidence,
+            evidence=payload.evidence)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if item is None:
+        raise HTTPException(status_code=404, detail="Graph relation not found")
+    return item
+
+@router.delete("/knowledge-graph/relations/{relation_id}", status_code=204)
+def graph_remove_relation(relation_id: str, request: Request) -> None:
+    if not delete_relation(relation_id, owner_id=str(_principal(request).get("user_id", ""))):
+        raise HTTPException(status_code=404, detail="Graph relation not found")
