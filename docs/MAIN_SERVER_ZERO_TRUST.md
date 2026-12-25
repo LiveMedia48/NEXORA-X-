@@ -55,8 +55,9 @@ authentication header matches `NEXORA_MTLS_PROXY_TOKEN`. The gateway must:
 3. Set `x-nexora-client-cert-sha256` to the SHA-256 fingerprint of the
    certificate it actually verified, and set `x-nexora-proxy-auth` to the
    configured proxy secret.
-4. Reach the API only over a private, firewall-restricted network. The API
-   listener must not also be reachable directly from untrusted client networks.
+4. Reach the API only over a private, firewall-restricted network using an
+   encrypted upstream (mTLS or a protected Unix-domain socket). The API listener
+   must not also be reachable directly from untrusted client networks.
 
 The middleware then resolves the fingerprint to an enrolled device, checks
 workspace/tenant equality, atomically binds the existing NEXORA bearer session
