@@ -143,7 +143,7 @@ class ZeroTrustEngine:
             fingerprint = self.normalize_fingerprint(cert_sha256)
         except ValueError:
             return False
-        with self._lock, self._connect() as db:
+        with self._lock, self._db() as db:
             row = db.execute(
                 """SELECT 1 FROM zero_trust_devices
                    WHERE device_id=? AND tenant_id=? AND cert_sha256=? AND enabled=1""",
@@ -204,7 +204,7 @@ class ZeroTrustEngine:
             raise ValueError("session, subject, tenant and device identifiers are required")
         if expires_at <= time.time():
             raise ValueError("session expiry must be in the future")
-        with self._lock, self._connect() as db:
+        with self._lock, self._db() as db:
             device = db.execute(
                 "SELECT 1 FROM zero_trust_devices WHERE device_id=? AND tenant_id=? AND enabled=1",
                 (device_id, tenant_id),
@@ -219,7 +219,7 @@ class ZeroTrustEngine:
             )
 
     def revoke_session(self, session_id: str) -> bool:
-        with self._lock, self._connect() as db:
+        with self._lock, self._db() as db:
             cur = db.execute(
                 """UPDATE zero_trust_sessions SET revoked_at=?
                    WHERE session_id=? AND revoked_at IS NULL""",
@@ -229,7 +229,7 @@ class ZeroTrustEngine:
 
     def session_is_active(self, session_id: str, subject_id: str,
                           tenant_id: str, device_id: str) -> bool:
-        with self._lock, self._connect() as db:
+        with self._lock, self._db() as db:
             row = db.execute(
                 """SELECT 1 FROM zero_trust_sessions s
                    JOIN zero_trust_devices d ON d.device_id=s.device_id
@@ -248,7 +248,7 @@ class ZeroTrustEngine:
             raise ValueError("nonce TTL must be between 1 and 600 seconds")
         digest = hashlib.sha256(nonce.encode("utf-8")).hexdigest()
         now = time.time()
-        with self._lock, self._connect() as db:
+        with self._lock, self._db() as db:
             db.execute("DELETE FROM zero_trust_nonces WHERE expires_at<=?", (now,))
             try:
                 db.execute(
