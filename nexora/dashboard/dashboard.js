@@ -1,8 +1,10 @@
 const api='/api/v1';
-async function call(path,body,method){const token=document.getElementById('apiToken')?.value?.trim();const headers={'Content-Type':'application/json'};if(token)headers.Authorization='Bearer '+token;const r=await fetch(api+path,{method:method||(body?'POST':'GET'),headers,body:body?JSON.stringify(body):undefined});const raw=await r.text();let d=null;if(raw){try{d=JSON.parse(raw)}catch{d={detail:raw}}}if(!r.ok)throw Error((d&&typeof d==='object'&&d.detail)||r.statusText||('HTTP '+r.status));return d??{status:'success',status_code:r.status}}
-function show(id,d){document.getElementById(id).textContent=JSON.stringify(d,null,2)}
+function errorMessage(detail,response){if(Array.isArray(detail))return detail.map(item=>{const location=Array.isArray(item.loc)?item.loc.join('.'):'request';return location+': '+(item.msg||'Invalid value')}).join(String.fromCharCode(10));if(detail&&typeof detail==='object')return detail.message||JSON.stringify(detail);return String(detail||response.statusText||('HTTP '+response.status))}
+async function call(path,body,method){const token=document.getElementById('apiToken')?.value?.trim();const headers={'Accept':'application/json','Content-Type':'application/json'};if(token)headers.Authorization='Bearer '+token;const r=await fetch(api+path,{method:method||(body!==undefined&&body!==null?'POST':'GET'),headers,body:body===undefined||body===null?undefined:JSON.stringify(body),credentials:'same-origin',cache:'no-store'});const raw=await r.text();let d=null;if(raw){try{d=JSON.parse(raw)}catch{d={detail:raw}}}if(!r.ok)throw Error(errorMessage(d&&typeof d==='object'?d.detail:d,r));return d??{status:'success',status_code:r.status}}
+function show(id,d){const target=document.getElementById(id);if(target)target.textContent=JSON.stringify(d,null,2)}
 function err(e){show('errors',{error:e.message})}
-async function loadStatus(){try{show('status',await call('/system/diagnostics'))}catch(e){err(e)}}
+let statusRefreshInFlight=false;
+async function loadStatus(silent=false){if(statusRefreshInFlight)return;statusRefreshInFlight=true;try{show('status',await call('/system/status'))}catch(e){if(!silent)err(e);show('status',{status:'unavailable',error:e.message})}finally{statusRefreshInFlight=false}}
 async function loadDomains(){try{const d=await call('/capabilities');document.getElementById('domains').textContent=d.items.map(x=>x.name||x.id||JSON.stringify(x)).join(' · ')}catch(e){err(e)}}
 async function askAI(){try{show('aiResult',await call('/ai/generate',{provider:document.getElementById('provider').value,prompt:document.getElementById('prompt').value}))}catch(e){err(e)}}
 async function loadTwinHistory(){try{const id=encodeURIComponent(document.getElementById('twinId').value);show('twinResult',await call('/digital-twins/'+id+'/history?limit=50'))}catch(e){err(e)}}
@@ -28,6 +30,14 @@ async function deleteSchedule(){try{const id=encodeURIComponent(document.getElem
 async function loadScheduleRuns(){try{const id=encodeURIComponent(document.getElementById('scheduleId').value.trim());if(!id)throw Error('Enter a scheduled job ID');show('scheduleResult',await call('/agents/schedules/'+id+'/runs'))}catch(e){err(e)}}
 document.querySelectorAll('[data-action]').forEach(button=>button.addEventListener('click',()=>{const action=button.dataset.action;if(typeof window[action]==='function')window[action]()}));
 loadStatus();loadDomains();loadBridges();loadHardware();loadHardwareApprovals();
+let statusRefreshTimer=null;
+function startStatusRefresh(){if(statusRefreshTimer!==null)return;statusRefreshTimer=window.setInterval(()=>{if(!document.hidden)loadStatus(true)},10000)}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)loadStatus(true)});
+window.addEventListener('online',()=>loadStatus(true));
+startStatusRefresh();
+document.querySelectorAll('input,textarea,select').forEach(element=>{if(!element.hasAttribute('aria-label')){const fallback=(element.id||'').replace(/([a-z0-9])([A-Z])/g,'$1 $2').replace(/[_-]+/g,' ').trim();const label=element.getAttribute('placeholder')||fallback;if(label)element.setAttribute('aria-label',label)}});
+document.querySelectorAll('pre').forEach(element=>{if(!element.hasAttribute('aria-live'))element.setAttribute('aria-live','polite')});
+const errorRegion=document.getElementById('errors');if(errorRegion)errorRegion.setAttribute('role','alert');
 
 async function requestPasswordReset(){try{show('authStatus',await fetch(api+'/auth/password-reset/request',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:document.getElementById('loginEmail').value})}).then(async r=>{const d=await r.json();if(!r.ok)throw Error(d.detail||r.statusText);return d}))}catch(e){err(e)}}
 async function completePasswordReset(){try{show('authStatus',await fetch(api+'/auth/password-reset/confirm',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:document.getElementById('passwordResetToken').value,new_password:document.getElementById('newPassword').value})}).then(async r=>{const d=await r.json();if(!r.ok)throw Error(d.detail||r.statusText);return d}));document.getElementById('passwordResetToken').value='';document.getElementById('newPassword').value='';document.getElementById('loginPassword').value=''}catch(e){err(e)}}
