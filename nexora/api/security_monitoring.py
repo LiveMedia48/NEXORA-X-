@@ -1,6 +1,6 @@
 """Central security event ingestion and read-only audit APIs."""
 from __future__ import annotations
-import hashlib, hmac, ipaddress, json, os, sqlite3
+import asyncio, contextlib, hashlib, hmac, ipaddress, json, logging, os, sqlite3
 from datetime import datetime, timezone
 from uuid import UUID
 from fastapi import APIRouter, HTTPException, Query, Request
@@ -160,3 +160,28 @@ def flush_security_archive(request: Request, limit: int = Query(default=50, ge=1
         return ledger.flush_archive(limit)
     except RuntimeError as exc:
         raise HTTPException(503, str(exc)) from exc
+
+_archive_task: asyncio.Task | None = None
+
+async def _archive_retry_worker() -> None:
+    while True:
+        try:
+            await asyncio.to_thread(ledger.flush_archive, 100)
+        except Exception:
+            logging.exception("NEXORA independent audit archive retry failed")
+        await asyncio.sleep(30)
+
+@router.on_event("startup")
+async def start_archive_retry_worker() -> None:
+    global _archive_task
+    if _archive_task is None or _archive_task.done():
+        _archive_task = asyncio.create_task(_archive_retry_worker())
+
+@router.on_event("shutdown")
+async def stop_archive_retry_worker() -> None:
+    global _archive_task
+    if _archive_task is not None:
+        _archive_task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await _archive_task
+        _archive_task = None
