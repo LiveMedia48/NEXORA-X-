@@ -117,3 +117,7 @@ async function searchResearchDiscovery(){try{const provider=document.getElementB
 async function importResearchDiscovery(){try{const provider=document.getElementById('researchDiscoveryProvider').value;const query=document.getElementById('researchDiscoveryQuery').value.trim();const external_id=document.getElementById('researchDiscoveryExternalId').value.trim();if(!query||!external_id)throw Error('Enter the search query and exact DOI/arXiv ID');show('researchDiscoveryImportResult',await call('/platform/research/discovery/import',{provider,query,external_id}));await loadResearchSources()}catch(e){err(e)}}
 
 async function probeAIProvider(){try{const provider=document.getElementById('aiProbeProvider').value;show('aiProbeResult',await call('/ai/providers/probe',{provider}))}catch(e){err(e)}}
+
+async function loadBackupStatus(){try{show('backupStatus',await call('/backups'))}catch(e){err(e)}}
+async function createWorkspaceBackup(){try{show('backupStatus',await call('/backups',{mode:'full'}));await loadBackupStatus()}catch(e){err(e)}}
+async function verifyWorkspaceBackup(){try{const id=document.getElementById('backupId').value.trim();if(!/^[0-9a-f]{32}$/.test(id))throw Error('Enter a valid 32-character backup ID');show('backupVerifyResult',await call('/backups/'+id+'/verify',{}))}catch(e){err(e)}}
