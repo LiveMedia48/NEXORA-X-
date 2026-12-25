@@ -196,7 +196,7 @@ def discover_and_identify(scan_bluetooth: bool = False, probe_video: bool = Fals
     """Persist observations from local read-only discovery; active probes are opt-in."""
     try:
         report = discover(scan_bluetooth=scan_bluetooth, probe_video=probe_video)
-        sources = (("serial_ports","serial"),("usb_hid_devices","usb-hid"),
+        sources = (("serial_ports","serial"),("usb_devices","usb"),("pci_devices","pcie"),("usb_hid_devices","usb-hid"),
                    ("audio_devices","audio"),("bluetooth_le_devices","ble-gatt"),
                    ("video_capture_devices","video-capture"),("network_interfaces","network-interface"))
         rows=[]
@@ -205,8 +205,11 @@ def discover_and_identify(scan_bluetooth: bool = False, probe_video: bool = Fals
                 if not isinstance(item,dict): continue
                 ids={}
                 vid=item.get("vid",item.get("vendor_id"));pid=item.get("pid",item.get("product_id"))
-                if vid is not None and pid is not None: ids.update({"vid":vid,"pid":pid})
-                for key in ("port","index","usage_page","interface_number","instance_hint"):
+                if transport=="pcie":
+                    if vid is not None and pid is not None: ids.update({"vendor_id":vid,"device_id":pid})
+                elif vid is not None and pid is not None:
+                    ids.update({"vid":vid,"pid":pid})
+                for key in ("port","index","usage_page","interface_number","instance_hint","bus_path"):
                     if item.get(key) is not None: ids[key]=item[key]
                 if item.get("address"):
                     import hashlib
