@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import hashlib
 import socket
 from datetime import datetime, timezone
 from typing import Any
@@ -41,6 +42,8 @@ def _hid_devices() -> list[dict[str, Any]]:
             "serial_number_present": bool(item.get("serial_number")),
             "usage_page": item.get("usage_page"),
             "interface_number": item.get("interface_number"),
+            "instance_hint": hashlib.sha256(str(item.get("path", "")).encode("utf-8")).hexdigest()[:20]
+                if item.get("path") else None,
             "transport_hint": "usb-hid",
         } for item in hid.enumerate()]
     except ImportError:

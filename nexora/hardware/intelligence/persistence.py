@@ -1,6 +1,6 @@
 """Durable workspace-scoped hardware profiles and user dashboard layouts."""
 from __future__ import annotations
-import json,re,sqlite3
+import json,re
 from contextlib import contextmanager
 from datetime import datetime,timezone
 from pathlib import Path
@@ -8,7 +8,7 @@ from threading import RLock
 from uuid import uuid4
 from typing import Any
 from nexora.config import settings
-from nexora.storage.database import connect
+from nexora.storage.database import connect, sqlite3
 from nexora.storage.tenancy import get_current_workspace
 from .knowledge import HardwareKnowledgeBase
 from .models import DeviceProfile

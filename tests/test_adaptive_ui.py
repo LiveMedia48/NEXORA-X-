@@ -12,7 +12,7 @@ def profile(**changes):
 def test_unknown_device_never_gets_guessed_metrics_or_controls():
     d=build_adaptive_dashboard(profile().to_dict(),role="admin")
     kinds={x["type"] for x in d["components"]}
-    assert "unknown_discovery" in kinds or "unknown_discovery" not in kinds
+    assert "unknown_discovery" in kinds
     assert not any(x["type"] in {"telemetry_metric","operation"} for x in d["components"])
     assert d["fixed_device_template"] is False
 

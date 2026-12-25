@@ -23,7 +23,7 @@ A JCB profile without an explicit engine-temperature descriptor will not display
 - GET /api/v1/hardware-intelligence/devices
 - GET /api/v1/hardware-intelligence/devices/{profile_id}/dashboard?intent=...
 - PUT /api/v1/hardware-intelligence/devices/{profile_id}/dashboard/layout
-- GET /api/v1/hardware-intelligence/adaptive
+- GET /adaptive
 
 ## Limits requiring further work
 Discovery currently runs on the NEXORA-X host. Remote-client hardware needs a separately enrolled, least-privilege hardware agent; the current heartbeat agent does not expose remote devices. Windows PCIe/USB and macOS IOKit collectors, manufacturer-specific JCB/vehicle/PLC/medical/robotics adapters, proprietary SDKs, device-specific telemetry decoding and hardware-in-the-loop qualification require actual specifications and equipment. SQLite persistence is shared across workers on one host; multi-host persistence depends on the separate PostgreSQL application-storage migration.

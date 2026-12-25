@@ -2,8 +2,6 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException, Query, Request
-from fastapi.responses import FileResponse
-from pathlib import Path
 from pydantic import BaseModel, Field
 
 from nexora.hardware.discovery import discover
@@ -158,7 +156,10 @@ def driver_proposal(payload: ProposalRequest):
 
 
 @router.post("/catalog")
-def register_vendor_catalog_entry(payload: CatalogEntryRequest):
+def register_vendor_catalog_entry(payload: CatalogEntryRequest, request: Request):
+    principal = getattr(request.state, "principal", {}) or {}
+    if principal.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="admin role required")
     try:
         return knowledge.register_catalog_candidate(
             manufacturer=payload.manufacturer, model=payload.model,
@@ -173,6 +174,8 @@ def register_vendor_catalog_entry(payload: CatalogEntryRequest):
 @router.post("/devices/{profile_id}/verify")
 def verify_device_profile(profile_id: str, payload: VerifyRequest, request: Request):
     principal = getattr(request.state, "principal", {}) or {}
+    if principal.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="admin role required to verify device identity")
     operator = str(principal.get("user_id") or principal.get("email") or "authenticated-operator")
     try:
         return knowledge.verify(profile_id, operator=operator,
@@ -186,8 +189,6 @@ def verify_device_profile(profile_id: str, payload: VerifyRequest, request: Requ
 class AdaptiveLayoutRequest(BaseModel):
     component_ids: list[str] = Field(min_length=1, max_length=128)
 
-
-_ADAPTIVE_ASSETS = Path(__file__).resolve().parents[2] / "dashboard"
 
 
 @router.post("/discover/identify")
@@ -251,13 +252,3 @@ def save_adaptive_device_layout(profile_id: str,payload: AdaptiveLayoutRequest,r
         ids=validate_component_layout(payload.component_ids,dashboard)
         return adaptive_ui_store.save_layout(user_id,profile_id,ids)
     except ValueError as exc: raise HTTPException(status_code=422,detail=str(exc)) from exc
-
-
-@router.get("/adaptive",include_in_schema=False)
-def adaptive_workspace_page():
-    return FileResponse(_ADAPTIVE_ASSETS/"adaptive.html",media_type="text/html")
-
-
-@router.get("/adaptive.js",include_in_schema=False)
-def adaptive_workspace_script():
-    return FileResponse(_ADAPTIVE_ASSETS/"adaptive.js",media_type="application/javascript")
