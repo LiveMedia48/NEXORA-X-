@@ -371,6 +371,17 @@ def dashboard_script() -> FileResponse:
     script = Path(__file__).parent / "dashboard" / "dashboard.js"
     return FileResponse(script, media_type="text/javascript")
 
+@app.get("/security-dashboard", include_in_schema=False)
+def security_dashboard() -> FileResponse:
+    page = Path(__file__).parent / "dashboard" / "security.html"
+    return FileResponse(page, media_type="text/html")
+
+
+@app.get("/security-dashboard.js", include_in_schema=False)
+def security_dashboard_script() -> FileResponse:
+    script = Path(__file__).parent / "dashboard" / "security.js"
+    return FileResponse(script, media_type="text/javascript")
+
 from nexora.observability_otel import configure_otel, shutdown_otel
 
 _otel_providers = configure_otel(app)
