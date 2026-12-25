@@ -7,9 +7,6 @@ on:
   schedule:
     - cron: "17 4 * * 1"
   workflow_dispatch:
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
 permissions:
   contents: read
   security-events: write
@@ -27,13 +24,14 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -e ".[dev]" bandit pip-audit
+      - name: Run security regression tests
+        run: python -m pytest -q tests/test_security_hardening.py tests/test_security_audit.py tests/test_code_audit_regressions.py
       - name: Scan application code with Bandit
         run: bandit -q -r nexora -lll -iii
       - name: Audit installed third-party Python dependencies
         run: |
           python -m pip freeze --exclude-editable > audit-requirements.txt
           pip-audit --strict --requirement audit-requirements.txt
-
   codeql:
     runs-on: ubuntu-latest
     steps:
@@ -44,7 +42,6 @@ jobs:
           queries: security-extended
       - uses: github/codeql-action/autobuild@v3
       - uses: github/codeql-action/analyze@v3
-
   dependency-review:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
