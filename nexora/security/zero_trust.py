@@ -240,6 +240,25 @@ class ZeroTrustEngine:
             ).fetchone()
         return row is not None
 
+    def list_devices(self, tenant_id: str | None = None) -> list[dict[str, object]]:
+        """List enrolled and revoked devices for the local administrator CLI."""
+        with self._lock, self._db() as db:
+            if tenant_id:
+                rows = db.execute(
+                    """SELECT device_id,tenant_id,cert_sha256,enabled,created_at,revoked_at
+                       FROM zero_trust_devices WHERE tenant_id=? ORDER BY created_at""",
+                    (tenant_id,),
+                ).fetchall()
+            else:
+                rows = db.execute(
+                    """SELECT device_id,tenant_id,cert_sha256,enabled,created_at,revoked_at
+                       FROM zero_trust_devices ORDER BY created_at"""
+                ).fetchall()
+        return [
+            {**dict(row), "enabled": bool(row["enabled"])}
+            for row in rows
+        ]
+
     def consume_nonce(self, nonce: str, *, ttl_seconds: int = 120) -> bool:
         """Atomically accept a one-time nonce; return False for replay."""
         if not isinstance(nonce, str) or not 16 <= len(nonce) <= 256:
