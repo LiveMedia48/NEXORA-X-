@@ -36,7 +36,7 @@ _REDIS_CLIENT_LOCK = Lock()
 
 def _redis_rate_limited(client_ip: str) -> bool:
     global _REDIS_CLIENT, _REDIS_LIMITER
-    if _REDIS_CLIENT is None:
+    if _REDIS_CLIENT is None or _REDIS_LIMITER is None:
         with _REDIS_CLIENT_LOCK:
             if _REDIS_CLIENT is None:
                 import redis
@@ -45,6 +45,7 @@ def _redis_rate_limited(client_ip: str) -> bool:
                     socket_timeout=1, health_check_interval=30,
                     decode_responses=True,
                 )
+            if _REDIS_LIMITER is None:
                 _REDIS_LIMITER = RedisRateLimiter(_REDIS_CLIENT)
     # A Redis failure is fail-closed when global rate limiting is configured.
     return not _REDIS_LIMITER.allow(
