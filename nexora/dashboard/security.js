@@ -16,7 +16,7 @@ async function refresh() {
     const eventPath="/api/v1/security/events?limit=200"+
       ($("severity").value ? "&severity="+encodeURIComponent($("severity").value) : "")+
       ($("nodeId").value.trim() ? "&node_id="+encodeURIComponent($("nodeId").value.trim()) : "");
-    const results=await Promise.all([api("/api/v1/distributed/nodes"),api(eventPath),api("/api/v1/security/integrity")]);
+    const results=await Promise.all([api("/api/v1/security/nodes"),api(eventPath),api("/api/v1/security/integrity")]);
     const nodes=results[0].items||[], events=results[1].items||[], integrity=results[2];
     $("nodes").textContent=nodes.length;
     $("online").textContent=nodes.filter(n=>n.status==="online").length;
