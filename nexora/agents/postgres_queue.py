@@ -50,6 +50,7 @@ class PostgresQueueStore:
             if self._initialized:
                 return
             with self._connect() as connection:
+                connection.execute("SELECT pg_advisory_xact_lock(%s)", (0x4E585155455545,))
                 connection.execute("""
                     CREATE TABLE IF NOT EXISTS nexora_agent_tasks (
                         task_id TEXT PRIMARY KEY,
@@ -167,10 +168,11 @@ class PostgresQueueStore:
                 SET status=%s,result_json=%s,error=%s,worker_id=NULL,
                     lease_expires_at=NULL,updated_at=%s
                 WHERE task_id=%s AND workspace_id=%s AND status='running' AND worker_id=%s
+                  AND lease_expires_at > %s
                 RETURNING task_id
             """, (status, Jsonb(result) if result is not None else None, error,
                   datetime.now(timezone.utc), task_id, get_current_workspace(),
-                  worker_id)).fetchone()
+                  worker_id, datetime.now(timezone.utc))).fetchone()
         return row is not None
 
     def cancel_queued_task(self, task_id: str) -> bool:
@@ -218,11 +220,13 @@ class PostgresQueueStore:
         with self._connect() as connection:
             rows = connection.execute("""
                 UPDATE nexora_agent_tasks SET status='queued',worker_id=NULL,
-                    lease_expires_at=NULL,updated_at=%s
+                    lease_expires_at=NULL,
+                    available_at=%s + make_interval(secs => LEAST(300, power(2, LEAST(attempts,8))::int)),
+                    updated_at=%s
                 WHERE workspace_id=%s AND status='running' AND lease_expires_at IS NOT NULL
                   AND lease_expires_at<=%s AND attempts<max_attempts
                 RETURNING task_id
-            """, (now, get_current_workspace(), now)).fetchall()
+            """, (now, now, get_current_workspace(), now)).fetchall()
         return len(rows)
 
     def get_task(self, task_id: str) -> dict[str, Any] | None:
