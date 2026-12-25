@@ -1,7 +1,7 @@
 name: NEXORA-X CI
 on:
   push:
-    branches: [main, "security/**"]
+    branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
