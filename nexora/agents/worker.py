@@ -14,6 +14,7 @@ from nexora.security.vault import load_vault_secrets
 load_vault_secrets(settings)
 
 from nexora.agents.runtime import agent_runtime
+from nexora.performance.resource_manager import resource_manager
 from nexora.security.identity import identity_store
 from nexora.storage.tenancy import set_current_workspace, reset_current_workspace
 
@@ -55,16 +56,18 @@ def run_worker(
 
 
 def run_workers(
-    concurrency: int = 1,
+    concurrency: int | None = None,
     poll_interval: float = 1.0,
     lease_seconds: int = 300,
     once: bool = False,
     stop_event: threading.Event | None = None,
     on_task: Callable[[str, str], None] | None = None,
 ) -> int:
-    """Run multiple independent queue consumers sharing the same SQLite lease store."""
-    if not 1 <= concurrency <= 32:
-        raise ValueError("concurrency must be between 1 and 32")
+    """Run queue consumers using an adaptive default unless explicitly configured."""
+    if concurrency is None:
+        concurrency = resource_manager.worker_limit(maximum=32)
+    if isinstance(concurrency, bool) or not isinstance(concurrency, int) or not 1 <= concurrency <= 32:
+        raise ValueError("concurrency must be an integer between 1 and 32")
     if concurrency == 1:
         return run_worker(poll_interval, lease_seconds, once, stop_event, on_task)
     stop = stop_event or threading.Event()
@@ -81,8 +84,8 @@ def main() -> None:
     parser.add_argument("--poll-interval", type=float, default=1.0)
     parser.add_argument("--lease-seconds", type=int, default=300)
     parser.add_argument("--once", action="store_true", help="Process at most one task per worker and exit")
-    parser.add_argument("--concurrency", type=int, default=1,
-                        help="Number of parallel queue consumers (1-32)")
+    parser.add_argument("--concurrency", type=int, default=None,
+                        help="Parallel queue consumers (1-32); default adapts to host resources")
     args = parser.parse_args()
     stop = threading.Event()
 

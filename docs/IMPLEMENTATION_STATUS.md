@@ -182,3 +182,20 @@ Live extension execution still depends on an operator-provisioned digest-pinned 
 - Added focused tests for registry behavior, duplicate IDs, evidence URI/confidence validation, manifest parsing and read-only inventory boundaries.
 
 **Explicit gaps:** the profile registry is currently process-local and is not durable or shared across API workers. Windows PCIe/USB enumeration and macOS IOKit enumeration are not implemented. No vendor-specific proprietary software/SDK integrations are implied by the inventory. This layer does not install drivers, inspect arbitrary chipset registers, flash firmware or perform hardware writes. Run the new focused tests and inspect the CI result for the latest commit before treating this milestone as verified.
+
+
+### Adaptive performance foundation
+
+- Added a dependency-light resource snapshot API with optional psutil support and Windows/POSIX standard-library memory fallbacks.
+- Added conservative adaptive profiles for constrained, balanced, high-performance, server, battery-saving and emergency operating modes.
+- Added a bounded non-blocking work queue primitive that rejects overload rather than allowing unbounded memory growth.
+- Added an authenticated on-demand performance endpoint and dashboard panel; it does not start polling or scan hardware at startup.
+- Frontend route splitting/tab suspension, live GPU/NPU telemetry, automatic worker-pool enforcement, distributed resource scheduling and hardware-specific benchmarks remain follow-up integration work. Profile budgets are exposed policy defaults and are not yet wired into every existing worker or AI runtime.
+
+
+- Adaptive performance: resource snapshots, bounded admission primitive, CPU/profile-limited agent workflow parallelism, adaptive default standalone worker concurrency, and profile-sized AI generation admission/backpressure are implemented on `feature/adaptive-performance-engine`. AI inference admission, database-pool sizing, dashboard route suspension, distributed node scheduling and GPU/NPU telemetry remain unimplemented integration work; do not represent them as active controls.
+
+
+- Performance follow-through: optional profile-sized PostgreSQL connection pooling (`pip install -e '.[pool]'`), evidence-labelled accelerator adapter registry (`pip install -e '.[performance]'` for psutil/NVIDIA NVML support), bounded opt-in CPU, memory-copy and temporary-storage benchmark API, and light dashboard category tabs/filter/off-screen rendering are implemented on `feature/adaptive-performance-engine`.
+- Distributed execution uses the existing PostgreSQL `SKIP LOCKED` lease queue with per-node adaptive worker limits. Cluster-wide GPU/NPU-aware placement, global resource quotas, and cross-node telemetry aggregation are not implemented.
+- SQLite intentionally remains per-operation connection based; no SQLite connection pool is enabled.

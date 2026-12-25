@@ -11,7 +11,7 @@ from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from nexora.agents.permissions import PermissionDenied
-from nexora.agents.runtime import agent_runtime
+from nexora.agents.runtime import agent_runtime, queue_store
 from nexora.agents.orchestrator import agent_orchestrator
 from nexora.integrations.registry import integration_registry
 from nexora.integrations.bridges import BridgeError, bridge_status, call_bridge
@@ -24,6 +24,9 @@ from nexora.digital_twin.engine import digital_twin
 from nexora.hardware.simulators import simulate_quantum_circuit, simulate_robot_command
 from nexora.storage.sqlite import store
 from nexora.config import settings
+from nexora.performance.resource_manager import ResourceCapacityExceeded, resource_manager
+from nexora.performance.accelerators import accelerator_snapshot
+from nexora.performance.benchmark import run_local_benchmark
 from nexora.security.identity import identity_store
 from nexora.security.mfa import MFAService
 
@@ -444,7 +447,12 @@ def system_diagnostics() -> dict[str, object]:
 @router.post("/ai/generate", tags=["ai"])
 def ai_generate(payload: AIRequest) -> dict[str, object]:
     try:
-        result = get_provider(payload.provider).generate(payload.prompt)
+        with resource_manager.ai_slot():
+            result = get_provider(payload.provider).generate(payload.prompt)
+    except ResourceCapacityExceeded as exc:
+        raise HTTPException(
+            status_code=503, detail=str(exc), headers={"Retry-After": "1"}
+        ) from exc
     except (ValueError, OSError, RuntimeError) as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     return {"provider": result.provider, "model": result.model,
@@ -942,6 +950,34 @@ def list_agent_schedule_runs(job_id: str,
         raise HTTPException(status_code=404, detail="Scheduled job not found")
     items = store.list_schedule_runs(job_id, limit)
     return {"job_id": job_id, "count": len(items), "items": items}
+
+
+@router.get("/performance/resources", tags=["performance"])
+def performance_resources() -> dict[str, object]:
+    """Return host resource budgets and active optional queue-pool sizing."""
+    snapshot = resource_manager.snapshot()
+    queue_pool = queue_store.pool_status() if queue_store is not None else {"enabled": False, "backend": "sqlite"}
+    return {"resources": snapshot.to_dict(), "budgets": resource_manager.budgets(snapshot.profile),
+            "database_pool": queue_pool}
+
+
+@router.get("/performance/accelerators", tags=["performance"])
+def performance_accelerators() -> dict[str, object]:
+    """Return accelerator telemetry only where an installed adapter verifies it."""
+    return accelerator_snapshot()
+
+
+class PerformanceBenchmarkInput(APIInput):
+    duration_seconds: float = Field(default=0.25, ge=0.05, le=1.0)
+
+
+@router.post("/performance/benchmark", tags=["performance"])
+def performance_benchmark(payload: PerformanceBenchmarkInput) -> dict[str, object]:
+    """Run an explicitly requested, CPU-bounded local microbenchmark."""
+    try:
+        return run_local_benchmark(payload.duration_seconds)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @router.get("/metrics", tags=["system"], include_in_schema=True)
