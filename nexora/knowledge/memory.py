@@ -74,7 +74,7 @@ def remember(content: str, *, owner_id: str, title: str = "Memory",
             payload = json.loads(note["body"])
         except (ValueError, TypeError, KeyError):
             continue
-        if payload.get("content_hash") == digest:
+        if payload.get("content_hash") == digest or hashlib.sha256(" ".join(str(payload.get("content", "")).casefold().split()).encode("utf-8")).hexdigest() == digest:
             return {**note, "deduplicated": True}
     now = datetime.now(timezone.utc).isoformat()
     body = json.dumps({"owner_id": owner, "content": clean, "metadata": safe_metadata,
