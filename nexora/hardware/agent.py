@@ -9,13 +9,11 @@ import hashlib
 import hmac
 import json
 import os
-import platform
 import secrets
 import socket
 import time
-import urllib.error
 import urllib.request
-from datetime import datetime,timezone
+from pathlib import Path
 from .discovery import discover
 
 
@@ -32,9 +30,9 @@ def _inventory(report):
     return rows
 
 
-def send_report(server_url,agent_id,secret,host_id,timeout=10):
+def send_report(server_url,agent_id,secret,host_id,timeout=10,telemetry=None):
     report=discover()
-    payload={"host_id":host_id,"inventory":_inventory(report),"telemetry":[]}
+    payload={"host_id":host_id,"inventory":_inventory(report),"telemetry":telemetry or []}
     body=json.dumps(payload,separators=(",",":"),ensure_ascii=False,allow_nan=False).encode("utf-8")
     timestamp=str(int(time.time()))
     nonce=secrets.token_urlsafe(24)
@@ -53,6 +51,7 @@ def send_report(server_url,agent_id,secret,host_id,timeout=10):
 def main():
     parser=argparse.ArgumentParser(description="NEXORA-X restricted remote hardware inventory agent")
     parser.add_argument("--interval",type=int,default=0,help="repeat inventory sync every N seconds (minimum 30); default is once")
+    parser.add_argument("--telemetry-file",help="optional JSON file containing a list of {profile_id,timestamp,metrics} samples from a local vendor adapter")
     args=parser.parse_args()
     if args.interval and args.interval<30: parser.error("--interval must be 0 or at least 30 seconds")
     server=os.environ.get("NEXORA_SERVER_URL","").strip()
@@ -63,8 +62,15 @@ def main():
         parser.error("NEXORA_SERVER_URL must use HTTPS (HTTP is allowed only for localhost)")
     if not agent or len(agent)>96 or len(secret)<32 or not host:
         parser.error("Set NEXORA_HARDWARE_AGENT_ID, a 32+ character NEXORA_HARDWARE_AGENT_SECRET and NEXORA_HARDWARE_HOST_ID")
+    telemetry=[]
+    if args.telemetry_file:
+        path=Path(args.telemetry_file)
+        if path.stat().st_size>512*1024: parser.error("telemetry file exceeds 512 KiB")
+        try: telemetry=json.loads(path.read_text(encoding="utf-8"))
+        except (OSError,json.JSONDecodeError): parser.error("telemetry file must be valid UTF-8 JSON")
+        if not isinstance(telemetry,list) or len(telemetry)>256: parser.error("telemetry file must contain a JSON list of at most 256 samples")
     while True:
-        result=send_report(server,agent,secret,host)
+        result=send_report(server,agent,secret,host,telemetry=telemetry)
         print(json.dumps({"accepted":result.get("accepted"),"inventory_items":result.get("inventory_items"),
                           "received_at":result.get("received_at")}))
         if not args.interval: break
