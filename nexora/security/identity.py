@@ -885,7 +885,8 @@ class IdentityStore:
                        (now, row["session_id"]))
             return {**self._public_user(row), "auth_type": "session",
                     "session_id": row["session_id"], "expires_at": row["expires_at"],
-                    "mfa_verified": bool(row["mfa_verified_at"])}
+                    "mfa_verified": bool(row["mfa_verified_at"]),
+                    "mfa_verified_at": row["mfa_verified_at"]}
 
     def revoke(self, token: str) -> bool:
         if not token:
