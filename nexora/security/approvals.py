@@ -116,7 +116,7 @@ class ApprovalStore:
     @staticmethod
     def _public(row: sqlite3.Row) -> dict[str, Any]:
         result = {key: row[key] for key in (
-            "approval_id", "requester_id", "tenant_id", "method", "path",
+            "approval_id", "requester_id", "tenant_id", "method", "path", "payload_sha256",
             "status", "requested_at", "expires_at", "approver_id",
             "decided_at", "reason", "consumed_at", "executor_id"
         )}
