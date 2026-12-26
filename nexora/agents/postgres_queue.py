@@ -339,6 +339,15 @@ class PostgresQueueStore:
         self._ensure_schema()
         now = datetime.now(timezone.utc)
         with self._connection() as connection:
+            connection.execute("""
+                CREATE TABLE IF NOT EXISTS nexora_resource_nodes (
+                    node_id VARCHAR(128) PRIMARY KEY,
+                    resources_json JSONB NOT NULL,
+                    worker_limit SMALLINT NOT NULL CHECK(worker_limit BETWEEN 1 AND 32),
+                    observed_at TIMESTAMPTZ NOT NULL,
+                    expires_at TIMESTAMPTZ NOT NULL
+                )
+            """)
             connection.execute(
                 "DELETE FROM nexora_resource_nodes WHERE expires_at <= %s", (now,)
             )

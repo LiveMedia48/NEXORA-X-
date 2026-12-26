@@ -63,6 +63,7 @@ def run_worker(
     stop = stop_event or threading.Event()
     processed = 0
     while not stop.is_set():
+        _report_cluster_resources()
         task = None
         for workspace_id in identity_store.list_workspace_ids():
             workspace_token = set_current_workspace(workspace_id)
