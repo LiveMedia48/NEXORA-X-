@@ -66,3 +66,8 @@ Run pytest -q tests/test_performance.py and the full CI matrix. Benchmarks must 
 ## Cluster-wide PostgreSQL worker quota
 
 Set POSTGRES_QUEUE_MAX_WORKERS to an integer from 1 to 4096 to cap the number of simultaneously leased, unexpired tasks across every workspace and every host using the same PostgreSQL queue. The claim transaction obtains a PostgreSQL advisory transaction lock before counting active leases and claiming a task, so competing workers cannot race past the configured cap. The setting is optional; when unset, existing per-node adaptive concurrency behavior is unchanged. The cap is global to the shared queue database, not a GPU-aware placement policy or per-tenant fairness scheduler.
+
+ 
+## Cross-node resource telemetry
+
+When PostgreSQL queue mode is enabled, each worker process publishes a resource heartbeat at most once every 15 seconds. Heartbeats contain the node identifier, CPU/memory snapshot, adaptive profile and local worker limit; they expire after 45 seconds, so disconnected nodes disappear from the live view. GET /api/v1/performance/cluster/nodes is administrator-only. The endpoint is read-only and does not provide remote process control, GPU placement, or per-tenant quotas.

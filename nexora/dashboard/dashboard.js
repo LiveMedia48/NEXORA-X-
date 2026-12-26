@@ -149,6 +149,7 @@ async function importResearchDiscovery(){try{const provider=document.getElementB
 async function probeAIProvider(){try{const provider=document.getElementById('aiProbeProvider').value;show('aiProbeResult',await call('/ai/providers/probe',{provider}))}catch(e){err(e)}}
 
 async function loadPerformanceResources(){try{show('performanceResult',await call('/performance/resources'))}catch(e){err(e)}}
+async function loadClusterResources(){try{show('clusterResourcesResult',await call('/performance/cluster/nodes'))}catch(e){err(e)}}
 
 
 async function loadAcceleratorResources(){try{show('acceleratorResult',await call('/performance/accelerators'))}catch(e){err(e)}}

@@ -961,6 +961,18 @@ def performance_resources() -> dict[str, object]:
             "database_pool": queue_pool}
 
 
+@router.get("/performance/cluster/nodes", tags=["performance"])
+def performance_cluster_nodes(request: Request) -> dict[str, object]:
+    """Return live worker-node resource heartbeats to workspace administrators only."""
+    principal = getattr(request.state, "principal", {})
+    if principal.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="admin role required")
+    if queue_store is None:
+        return {"status": "unsupported", "reason": "A shared PostgreSQL queue is required.", "nodes": []}
+    nodes = queue_store.list_cluster_resources()
+    return {"status": "ready", "count": len(nodes), "nodes": nodes}
+
+
 @router.get("/performance/accelerators", tags=["performance"])
 def performance_accelerators() -> dict[str, object]:
     """Return accelerator telemetry only where an installed adapter verifies it."""

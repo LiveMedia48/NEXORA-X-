@@ -294,6 +294,69 @@ class PostgresQueueStore:
             """, (get_current_workspace(), bounded)).fetchall()
         return [self._record(row) for row in rows]
 
+    def report_node_resources(
+        self, node_id: str, resources: dict[str, Any], worker_limit: int,
+        ttl_seconds: int = 45,
+    ) -> None:
+        """Upsert a short-lived, non-sensitive resource heartbeat for this worker host."""
+        if not node_id or len(node_id) > 128:
+            raise ValueError("node_id must contain 1 to 128 characters")
+        if not isinstance(resources, dict) or len(resources) > 64:
+            raise ValueError("resources must be a bounded object")
+        if isinstance(worker_limit, bool) or not 1 <= worker_limit <= 32:
+            raise ValueError("worker_limit must be between 1 and 32")
+        if isinstance(ttl_seconds, bool) or not 15 <= ttl_seconds <= 300:
+            raise ValueError("ttl_seconds must be between 15 and 300")
+        self._ensure_schema()
+        now = datetime.now(timezone.utc)
+        with self._connection() as connection:
+            connection.execute("""
+                CREATE TABLE IF NOT EXISTS nexora_resource_nodes (
+                    node_id VARCHAR(128) PRIMARY KEY,
+                    resources_json JSONB NOT NULL,
+                    worker_limit SMALLINT NOT NULL CHECK(worker_limit BETWEEN 1 AND 32),
+                    observed_at TIMESTAMPTZ NOT NULL,
+                    expires_at TIMESTAMPTZ NOT NULL
+                )
+            """)
+            connection.execute("""
+                INSERT INTO nexora_resource_nodes
+                    (node_id,resources_json,worker_limit,observed_at,expires_at)
+                VALUES (%s,%s,%s,%s,%s)
+                ON CONFLICT (node_id) DO UPDATE SET
+                    resources_json=EXCLUDED.resources_json,
+                    worker_limit=EXCLUDED.worker_limit,
+                    observed_at=EXCLUDED.observed_at,
+                    expires_at=EXCLUDED.expires_at
+            """, (node_id, Jsonb(resources), worker_limit, now,
+                  now + timedelta(seconds=ttl_seconds)))
+            connection.execute(
+                "DELETE FROM nexora_resource_nodes WHERE expires_at <= %s", (now,)
+            )
+
+    def list_cluster_resources(self) -> list[dict[str, Any]]:
+        """Return only live node heartbeats; expired or disconnected nodes are omitted."""
+        self._ensure_schema()
+        now = datetime.now(timezone.utc)
+        with self._connection() as connection:
+            connection.execute(
+                "DELETE FROM nexora_resource_nodes WHERE expires_at <= %s", (now,)
+            )
+            rows = connection.execute("""
+                SELECT node_id,resources_json,worker_limit,observed_at,expires_at
+                FROM nexora_resource_nodes
+                WHERE expires_at > %s
+                ORDER BY observed_at DESC,node_id
+            """, (now,)).fetchall()
+        return [{
+            "node_id": row["node_id"],
+            "resources": row["resources_json"] if isinstance(row["resources_json"], dict)
+                else json.loads(row["resources_json"]),
+            "worker_limit": int(row["worker_limit"]),
+            "observed_at": row["observed_at"].isoformat(),
+            "expires_at": row["expires_at"].isoformat(),
+        } for row in rows]
+
     def health_check(self) -> dict[str, Any]:
         try:
             self._ensure_schema()

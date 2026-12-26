@@ -157,3 +157,31 @@ def test_cluster_worker_quota_is_global_across_workspaces():
 def test_cluster_worker_quota_rejects_invalid_limits(invalid):
     with pytest.raises(ValueError, match="cluster_max_workers"):
         PostgresQueueStore(URL, cluster_max_workers=invalid)
+
+
+def test_cluster_resource_heartbeat_upserts_and_expires(queue):
+    node_id = "integration-node-" + uuid4().hex[:16]
+    queue.report_node_resources(node_id, {
+        "cpu_count": 4, "profile": "balanced",
+        "memory_total_bytes": 8 * 1024**3,
+    }, worker_limit=2, ttl_seconds=15)
+    nodes = queue.list_cluster_resources()
+    item = next(row for row in nodes if row["node_id"] == node_id)
+    assert item["worker_limit"] == 2
+    assert item["resources"]["profile"] == "balanced"
+    assert item["resources"]["memory_total_bytes"] == 8 * 1024**3
+
+    queue.report_node_resources(node_id, {"cpu_count": 8, "profile": "high_performance"},
+                                worker_limit=4, ttl_seconds=15)
+    updated = next(row for row in queue.list_cluster_resources() if row["node_id"] == node_id)
+    assert updated["worker_limit"] == 4
+    assert updated["resources"]["cpu_count"] == 8
+
+
+@pytest.mark.parametrize(("node_id", "worker_limit", "ttl"), [
+    ("", 1, 45), ("x" * 129, 1, 45), ("valid", 0, 45),
+    ("valid", 33, 45), ("valid", 1, 14), ("valid", 1, 301),
+])
+def test_cluster_resource_heartbeat_rejects_invalid_values(queue, node_id, worker_limit, ttl):
+    with pytest.raises(ValueError):
+        queue.report_node_resources(node_id, {}, worker_limit, ttl)

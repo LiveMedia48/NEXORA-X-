@@ -2,8 +2,11 @@
 from __future__ import annotations
 
 import argparse
+import os
+import platform
 import signal
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from collections.abc import Callable
 
@@ -13,10 +16,37 @@ from nexora.security.vault import load_vault_secrets
 # Resolve centralized credentials before runtime and queue modules capture settings.
 load_vault_secrets(settings)
 
-from nexora.agents.runtime import agent_runtime
+from nexora.agents.runtime import agent_runtime, queue_store
 from nexora.performance.resource_manager import resource_manager
 from nexora.security.identity import identity_store
 from nexora.storage.tenancy import set_current_workspace, reset_current_workspace
+
+
+def _report_cluster_resources() -> None:
+    """Publish a throttled, short-lived heartbeat when using the shared PostgreSQL queue."""
+    if queue_store is None:
+        return
+    now = time.monotonic()
+    with _heartbeat_lock:
+        global _last_cluster_report
+        if now - _last_cluster_report < 15:
+            return
+        _last_cluster_report = now
+    snapshot = resource_manager.snapshot()
+    node_id = f"{platform.node()[:80] or 'unknown-host'}:{os.getpid()}"
+    try:
+        queue_store.report_node_resources(
+            node_id, snapshot.to_dict(), resource_manager.worker_limit(maximum=32)
+        )
+    except Exception as exc:
+        # Telemetry must never stop task processing; a later poll retries the heartbeat.
+        with _heartbeat_lock:
+            _last_cluster_report = 0.0
+        print(f"cluster_resource_heartbeat_unavailable={type(exc).__name__}", flush=True)
+
+
+_heartbeat_lock = threading.Lock()
+_last_cluster_report = 0.0
 
 
 def run_worker(

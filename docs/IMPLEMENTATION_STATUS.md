@@ -213,3 +213,6 @@ Live extension execution still depends on an operator-provisioned digest-pinned 
 - Added optional POSTGRES_QUEUE_MAX_WORKERS cluster-wide active-lease cap for all workspaces and worker hosts sharing the PostgreSQL queue. Task claims serialize on a transaction-scoped PostgreSQL advisory lock before checking active, unexpired leases, preventing concurrent nodes from racing above the configured cap.
 - The setting is disabled when unset and preserves existing per-node adaptive concurrency defaults. It is a global active-task cap, not GPU-aware scheduling or per-tenant fairness.
 - PostgreSQL integration coverage now checks that a task in a second workspace is held while another workspace consumes the global slot, then admitted after completion.
+
+ 
+- Added short-lived PostgreSQL-backed worker-node resource heartbeats and an administrator-only cluster view. Each worker reports CPU/memory/profile/worker-limit telemetry at most once per 15 seconds; expired nodes are removed after the 45-second lease. This provides cross-node resource visibility, not remote control or GPU-aware placement.
