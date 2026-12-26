@@ -96,7 +96,7 @@ def migrate_sqlite_database(
                             key_value = [record[key] for key in primary_key]
                         else:
                             key_value = [row_number, checksum]
-                        source_key = json.dumps(key_value, sort_keys=True, separators=(",", ":"))
+                        # Use the same lossless canonical encoding as row payloads.\n                        # SQLite permits BLOB values in composite/non-integer primary keys;\n                        # plain json.dumps() would raise TypeError and abort the import.\n                        source_key = _canonical({"primary_key": key_value})
                         result = db.execute("""
                             INSERT INTO nexora_legacy_rows
                                 (workspace_id,source_label,source_table,source_key,payload,checksum)
