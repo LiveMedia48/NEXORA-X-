@@ -8,7 +8,6 @@ from __future__ import annotations
 import argparse
 import getpass
 import json
-import sqlite3
 import sys
 from pathlib import Path
 
@@ -23,6 +22,7 @@ from datetime import datetime, timezone
 
 from nexora.config import settings
 from nexora.security.audit import audit_log
+from nexora.storage.database import sqlite3
 from nexora.security.zero_trust import ZeroTrustEngine
 
 
