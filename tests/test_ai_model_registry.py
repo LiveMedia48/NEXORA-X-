@@ -192,37 +192,22 @@ def test_model_lifecycle_requires_passing_evaluation_and_tracks_promotion(tmp_pa
         )
 
 
-def test_model_lifecycle_transition_api_and_admin_policy(monkeypatch):
+def test_model_lifecycle_transition_api_requires_approval(monkeypatch):
     from fastapi.testclient import TestClient
     from nexora.main import app
     from nexora.ai.providers import AIResult
 
     client = TestClient(app)
-    created = client.post("/api/v1/ai/models", json={
-        "provider": "openai", "model_name": "gpt-lifecycle-api", "version": "v1"
-    })
-    assert created.status_code == 201
-    model_id = created.json()["model_id"]
-
-    rejected = client.post(f"/api/v1/ai/models/{model_id}/lifecycle", json={
-        "target_stage": "production", "reason": "Promote without evaluation"
-    })
-    assert rejected.status_code == 409
-
+    model = model_registry.register_model("openai", "gpt-lifecycle-api-2", "v1", {}, "test")
+    model_id = model["model_id"]
     monkeypatch.setattr(governance, "get_provider", lambda name: SimpleNamespace(
-        model="default", generate=lambda prompt: AIResult(name, ("NEXORA_READY" if "NEXORA_READY" in prompt else "323" if "17 multiplied" in prompt else "42"), "api-model")
+        model="default",
+        generate=lambda prompt: AIResult(name, "NEXORA_READY", "api-model")
     ))
     evaluated = client.post(f"/api/v1/ai/models/{model_id}/evaluate", json={})
     assert evaluated.status_code == 200
     candidate = client.post(f"/api/v1/ai/models/{model_id}/lifecycle", json={
         "target_stage": "candidate", "reason": "Smoke evaluation passed"
     })
-    assert candidate.status_code == 200
-    production = client.post(f"/api/v1/ai/models/{model_id}/lifecycle", json={
-        "target_stage": "production", "reason": "Approved for production"
-    })
-    assert production.status_code == 200
-    assert production.json()["lifecycle_stage"] == "production"
-    history = client.get(f"/api/v1/ai/models/{model_id}/lifecycle/history")
-    assert history.status_code == 200
-    assert history.json()["count"] == 2
+    assert candidate.status_code == 403
+    assert candidate.json()["reason"] == "privileged_operation_requires_approval"
