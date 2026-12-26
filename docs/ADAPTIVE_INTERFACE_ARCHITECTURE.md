@@ -22,11 +22,16 @@ A JCB profile without an explicit engine-temperature descriptor will not display
 - POST /api/v1/hardware-intelligence/discover/identify
 - GET /api/v1/hardware-intelligence/devices
 - GET /api/v1/hardware-intelligence/devices/{profile_id}/dashboard?intent=...
+- GET /api/v1/hardware-intelligence/devices/{profile_id}/capabilities
+- POST /api/v1/hardware-intelligence/devices/{profile_id}/capabilities (administrator evidence registration; descriptors stay partial and operations disabled)
 - PUT /api/v1/hardware-intelligence/devices/{profile_id}/dashboard/layout
+- POST /api/v1/hardware-intelligence/agents/ingest (HMAC-signed client agent only)
+- GET /api/v1/hardware-intelligence/agents/hosts
+- GET /api/v1/hardware-intelligence/devices/{profile_id}/telemetry
 - GET /adaptive
 
 ## Limits requiring further work
-Discovery currently runs on the NEXORA-X host. Remote-client hardware needs a separately enrolled, least-privilege hardware agent; the current heartbeat agent does not expose remote devices. Windows PCIe/USB and macOS IOKit collectors, manufacturer-specific JCB/vehicle/PLC/medical/robotics adapters, proprietary SDKs, device-specific telemetry decoding and hardware-in-the-loop qualification require actual specifications and equipment. SQLite persistence is shared across workers on one host; multi-host persistence depends on the separate PostgreSQL application-storage migration.
+Local host discovery supports OS-backed USB and PCIe inventory on Linux, Windows Plug-and-Play USB/PCI identifiers, macOS System Profiler USB/PCI inventory, and optional BLE/UVC/network probes. Remote clients can enroll the restricted HMAC-signed agent described in UNIVERSAL_HARDWARE_CONNECTIVITY.md; it uploads inventory and optional vendor-adapter telemetry only, never remote commands. Manufacturer-specific JCB/vehicle/PLC/medical/robotics adapters, proprietary SDKs, device-specific telemetry decoding and hardware-in-the-loop qualification still require actual specifications and equipment. SQLite persistence is shared across workers on one host; multi-host persistence depends on the separate PostgreSQL application-storage migration.
 
 Run `pytest -q tests/test_adaptive_ui.py tests/test_hardware_intelligence.py tests/test_hardware_probes.py` and `node --check nexora/dashboard/adaptive.js`. Mock tests do not replace physical-device qualification.
 
@@ -42,3 +47,6 @@ Run `pytest -q tests/test_adaptive_ui.py tests/test_hardware_intelligence.py tes
 - CI validates Python compilation, the full pytest suite, and JavaScript syntax for both dashboard scripts.
 
 The software CI is intended to validate simulated and API behavior. It does not certify physical device identity, telemetry, vendor SDK compatibility or hardware safety.
+
+- Capability registration requires an HTTPS source URL and administrator evidence note. It creates partial descriptors only; no driver is installed and no operation is enabled.
+- Authenticated agent telemetry is workspace-bound, replay-protected, UTC-normalized and displayed as live for 120 seconds, then stale.
