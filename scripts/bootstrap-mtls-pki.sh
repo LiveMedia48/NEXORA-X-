@@ -49,6 +49,7 @@ make_ca device-ca "/CN=NEXORA-X Device CA"
 issue_service_cert gateway-server "$DOMAIN" "DNS:$DOMAIN" "serverAuth"
 issue_service_cert api-server "nexora" "DNS:nexora" "serverAuth"
 issue_service_cert gateway-client "nexora-mtls-gateway" "URI:urn:nexora:service:mtls-gateway" "clientAuth"
+issue_service_cert healthcheck-client "nexora-healthcheck" "URI:urn:nexora:service:healthcheck" "clientAuth"
 
 chmod 600 "$OUT"/private/*.key "$OUT"/*.key
 chmod 644 "$OUT"/*.crt
