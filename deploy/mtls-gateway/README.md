@@ -69,6 +69,17 @@ nexora-zero-trust enroll \
   --ca-certificate secrets/mtls/device-ca.crt
 ```
 
+Prepare least-privilege ownership for the non-root API container:
+
+```bash
+sudo bash scripts/prepare-mtls-file-permissions.sh
+```
+
+The API runs as UID:GID `10001:10001`; only its upstream server key and a
+separate healthcheck client key are readable by that identity. Caddy retains
+the gateway private keys as root. CA signing keys remain root-only and are
+never mounted into either container.
+
 The CLI validates issuer, CA constraints, validity period, digital-signature
 key usage, clientAuth EKU and the CA signature before enrollment. Repeat with
 a unique device ID and workspace ID for each client. Device certificates
