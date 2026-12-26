@@ -277,7 +277,7 @@ class ZeroTrustEngine:
                 ).fetchall()
             else:
                 rows = db.execute(
-                    """SELECT device_id,tenant_id,cert_sha256,enabled,created_at,revoked_at
+                    """SELECT device_id,tenant_id,cert_sha256,enabled,created_at,revoked_at,certificate_rotated_at
                        FROM zero_trust_devices ORDER BY created_at"""
                 ).fetchall()
         return [
