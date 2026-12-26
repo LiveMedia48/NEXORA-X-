@@ -106,7 +106,9 @@ def test_live_telemetry_values_are_injected_only_from_authenticated_store():
     p=profile(identification_status="identified",capabilities={"telemetry":[
         {"id":"engine_temperature","label":"Engine temperature","readable":True,"unit":"°C"}]})
     waiting=build_adaptive_dashboard(p.to_dict())
-    live=build_adaptive_dashboard(p.to_dict(),telemetry_values={"engine_temperature":87.5})
+    from datetime import datetime,timezone
+    live=build_adaptive_dashboard(p.to_dict(),telemetry_values={"engine_temperature":87.5},
+                                  telemetry_observed_at=datetime.now(timezone.utc).isoformat())
     assert next(x for x in waiting["components"] if x["type"]=="telemetry_metric")["latest_value"] is None
     metric=next(x for x in live["components"] if x["type"]=="telemetry_metric")
     assert metric["latest_value"]==87.5 and metric["state"]=="live"
@@ -146,3 +148,22 @@ def test_telemetry_values_are_marked_stale_after_freshness_window():
                                telemetry_observed_at=old)
     metric=next(x for x in d["components"] if x["type"]=="telemetry_metric")
     assert metric["latest_value"]==90 and metric["state"]=="stale"
+
+
+def test_capability_descriptors_are_persisted_with_unverified_provenance(tmp_path):
+    db=str(tmp_path/"capabilities.db")
+    kb=PersistentHardwareKnowledgeBase(db)
+    token=set_current_workspace("workspace_caps")
+    try:
+        kb.upsert(profile())
+        updated=kb.update_capabilities("device-1",{
+            "telemetry":[{"id":"engine_temperature","readable":True,"status":"partial"}],
+            "operations":[],"protocols":["J1939"]},
+            operator="admin-1",evidence_note="Compared with vendor service manual",
+            source_url="https://vendor.example/manual")
+        assert updated["capabilities"]["protocols"]==["J1939"]
+        assert updated["evidence"][-1]["source"]=="administrator_capability_registration"
+        assert updated["evidence"][-1]["verified"] is False
+        assert kb.get("device-1")["capabilities"]["telemetry"][0]["id"]=="engine_temperature"
+    finally:
+        reset_current_workspace(token)
