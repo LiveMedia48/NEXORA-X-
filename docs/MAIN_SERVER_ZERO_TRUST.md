@@ -73,13 +73,21 @@ a persistent two-person approval control plane:
    API path and JSON payload to `POST /api/v1/security/approvals`.
 2. A different administrator approves or rejects it through
    `POST /api/v1/security/approvals/{approval_id}/decision`. The approver's
-   authenticated session must have completed MFA; accounts without a verified
-   MFA session cannot approve.
+   authenticated session must have completed MFA within the previous five
+   minutes; stale or non-MFA sessions cannot approve.
 3. The approving administrator repeats the exact operation with
    `x-nexora-approval-id: <approval_id>`. The middleware compares the method,
    path, workspace and canonical JSON payload digest, then consumes the grant
    atomically before the route executes. Grants expire after 10 minutes and
    cannot be reused, retargeted, cross workspaces or self-approved.
+
+SCIM provisioning writes use the same control plane. The human requester must
+set `executor_id: "scim-service"` when requesting approval for a
+`/api/v1/scim/v2/...` mutation. The SCIM bearer token cannot request or approve
+its own changes; it can only execute the exact approved request once. In strict
+mTLS mode, the SCIM client must also present an enrolled device certificate,
+and the middleware creates a short-lived device-bound service session for that
+request.
 
 List approvals with `GET /api/v1/security/approvals`. Approval records contain
 the request digest and metadata, not the request payload or submitted secrets.
@@ -91,8 +99,9 @@ phishing-resistant MFA, an independently secured management plane or external
 immutable audit storage.
 
 Login/bootstrap and other explicitly public authentication endpoints remain
-available for the initial authentication flow. Protected API calls require a
-normal user session and an enrolled device certificate. Master API tokens,
+available for the initial authentication flow. Protected API calls require a normal user session and an enrolled device
+certificate; SCIM service calls are the exception and require a separate
+enrolled device identity plus a human-approved executor grant in strict mode. Master API tokens,
 development identities, and SCIM service tokens are not accepted as substitutes
 for a device-bound user session while this enforcement mode is enabled.
 
