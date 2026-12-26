@@ -1,6 +1,7 @@
 """Compose a device workspace only from observed capabilities; never invent telemetry."""
 from __future__ import annotations
 import re
+import math
 from datetime import datetime, timezone
 from typing import Any
 
@@ -31,13 +32,20 @@ def build_adaptive_dashboard(profile: dict[str,Any], *, intent="", role="viewer"
         raise ValueError("valid device profile required")
     state=str(profile.get("identification_status") or "unknown").lower()
     identity_status="verified" if state=="verified" else "partial" if state in {"identified","partial"} else "unknown"
+    try:
+        confidence=float(profile.get("confidence") or 0.0)
+    except (TypeError, ValueError, OverflowError):
+        confidence=0.0
+    if not math.isfinite(confidence):
+        confidence=0.0
+    confidence=max(0.0,min(1.0,confidence))
     components=[{
         "id":"device:identity","type":"device_identity",
         "title":profile.get("model") or profile.get("product_name") or "Unidentified technology",
         "manufacturer":profile.get("manufacturer") or profile.get("brand"),
         "model":profile.get("model"),"category":profile.get("category") or "unknown",
         "profile_id":profile["profile_id"],"status":identity_status,
-        "confidence":max(0.0,min(1.0,float(profile.get("confidence") or 0.0)))
+        "confidence":confidence
     }]
     caps=profile.get("capabilities") if isinstance(profile.get("capabilities"),dict) else {}
     telemetry=[]
@@ -115,9 +123,13 @@ def build_adaptive_dashboard(profile: dict[str,Any], *, intent="", role="viewer"
         "control_policy":"no execution from UI schema; existing authorization, approvals and safety interlocks remain mandatory"}
 
 def validate_component_layout(ids: list[str], dashboard: dict[str,Any]) -> list[str]:
-    if not isinstance(ids,list) or not 1<=len(ids)<=128: raise ValueError("layout must contain 1 to 128 component IDs")
-    if len(set(ids))!=len(ids): raise ValueError("duplicate component IDs")
-    available={x["id"] for x in dashboard.get("components",[])}
-    if any(not isinstance(x,str) or x not in available for x in ids):
+    if not isinstance(ids,list) or not 1<=len(ids)<=128:
+        raise ValueError("layout must contain 1 to 128 component IDs")
+    if any(not isinstance(x,str) or not x.strip() or len(x)>128 for x in ids):
+        raise ValueError("component IDs must be non-empty strings of at most 128 characters")
+    if len(set(ids))!=len(ids):
+        raise ValueError("duplicate component IDs")
+    available={x["id"] for x in dashboard.get("components",[]) if isinstance(x,dict) and isinstance(x.get("id"),str)}
+    if any(x not in available for x in ids):
         raise ValueError("layout references unavailable capabilities")
     return list(ids)
