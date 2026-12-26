@@ -20,6 +20,16 @@ services:
       TRUSTED_PROXY_IPS: '["172.31.240.10/32"]'
     volumes:
       - ./secrets/mtls:/run/secrets/mtls:ro
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import ssl,urllib.request; c=ssl.create_default_context(cafile='/run/secrets/mtls/service-ca.crt'); c.load_cert_chain('/run/secrets/mtls/gateway-client.crt','/run/secrets/mtls/gateway-client.key'); urllib.request.urlopen('https://nexora:8000/health',context=c,timeout=3)"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
 
   caddy:
     image: caddy:2.11-alpine
