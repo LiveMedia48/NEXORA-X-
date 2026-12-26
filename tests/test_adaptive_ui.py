@@ -100,3 +100,38 @@ def test_non_finite_confidence_is_rendered_as_zero():
     dashboard=build_adaptive_dashboard(p.to_dict())
     identity=next(x for x in dashboard["components"] if x["type"]=="device_identity")
     assert identity["confidence"]==0.0
+
+
+def test_live_telemetry_values_are_injected_only_from_authenticated_store():
+    p=profile(identification_status="identified",capabilities={"telemetry":[
+        {"id":"engine_temperature","label":"Engine temperature","readable":True,"unit":"°C"}]})
+    waiting=build_adaptive_dashboard(p.to_dict())
+    live=build_adaptive_dashboard(p.to_dict(),telemetry_values={"engine_temperature":87.5})
+    assert next(x for x in waiting["components"] if x["type"]=="telemetry_metric")["latest_value"] is None
+    metric=next(x for x in live["components"] if x["type"]=="telemetry_metric")
+    assert metric["latest_value"]==87.5 and metric["state"]=="live"
+
+
+def test_remote_agent_store_is_workspace_scoped_and_replay_protected(tmp_path):
+    from nexora.hardware.intelligence.persistence import HardwareAgentStore
+    from nexora.storage.tenancy import set_current_workspace,reset_current_workspace
+    store=HardwareAgentStore(str(tmp_path/"agents.db"))
+    token=set_current_workspace("workspace_agent_a")
+    try:
+        result=store.ingest("agent-1","host-1","nonce_1234567890123456",
+            [{"type":"usb","vendor_id":"0x1234"}],
+            [{"profile_id":"device-1","timestamp":"2026-12-26T00:00:00+00:00","metrics":{"temperature":42.5}}],
+            timestamp_epoch=1798243200)
+        assert result["accepted"] is True
+        assert store.latest_telemetry("device-1")[0]["metrics"]["temperature"]==42.5
+        assert store.list_hosts()[0]["host_id"]=="host-1"
+        with pytest.raises(ValueError,match="replayed"):
+            store.ingest("agent-1","host-1","nonce_1234567890123456",[],[],timestamp_epoch=1798243200)
+    finally:
+        reset_current_workspace(token)
+    token=set_current_workspace("workspace_agent_b")
+    try:
+        assert store.latest_telemetry("device-1")==[]
+        assert store.list_hosts()==[]
+    finally:
+        reset_current_workspace(token)

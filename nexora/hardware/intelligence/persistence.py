@@ -141,3 +141,71 @@ class AdaptiveUIStore(_DB):
             cursor=db.execute("DELETE FROM adaptive_ui_layouts WHERE workspace_id=? AND user_id=? AND profile_id=?",
                 (self.workspace(),user_id,profile_id))
         return cursor.rowcount==1
+
+
+class HardwareAgentStore(_DB):
+    """Workspace-isolated remote host inventory and bounded telemetry storage."""
+    def __init__(self,path=None):
+        super().__init__(path)
+        with self.db() as db:
+            db.execute("""CREATE TABLE IF NOT EXISTS hardware_agent_nonces(
+                workspace_id TEXT NOT NULL,agent_id TEXT NOT NULL,nonce TEXT NOT NULL,
+                created_at INTEGER NOT NULL,PRIMARY KEY(workspace_id,agent_id,nonce))""")
+            db.execute("""CREATE TABLE IF NOT EXISTS hardware_agent_hosts(
+                workspace_id TEXT NOT NULL,agent_id TEXT NOT NULL,host_id TEXT NOT NULL,
+                inventory_json TEXT NOT NULL,updated_at TEXT NOT NULL,
+                PRIMARY KEY(workspace_id,agent_id,host_id))""")
+            db.execute("""CREATE TABLE IF NOT EXISTS hardware_telemetry_samples(
+                workspace_id TEXT NOT NULL,profile_id TEXT NOT NULL,agent_id TEXT NOT NULL,
+                host_id TEXT NOT NULL,timestamp TEXT NOT NULL,metrics_json TEXT NOT NULL,
+                received_at TEXT NOT NULL)""")
+            db.execute("CREATE INDEX IF NOT EXISTS idx_hardware_telemetry_latest ON hardware_telemetry_samples(workspace_id,profile_id,timestamp DESC)")
+    def ingest(self,agent_id,host_id,nonce,inventory,telemetry,*,timestamp_epoch):
+        if not re.fullmatch(r"[A-Za-z0-9_.:-]{1,96}",agent_id): raise ValueError("invalid agent ID")
+        if not re.fullmatch(r"[A-Za-z0-9_.:-]{1,128}",host_id): raise ValueError("invalid host ID")
+        if not re.fullmatch(r"[A-Za-z0-9_-]{16,128}",nonce): raise ValueError("invalid nonce")
+        if not isinstance(inventory,list) or len(inventory)>512: raise ValueError("inventory must contain at most 512 items")
+        if not isinstance(telemetry,list) or len(telemetry)>256: raise ValueError("telemetry must contain at most 256 samples")
+        inventory_json=json.dumps(inventory,ensure_ascii=False,allow_nan=False,separators=(",",":"))
+        if len(inventory_json)>512*1024: raise ValueError("inventory exceeds 512 KiB")
+        now=datetime.now(timezone.utc).isoformat()
+        workspace=self.workspace()
+        with self.lock,self.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            db.execute("DELETE FROM hardware_agent_nonces WHERE workspace_id=? AND created_at<?",
+                       (workspace,int(timestamp_epoch)-600))
+            try:
+                db.execute("INSERT INTO hardware_agent_nonces VALUES(?,?,?,?)",
+                           (workspace,agent_id,nonce,int(timestamp_epoch)))
+            except sqlite3.IntegrityError as exc:
+                raise ValueError("replayed agent request") from exc
+            db.execute("""INSERT INTO hardware_agent_hosts VALUES(?,?,?,?,?)
+                ON CONFLICT(workspace_id,agent_id,host_id) DO UPDATE SET
+                inventory_json=excluded.inventory_json,updated_at=excluded.updated_at""",
+                (workspace,agent_id,host_id,inventory_json,now))
+            for sample in telemetry:
+                profile_id=sample["profile_id"]
+                stamp=sample["timestamp"]
+                metrics=json.dumps(sample["metrics"],allow_nan=False,separators=(",",":"))
+                db.execute("""INSERT INTO hardware_telemetry_samples
+                    (workspace_id,profile_id,agent_id,host_id,timestamp,metrics_json,received_at)
+                    VALUES(?,?,?,?,?,?,?)""",(workspace,profile_id,agent_id,host_id,stamp,metrics,now))
+            db.execute("""DELETE FROM hardware_telemetry_samples WHERE rowid IN (
+                SELECT rowid FROM hardware_telemetry_samples WHERE workspace_id=?
+                ORDER BY timestamp DESC LIMIT -1 OFFSET 10000)""",(workspace,))
+        return {"accepted":True,"inventory_items":len(inventory),"telemetry_samples":len(telemetry),"received_at":now}
+    def latest_telemetry(self,profile_id,limit=20):
+        if not 1<=limit<=100: raise ValueError("limit must be between 1 and 100")
+        with self.db() as db:
+            rows=db.execute("""SELECT agent_id,host_id,timestamp,metrics_json,received_at
+                FROM hardware_telemetry_samples WHERE workspace_id=? AND profile_id=?
+                ORDER BY timestamp DESC LIMIT ?""",(self.workspace(),profile_id,limit)).fetchall()
+        return [{"agent_id":r["agent_id"],"host_id":r["host_id"],"timestamp":r["timestamp"],
+                 "metrics":json.loads(r["metrics_json"]),"received_at":r["received_at"]} for r in rows]
+    def list_hosts(self,limit=100):
+        if not 1<=limit<=500: raise ValueError("limit must be between 1 and 500")
+        with self.db() as db:
+            rows=db.execute("""SELECT agent_id,host_id,inventory_json,updated_at FROM hardware_agent_hosts
+                WHERE workspace_id=? ORDER BY updated_at DESC LIMIT ?""",(self.workspace(),limit)).fetchall()
+        return [{"agent_id":r["agent_id"],"host_id":r["host_id"],
+                 "inventory":json.loads(r["inventory_json"]),"updated_at":r["updated_at"]} for r in rows]

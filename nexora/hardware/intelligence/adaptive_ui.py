@@ -27,7 +27,8 @@ def _id(prefix: str, value: str) -> str:
     return f"{prefix}:{slug}"
 
 def build_adaptive_dashboard(profile: dict[str,Any], *, intent="", role="viewer",
-                             saved_component_ids: list[str]|None=None) -> dict[str,Any]:
+                             saved_component_ids: list[str]|None=None,
+                             telemetry_values: dict[str,Any]|None=None) -> dict[str,Any]:
     if not isinstance(profile,dict) or not profile.get("profile_id"):
         raise ValueError("valid device profile required")
     state=str(profile.get("identification_status") or "unknown").lower()
@@ -60,7 +61,7 @@ def build_adaptive_dashboard(profile: dict[str,Any], *, intent="", role="viewer"
             "description":item.get("description",""),"unit":item.get("unit"),
             "source":item.get("source") or item.get("source_protocol"),
             "status":_status(item.get("status")),"data_binding":"telemetry."+key,
-            "latest_value":None,"state":"awaiting_live_telemetry"})
+            "latest_value":(telemetry_values or {}).get(key),"state":"live" if key in (telemetry_values or {}) else "awaiting_live_telemetry"})
     components.extend(telemetry)
     for item in _records(caps,("operations","controls","functions")):
         key=str(item.get("id") or item.get("name") or "").strip()

@@ -174,6 +174,7 @@ from nexora.api.future import router as future_router
 from nexora.api.platform import router as platform_router
 from nexora.api.interoperability import router as interoperability_router
 from nexora.hardware.intelligence.api import router as hardware_intelligence_router
+from nexora.hardware.intelligence.agent_auth import get_agent_config
 
 def create_app() -> FastAPI:
     production = settings.app_env.lower() == "production"
@@ -262,6 +263,14 @@ async def protect_api(request: Request, call_next):
                          "role": "admin", "workspace_id": settings.scim_workspace_id,
                          "auth_type": "scim"}
             request.state.principal = principal
+        elif path == "/api/v1/hardware-intelligence/agents/ingest":
+            agent_config = get_agent_config(request.headers.get("x-nexora-agent", ""))
+            if agent_config is None:
+                return _security_headers(JSONResponse(status_code=401, content={"detail":"Unknown hardware agent"}))
+            principal = {"user_id":"agent:"+request.headers.get("x-nexora-agent",""),
+                         "email":"hardware-agent","role":"viewer",
+                         "workspace_id":agent_config["workspace_id"],"auth_type":"hardware-agent"}
+            request.state.principal = principal
         elif not public_auth:
             supplied = request.headers.get("authorization", "")
             token = supplied[7:] if supplied.startswith("Bearer ") else ""
@@ -291,7 +300,8 @@ async def protect_api(request: Request, call_next):
 
             request.state.principal = principal
             role = principal["role"]
-            if ((path.startswith("/api/v1/hardware-intelligence/devices/")
+            if (path == "/api/v1/hardware-intelligence/agents/ingest"
+                    or (path.startswith("/api/v1/hardware-intelligence/devices/")
                     and path.endswith("/dashboard/layout") and request.method in {"PUT", "DELETE"})
                     or (path == "/api/v1/hardware-intelligence/discover/identify"
                         and request.method == "POST")):

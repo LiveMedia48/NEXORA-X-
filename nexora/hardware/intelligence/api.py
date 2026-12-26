@@ -2,22 +2,31 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException, Query, Request
+import hashlib
+import hmac
+import json
+import os
+import time
+from datetime import datetime, timezone
+from .agent_auth import get_agent_config, verify_agent_signature
 from pydantic import BaseModel, Field
 
 from nexora.hardware.discovery import discover
 from .adapters import AdapterRegistry
 from .engine import HardwareIntelligenceEngine
 from .engineering import create_driver_proposal
-from .persistence import AdaptiveUIStore, PersistentHardwareKnowledgeBase
+from .persistence import AdaptiveUIStore, PersistentHardwareKnowledgeBase, HardwareAgentStore
 from .adaptive_ui import build_adaptive_dashboard, validate_component_layout
 from .models import DeviceObservation
 from .research import build_vendor_research_plan
 from . import probes
 from .ai import AIHardwareAssistant
+from nexora.edge_iot.telemetry import validate_telemetry
 
 router = APIRouter(prefix="/api/v1/hardware-intelligence", tags=["hardware-intelligence"])
 knowledge = PersistentHardwareKnowledgeBase()
 adaptive_ui_store = AdaptiveUIStore()
+agent_store = HardwareAgentStore()
 engine = HardwareIntelligenceEngine(knowledge)
 ai_assistant = AIHardwareAssistant()
 
@@ -237,8 +246,11 @@ def adaptive_device_dashboard(profile_id: str, request: Request,
     principal=getattr(request.state,"principal",{}) or {}
     user_id=str(principal.get("user_id") or "authenticated-user")
     role=str(principal.get("role") or "viewer")
+    latest=agent_store.latest_telemetry(profile_id,limit=1)
+    telemetry_values=latest[0]["metrics"] if latest else {}
     dashboard=build_adaptive_dashboard(profile,intent=intent,role=role,
-        saved_component_ids=adaptive_ui_store.get_layout(user_id,profile_id))
+        saved_component_ids=adaptive_ui_store.get_layout(user_id,profile_id),
+        telemetry_values=telemetry_values)
     return {"device":{"profile_id":profile_id,"manufacturer":profile.get("manufacturer"),
         "model":profile.get("model"),"status":dashboard["components"][0]["status"]},**dashboard}
 
@@ -263,3 +275,61 @@ def reset_adaptive_device_layout(profile_id: str, request: Request):
     user_id=str(principal.get("user_id") or "")
     if not user_id: raise HTTPException(status_code=401,detail="authenticated user required")
     return {"deleted":adaptive_ui_store.delete_layout(user_id,profile_id)}
+
+
+class AgentTelemetrySample(BaseModel):
+    profile_id: str = Field(min_length=1,max_length=64)
+    timestamp: str = Field(min_length=20,max_length=40)
+    metrics: dict[str,float] = Field(min_length=1,max_length=64)
+
+class AgentIngestRequest(BaseModel):
+    host_id: str = Field(min_length=1,max_length=128)
+    inventory: list[dict] = Field(default_factory=list,max_length=512)
+    telemetry: list[AgentTelemetrySample] = Field(default_factory=list,max_length=256)
+
+@router.post("/agents/ingest")
+async def ingest_remote_agent_report(request: Request):
+    """Accept only signed, replay-protected inventory/telemetry from enrolled agents."""
+    agent_id=request.headers.get("x-nexora-agent","")
+    timestamp=request.headers.get("x-nexora-timestamp","")
+    nonce=request.headers.get("x-nexora-nonce","")
+    signature=request.headers.get("x-nexora-signature","")
+    config=get_agent_config(agent_id)
+    if config is None:
+        raise HTTPException(status_code=401,detail="unknown hardware agent")
+    try:
+        epoch=int(timestamp)
+    except (TypeError,ValueError):
+        raise HTTPException(status_code=401,detail="invalid agent timestamp")
+    if abs(int(time.time())-epoch)>60:
+        raise HTTPException(status_code=401,detail="expired agent request")
+    body=await request.body()
+    if len(body)>1024*1024:
+        raise HTTPException(status_code=413,detail="agent report exceeds 1 MiB")
+    if not verify_agent_signature(config["secret"],timestamp,nonce,body,signature):
+        raise HTTPException(status_code=401,detail="invalid agent signature")
+    try:
+        payload=AgentIngestRequest.model_validate_json(body)
+        telemetry=[]
+        for item in payload.telemetry:
+            profile=knowledge.get(item.profile_id)
+            if profile is None:
+                raise ValueError("telemetry references an unknown workspace device profile")
+            normalized=validate_telemetry(item.profile_id,item.timestamp,item.metrics)
+            telemetry.append({"profile_id":item.profile_id,"timestamp":normalized["timestamp"],
+                              "metrics":normalized["metrics"]})
+        result=agent_store.ingest(agent_id,payload.host_id,nonce,payload.inventory,telemetry,
+                                  timestamp_epoch=epoch)
+        return result
+    except ValueError as exc:
+        raise HTTPException(status_code=422,detail=str(exc)) from exc
+
+@router.get("/agents/hosts")
+def list_remote_agent_hosts(limit: int = Query(default=100,ge=1,le=500)):
+    return {"items":agent_store.list_hosts(limit)}
+
+@router.get("/devices/{profile_id}/telemetry")
+def get_device_telemetry(profile_id: str,request: Request,limit: int=Query(default=20,ge=1,le=100)):
+    if knowledge.get(profile_id) is None:
+        raise HTTPException(status_code=404,detail="Device profile not found")
+    return {"profile_id":profile_id,"items":agent_store.latest_telemetry(profile_id,limit)}
