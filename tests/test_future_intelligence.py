@@ -74,8 +74,8 @@ def test_future_technology_and_patent_api_round_trip():
     transition = client.post(f"/api/v1/future/technologies/{technology_id}/transition", json={
         "target": "analyzed",
     })
-    assert transition.status_code == 200
-    assert transition.json()["stage"] == "analyzed"
+    assert transition.status_code == 403
+    assert transition.json()["reason"] == "privileged_operation_requires_approval"
     patent = client.post("/api/v1/future/patents", json={
         "title": "Test patent", "jurisdiction": "IN", "filing_date": "2022-01-01",
         "status": "published", "owner": "Example", "source_url": "https://example.org/patent",
