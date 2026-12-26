@@ -167,3 +167,9 @@ def test_capability_descriptors_are_persisted_with_unverified_provenance(tmp_pat
         assert kb.get("device-1")["capabilities"]["telemetry"][0]["id"]=="engine_temperature"
     finally:
         reset_current_workspace(token)
+
+
+def test_registered_protocols_appear_when_top_level_protocols_are_missing():
+    d=build_adaptive_dashboard(profile(capabilities={"protocols":["SAE J1939","CAN"]}).to_dict())
+    protocols=next(x for x in d["components"] if x["type"]=="protocol_inventory")
+    assert protocols["items"]==["SAE J1939","CAN"]
