@@ -22,11 +22,11 @@ services:
       app_ingress: {}
       protected_data: {}
     volumes:
-      - ./secrets/mtls/api-server.crt:/run/secrets/mtls/api-server.crt:ro
-      - ./secrets/mtls/api-server.key:/run/secrets/mtls/api-server.key:ro
-      - ./secrets/mtls/service-ca.crt:/run/secrets/mtls/service-ca.crt:ro
-      - ./secrets/mtls/healthcheck-client.crt:/run/secrets/mtls/healthcheck-client.crt:ro
-      - ./secrets/mtls/healthcheck-client.key:/run/secrets/mtls/healthcheck-client.key:ro
+      - ./pki/mtls/api-server.crt:/run/secrets/mtls/api-server.crt:ro
+      - ./pki/mtls/api-server.key:/run/secrets/mtls/api-server.key:ro
+      - ./pki/mtls/service-ca.crt:/run/secrets/mtls/service-ca.crt:ro
+      - ./pki/mtls/healthcheck-client.crt:/run/secrets/mtls/healthcheck-client.crt:ro
+      - ./pki/mtls/healthcheck-client.key:/run/secrets/mtls/healthcheck-client.key:ro
     healthcheck:
       test:
         - CMD
@@ -55,12 +55,12 @@ services:
         ipv4_address: 172.31.240.10
     volumes:
       - ./deploy/mtls-gateway/Caddyfile:/etc/caddy/Caddyfile:ro
-      - ./secrets/mtls/gateway-server.crt:/etc/caddy/mtls/gateway-server.crt:ro
-      - ./secrets/mtls/gateway-server.key:/etc/caddy/mtls/gateway-server.key:ro
-      - ./secrets/mtls/device-ca.crt:/etc/caddy/mtls/device-ca.crt:ro
-      - ./secrets/mtls/service-ca.crt:/etc/caddy/mtls/service-ca.crt:ro
-      - ./secrets/mtls/gateway-client.crt:/etc/caddy/mtls/gateway-client.crt:ro
-      - ./secrets/mtls/gateway-client.key:/etc/caddy/mtls/gateway-client.key:ro
+      - ./pki/mtls/gateway-server.crt:/etc/caddy/mtls/gateway-server.crt:ro
+      - ./pki/mtls/gateway-server.key:/etc/caddy/mtls/gateway-server.key:ro
+      - ./pki/mtls/device-ca.crt:/etc/caddy/mtls/device-ca.crt:ro
+      - ./pki/mtls/service-ca.crt:/etc/caddy/mtls/service-ca.crt:ro
+      - ./pki/mtls/gateway-client.crt:/etc/caddy/mtls/gateway-client.crt:ro
+      - ./pki/mtls/gateway-client.key:/etc/caddy/mtls/gateway-client.key:ro
       - caddy_data:/data
       - caddy_config:/config
     cap_drop:
