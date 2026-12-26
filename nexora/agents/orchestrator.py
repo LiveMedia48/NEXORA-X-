@@ -16,6 +16,7 @@ from nexora.agents.permissions import PermissionDenied
 from nexora.agents.runtime import agent_runtime
 from nexora.security.audit import audit_log
 from nexora.storage.sqlite import store
+from nexora.performance.resource_manager import resource_manager
 
 
 class AgentOrchestrator:
@@ -137,7 +138,9 @@ class AgentOrchestrator:
                     runnable.append(step_id)
 
             if runnable:
-                with ThreadPoolExecutor(max_workers=min(self.MAX_PARALLEL, len(runnable))) as pool:
+                with ThreadPoolExecutor(
+                    max_workers=min(resource_manager.worker_limit(self.MAX_PARALLEL), len(runnable))
+                ) as pool:
                     futures = {
                         pool.submit(copy_context().run, self._execute_step,
                                     agent_name, by_id[step_id]): step_id

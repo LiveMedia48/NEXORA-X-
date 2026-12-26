@@ -1,7 +1,31 @@
 const api='/api/v1';
-async function call(path,body,method){const token=document.getElementById('apiToken')?.value?.trim();const headers={'Content-Type':'application/json'};if(token)headers.Authorization='Bearer '+token;const r=await fetch(api+path,{method:method||(body?'POST':'GET'),headers,body:body?JSON.stringify(body):undefined});const raw=await r.text();let d=null;if(raw){try{d=JSON.parse(raw)}catch{d={detail:raw}}}if(!r.ok)throw Error((d&&typeof d==='object'&&d.detail)||r.statusText||('HTTP '+r.status));return d??{status:'success',status_code:r.status}}
+let activeActionSection=null;
+const sectionRequests=new WeakMap();
+async function call(path,body,method){
+  const requestMethod=method||(body?'POST':'GET');
+  const section=activeActionSection||document.activeElement?.closest?.('section')||null;
+  const controller=requestMethod==='GET'&&section?new AbortController():null;
+  if(controller){let pending=sectionRequests.get(section);if(!pending){pending=new Set();sectionRequests.set(section,pending)}pending.add(controller)}
+  try{
+    const token=document.getElementById('apiToken')?.value?.trim();
+    const headers={'Content-Type':'application/json'};
+    if(token)headers.Authorization='Bearer '+token;
+    const r=await fetch(api+path,{method:requestMethod,headers,body:body?JSON.stringify(body):undefined,signal:controller?.signal});
+    const raw=await r.text();let d=null;
+    if(raw){try{d=JSON.parse(raw)}catch{d={detail:raw}}}
+    if(!r.ok)throw Error((d&&typeof d==='object'&&d.detail)||r.statusText||('HTTP '+r.status));
+    return d??{status:'success',status_code:r.status};
+  }finally{
+    if(controller){const pending=sectionRequests.get(section);pending?.delete(controller);if(pending&&!pending.size)sectionRequests.delete(section)}
+  }
+}
+function cancelSectionRequests(section){
+  const pending=sectionRequests.get(section);if(!pending)return;
+  for(const controller of pending)controller.abort();
+  sectionRequests.delete(section);
+}
 function show(id,d){document.getElementById(id).textContent=JSON.stringify(d,null,2)}
-function err(e){show('errors',{error:e.message})}
+function err(e){if(e?.name==='AbortError')return;show('errors',{error:e.message})}
 async function loadStatus(){try{show('status',await call('/system/diagnostics'))}catch(e){err(e)}}
 async function loadDomains(){try{const d=await call('/capabilities');document.getElementById('domains').textContent=d.items.map(x=>x.name||x.id||JSON.stringify(x)).join(' · ')}catch(e){err(e)}}
 async function askAI(){try{show('aiResult',await call('/ai/generate',{provider:document.getElementById('provider').value,prompt:document.getElementById('prompt').value}))}catch(e){err(e)}}
@@ -26,8 +50,14 @@ async function loadSchedules(){try{show('scheduleResult',await call('/agents/sch
 async function updateSchedule(){try{const id=encodeURIComponent(document.getElementById('scheduleId').value.trim());if(!id)throw Error('Enter a scheduled job ID');show('scheduleResult',await call('/agents/schedules/'+id,{enabled:document.getElementById('scheduleEnabled').checked},'PATCH'))}catch(e){err(e)}}
 async function deleteSchedule(){try{const id=encodeURIComponent(document.getElementById('scheduleId').value.trim());if(!id)throw Error('Enter a scheduled job ID');show('scheduleResult',await call('/agents/schedules/'+id,null,'DELETE'))}catch(e){err(e)}}
 async function loadScheduleRuns(){try{const id=encodeURIComponent(document.getElementById('scheduleId').value.trim());if(!id)throw Error('Enter a scheduled job ID');show('scheduleResult',await call('/agents/schedules/'+id+'/runs'))}catch(e){err(e)}}
-document.querySelectorAll('[data-action]').forEach(button=>button.addEventListener('click',()=>{const action=button.dataset.action;if(typeof window[action]==='function')window[action]()}));
-loadStatus();loadDomains();loadBridges();loadHardware();loadHardwareApprovals();
+document.querySelectorAll('[data-action]').forEach(button=>button.addEventListener('click',()=>{
+  const action=button.dataset.action;
+  if(typeof window[action]==='function'){
+    activeActionSection=button.closest('section');
+    try{window[action]()}finally{activeActionSection=null}
+  }
+}));
+loadStatus();loadDomains();
 
 async function requestPasswordReset(){try{show('authStatus',await fetch(api+'/auth/password-reset/request',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:document.getElementById('loginEmail').value})}).then(async r=>{const d=await r.json();if(!r.ok)throw Error(d.detail||r.statusText);return d}))}catch(e){err(e)}}
 async function completePasswordReset(){try{show('authStatus',await fetch(api+'/auth/password-reset/confirm',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:document.getElementById('passwordResetToken').value,new_password:document.getElementById('newPassword').value})}).then(async r=>{const d=await r.json();if(!r.ok)throw Error(d.detail||r.statusText);return d}));document.getElementById('passwordResetToken').value='';document.getElementById('newPassword').value='';document.getElementById('loginPassword').value=''}catch(e){err(e)}}
@@ -117,3 +147,60 @@ async function searchResearchDiscovery(){try{const provider=document.getElementB
 async function importResearchDiscovery(){try{const provider=document.getElementById('researchDiscoveryProvider').value;const query=document.getElementById('researchDiscoveryQuery').value.trim();const external_id=document.getElementById('researchDiscoveryExternalId').value.trim();if(!query||!external_id)throw Error('Enter the search query and exact DOI/arXiv ID');show('researchDiscoveryImportResult',await call('/platform/research/discovery/import',{provider,query,external_id}));await loadResearchSources()}catch(e){err(e)}}
 
 async function probeAIProvider(){try{const provider=document.getElementById('aiProbeProvider').value;show('aiProbeResult',await call('/ai/providers/probe',{provider}))}catch(e){err(e)}}
+
+async function loadPerformanceResources(){try{show('performanceResult',await call('/performance/resources'))}catch(e){err(e)}}
+
+
+async function loadAcceleratorResources(){try{show('acceleratorResult',await call('/performance/accelerators'))}catch(e){err(e)}}
+async function runPerformanceBenchmark(){try{show('performanceBenchmarkResult',await call('/performance/benchmark',{duration_seconds:0.25}))}catch(e){err(e)}}
+function initDashboardNavigation(){
+  const main=document.querySelector('main'),nav=document.getElementById('performanceNav'),filter=document.getElementById('sectionFilter');
+  if(!main||!nav||!filter)return;
+  const sections=[...main.querySelectorAll(':scope > section')],categories=['All','Core','AI','Research','Hardware','Security','Platform'];
+  const categoryFor=section=>{
+    const heading=(section.querySelector('h2')?.textContent||'').toLowerCase();
+    if(/security|identity|auth|audit|zero.trust|cyber/.test(heading))return 'Security';
+    if(/hardware|device|robot|quantum|iot|accelerator|physical/.test(heading))return 'Hardware';
+    if(/\bai\b|model|agent|vector memory/.test(heading))return 'AI';
+    if(/research|patent|knowledge|technology|evolution|future|science/.test(heading))return 'Research';
+    if(/platform|workspace|integration|bridge|storage|database|performance|system/.test(heading))return 'Platform';
+    return 'Core';
+  };
+  let active='All';
+  const apply=()=>{const query=filter.value.trim().toLowerCase();sections.forEach(section=>{
+    section.hidden=!((active==='All'||categoryFor(section)===active)&&(!query||section.textContent.toLowerCase().includes(query)));
+    if(section.hidden)cancelSectionRequests(section);
+  });};
+  categories.forEach(category=>{
+    const button=document.createElement('button');button.type='button';button.textContent=category;
+    button.setAttribute('aria-pressed',String(category==='All'));
+    button.addEventListener('click',()=>{active=category;nav.querySelectorAll('button').forEach(item=>item.setAttribute('aria-pressed',String(item.textContent===active)));apply();});
+    nav.appendChild(button);
+  });
+  filter.addEventListener('input',apply);
+  sections.forEach(section=>{section.style.contentVisibility='auto';section.style.containIntrinsicSize='auto 320px';});
+}
+initDashboardNavigation();
+
+function initLazySectionActivation(){
+  const loaders={
+    'External Technology Gateways':()=>loadBridges(),
+    'Physical Hardware Connections':()=>{loadHardware();loadHardwareApprovals()}
+  };
+  const sections=[...document.querySelectorAll('main > section')];
+  if(!('IntersectionObserver' in window)){
+    sections.forEach(section=>{const heading=section.querySelector('h2')?.textContent?.trim();if(loaders[heading]&&!section.hidden){loaders[heading]();delete loaders[heading]}});
+    return;
+  }
+  const observer=new IntersectionObserver(entries=>{
+    for(const entry of entries){
+      if(!entry.isIntersecting||entry.target.hidden)continue;
+      const heading=entry.target.querySelector('h2')?.textContent?.trim();
+      const load=loaders[heading];
+      if(load){delete loaders[heading];load()}
+      observer.unobserve(entry.target);
+    }
+  },{rootMargin:'240px 0px',threshold:0.01});
+  sections.forEach(section=>{const heading=section.querySelector('h2')?.textContent?.trim();if(loaders[heading])observer.observe(section)});
+}
+initLazySectionActivation();

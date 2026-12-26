@@ -6,14 +6,23 @@ leases, retries and results for API/worker replicas.
 """
 from __future__ import annotations
 
+import atexit
 import json
 from datetime import datetime, timedelta, timezone
 from threading import RLock
-from typing import Any
+from contextlib import contextmanager
+from typing import Any, Iterator
 
 import psycopg
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
+
+try:
+    from psycopg_pool import ConnectionPool
+except ImportError:
+    ConnectionPool = None
+
+from nexora.performance.resource_manager import resource_manager
 
 from nexora.storage.tenancy import get_current_workspace
 
@@ -28,20 +37,71 @@ def _datetime(value: str | datetime) -> datetime:
 class PostgresQueueStore:
     """A multi-process/multi-host queue with transactional claim fencing."""
 
-    def __init__(self, database_url: str, connect_timeout: int = 5) -> None:
+    def __init__(self, database_url: str, connect_timeout: int = 5,
+                 pool_size: int | None = None,
+                 cluster_max_workers: int | None = None) -> None:
         if not database_url.startswith(("postgresql://", "postgres://")):
             raise ValueError("POSTGRES_QUEUE_URL must be a PostgreSQL connection URL")
         if not 1 <= connect_timeout <= 30:
             raise ValueError("connect_timeout must be between 1 and 30 seconds")
+        if pool_size is not None and (isinstance(pool_size, bool) or not 1 <= pool_size <= 64):
+            raise ValueError("pool_size must be between 1 and 64")
+        if cluster_max_workers is not None and (
+            isinstance(cluster_max_workers, bool) or not 1 <= cluster_max_workers <= 4096
+        ):
+            raise ValueError("cluster_max_workers must be between 1 and 4096")
         self.database_url = database_url
         self.connect_timeout = connect_timeout
+        self.pool_size = pool_size or resource_manager.worker_limit(maximum=16)
+        self.cluster_max_workers = cluster_max_workers
         self._initialized = False
         self._lock = RLock()
+        self._pool = None
+        self._pool_opened = False
+        if ConnectionPool is not None:
+            self._pool = ConnectionPool(
+                conninfo=self.database_url, min_size=1, max_size=self.pool_size,
+                timeout=float(connect_timeout), kwargs={"row_factory": dict_row}, open=False,
+            )
+            atexit.register(self.close)
 
     def _connect(self):
         return psycopg.connect(
             self.database_url, connect_timeout=self.connect_timeout, row_factory=dict_row
         )
+
+    @contextmanager
+    def _connection(self) -> Iterator[Any]:
+        if self._pool is None:
+            connection = self._connect()
+            try:
+                with connection:
+                    yield connection
+            finally:
+                connection.close()
+        else:
+            if not self._pool_opened:
+                with self._lock:
+                    if not self._pool_opened:
+                        self._pool.open(wait=False)
+                        self._pool_opened = True
+            with self._pool.connection() as connection:
+                yield connection
+
+    def pool_status(self) -> dict[str, Any]:
+        if self._pool is None:
+            return {"enabled": False, "reason": "Install the optional psycopg-pool extra.",
+                    "configured_max_size": self.pool_size,
+                    "cluster_max_workers": self.cluster_max_workers}
+        return {"enabled": True, "opened": self._pool_opened,
+                "configured_max_size": self.pool_size,
+                "cluster_max_workers": self.cluster_max_workers,
+                "pool": self._pool.get_stats() if self._pool_opened else {}}
+
+    def close(self) -> None:
+        if self._pool is not None and self._pool_opened:
+            self._pool.close()
+            self._pool_opened = False
 
     def _ensure_schema(self) -> None:
         if self._initialized:
@@ -49,7 +109,7 @@ class PostgresQueueStore:
         with self._lock:
             if self._initialized:
                 return
-            with self._connect() as connection:
+            with self._connection() as connection:
                 connection.execute("""
                     CREATE TABLE IF NOT EXISTS nexora_agent_tasks (
                         task_id TEXT PRIMARY KEY,
@@ -103,7 +163,7 @@ class PostgresQueueStore:
         self._ensure_schema()
         now = datetime.now(timezone.utc)
         created = _datetime(task["created_at"])
-        with self._connect() as connection:
+        with self._connection() as connection:
             connection.execute("""
                 INSERT INTO nexora_agent_tasks
                     (task_id,workspace_id,agent_name,tool_name,input_json,status,
@@ -124,7 +184,7 @@ class PostgresQueueStore:
         self._ensure_schema()
         workspace = get_current_workspace()
         now = datetime.now(timezone.utc)
-        with self._connect() as connection:
+        with self._connection() as connection:
             connection.execute("""
                 UPDATE nexora_agent_tasks
                 SET status=CASE WHEN attempts >= max_attempts THEN 'failed' ELSE 'queued' END,
@@ -134,6 +194,17 @@ class PostgresQueueStore:
                 WHERE workspace_id=%s AND status='running'
                   AND lease_expires_at IS NOT NULL AND lease_expires_at <= %s
             """, (now, workspace, now))
+            if self.cluster_max_workers is not None:
+                # Serialize cross-workspace claims so concurrent API/worker hosts
+                # cannot exceed the configured cluster-wide active-task budget.
+                connection.execute("SELECT pg_advisory_xact_lock(1346458439, 1)")
+                active = connection.execute("""
+                    SELECT count(*) AS active
+                    FROM nexora_agent_tasks
+                    WHERE status='running' AND lease_expires_at > %s
+                """, (now,)).fetchone()
+                if int(active["active"]) >= self.cluster_max_workers:
+                    return None
             row = connection.execute("""
                 WITH candidate AS (
                     SELECT task_id FROM nexora_agent_tasks
@@ -157,7 +228,7 @@ class PostgresQueueStore:
         if status not in {"completed", "failed"}:
             raise ValueError("Invalid terminal task status")
         self._ensure_schema()
-        with self._connect() as connection:
+        with self._connection() as connection:
             row = connection.execute("""
                 UPDATE nexora_agent_tasks
                 SET status=%s,result_json=%s,error=%s,worker_id=NULL,
@@ -171,7 +242,7 @@ class PostgresQueueStore:
 
     def cancel_queued_task(self, task_id: str) -> bool:
         self._ensure_schema()
-        with self._connect() as connection:
+        with self._connection() as connection:
             row = connection.execute("""
                 UPDATE nexora_agent_tasks SET status='cancelled',
                     error='Cancelled by user',updated_at=%s
@@ -182,7 +253,7 @@ class PostgresQueueStore:
 
     def retry_task(self, task_id: str) -> bool:
         self._ensure_schema()
-        with self._connect() as connection:
+        with self._connection() as connection:
             row = connection.execute("""
                 UPDATE nexora_agent_tasks SET status='queued',result_json=NULL,error=NULL,
                     attempts=0,worker_id=NULL,lease_expires_at=NULL,updated_at=%s
@@ -194,7 +265,7 @@ class PostgresQueueStore:
     def recover_interrupted_tasks(self) -> int:
         self._ensure_schema()
         now = datetime.now(timezone.utc)
-        with self._connect() as connection:
+        with self._connection() as connection:
             rows = connection.execute("""
                 UPDATE nexora_agent_tasks SET status='queued',worker_id=NULL,
                     lease_expires_at=NULL,updated_at=%s
@@ -206,7 +277,7 @@ class PostgresQueueStore:
 
     def get_task(self, task_id: str) -> dict[str, Any] | None:
         self._ensure_schema()
-        with self._connect() as connection:
+        with self._connection() as connection:
             row = connection.execute("""
                 SELECT * FROM nexora_agent_tasks
                 WHERE task_id=%s AND workspace_id=%s
@@ -216,7 +287,7 @@ class PostgresQueueStore:
     def list_tasks(self, limit: int = 50) -> list[dict[str, Any]]:
         self._ensure_schema()
         bounded = max(1, min(int(limit), 200))
-        with self._connect() as connection:
+        with self._connection() as connection:
             rows = connection.execute("""
                 SELECT * FROM nexora_agent_tasks WHERE workspace_id=%s
                 ORDER BY created_at DESC,task_id DESC LIMIT %s
@@ -226,14 +297,15 @@ class PostgresQueueStore:
     def health_check(self) -> dict[str, Any]:
         try:
             self._ensure_schema()
-            with self._connect() as connection:
+            with self._connection() as connection:
                 connection.execute("SELECT 1").fetchone()
             return {"status": "ready", "backend": "postgresql"}
         except Exception:
             return {"status": "unavailable", "backend": "postgresql"}
 
 
-def create_queue_store(database_url: str | None):
+def create_queue_store(database_url: str | None,
+                       cluster_max_workers: int | None = None):
     if not database_url:
         return None
-    return PostgresQueueStore(database_url)
+    return PostgresQueueStore(database_url, cluster_max_workers=cluster_max_workers)
