@@ -376,6 +376,11 @@ async def ingest_remote_agent_report(request: Request):
             profile=knowledge.get(item.profile_id)
             if profile is None:
                 raise ValueError("telemetry references an unknown workspace device profile")
+            caps=profile.get("capabilities") if isinstance(profile.get("capabilities"),dict) else {}
+            descriptors=caps.get("telemetry",[]) if isinstance(caps.get("telemetry"),list) else []
+            allowed={str(x.get("id")) for x in descriptors if isinstance(x,dict) and x.get("readable") is True}
+            if not item.metrics or not set(item.metrics).issubset(allowed):
+                raise ValueError("telemetry metrics must match readable capability descriptors registered for this device")
             normalized=validate_telemetry(item.profile_id,item.timestamp,item.metrics)
             telemetry.append({"profile_id":item.profile_id,"timestamp":normalized["timestamp"],
                               "metrics":normalized["metrics"]})
@@ -393,4 +398,9 @@ def list_remote_agent_hosts(limit: int = Query(default=100,ge=1,le=500)):
 def get_device_telemetry(profile_id: str,request: Request,limit: int=Query(default=20,ge=1,le=100)):
     if knowledge.get(profile_id) is None:
         raise HTTPException(status_code=404,detail="Device profile not found")
-    return {"profile_id":profile_id,"items":agent_store.latest_telemetry(profile_id,limit)}
+    caps=profile.get("capabilities") if isinstance(profile.get("capabilities"),dict) else {}
+    descriptors=caps.get("telemetry",[]) if isinstance(caps.get("telemetry"),list) else []
+    allowed={str(x.get("id")) for x in descriptors if isinstance(x,dict) and x.get("readable") is True}
+    rows=agent_store.latest_telemetry(profile_id,limit)
+    for row in rows: row["metrics"]={k:v for k,v in row["metrics"].items() if k in allowed}
+    return {"profile_id":profile_id,"items":rows}
