@@ -15,6 +15,7 @@ from datetime import datetime, timezone
 from enum import Enum
 from pathlib import Path
 from typing import Any, Iterable
+from urllib.parse import urlsplit
 
 
 class CompatibilityStatus(str, Enum):
@@ -44,8 +45,11 @@ class EvidenceSource:
     checked_at: str = ""
 
     def __post_init__(self) -> None:
-        if not self.uri.startswith(("https://", "http://", "file://")):
+        parsed = urlsplit(self.uri)
+        if parsed.scheme not in {"https", "http", "file"}:
             raise ValueError("Evidence source must use an explicit supported URI scheme")
+        if parsed.scheme in {"https", "http"} and (not parsed.hostname or parsed.username or parsed.password):
+            raise ValueError("HTTP evidence sources must have a host and no embedded credentials")
         if not 0.0 <= self.confidence <= 1.0:
             raise ValueError("Evidence confidence must be between 0 and 1")
 
@@ -83,13 +87,16 @@ class TechnologyProfile:
         if len(self.capability_manifest) > 128:
             raise ValueError("capability manifest contains too many entries")
         if self.compatibility_status is CompatibilityStatus.VERIFIED:
-            evidence_ok = any(
-                item.verified and item.confidence >= 0.8
+            evidence_hosts = {
+                urlsplit(item.uri).hostname
                 for item in self.documentation_sources
-            )
-            if not evidence_ok or self.qualification_status != "qualified" or not self.last_verification_date:
+                if item.verified and item.confidence >= 0.8
+                and urlsplit(item.uri).scheme in {"https", "http"}
+                and urlsplit(item.uri).hostname
+            }
+            if len(evidence_hosts) < 2 or self.qualification_status != "qualified" or not self.last_verification_date:
                 raise ValueError(
-                    "verified status requires verified documentation evidence, "
+                    "verified status requires verified evidence from at least two independent hosts, "
                     "qualified status and a last_verification_date"
                 )
 
