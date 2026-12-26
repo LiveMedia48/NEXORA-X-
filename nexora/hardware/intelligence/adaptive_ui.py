@@ -89,7 +89,7 @@ def build_adaptive_dashboard(profile: dict[str,Any], *, intent="", role="viewer"
                 and ROLES.get(role,-1)>=ROLES.get(required,99),
             "approval_required":item.get("requires_approval") is not False or safety in {"high","unknown","safety-critical"},
             "execution_endpoint":None})
-    protocols=profile.get("protocols")
+    protocols=profile.get("protocols") or caps.get("protocols")
     if isinstance(protocols,list) and protocols:
         components.append({"id":"device:protocols","type":"protocol_inventory",
             "title":"Discovered protocols","items":[str(x)[:80] for x in protocols[:64]],

@@ -223,7 +223,7 @@ def register_device_capability_descriptors(profile_id: str,payload: CapabilityRe
     profile=knowledge.get(profile_id)
     if profile is None: raise HTTPException(status_code=404,detail="Device profile not found")
     telemetry=[];operations=[];protocols=[]
-    allowed_status={"verified","partial","experimental","unknown","unsupported"}
+    existing_caps=profile.get("capabilities") if isinstance(profile.get("capabilities"),dict) else {}
     for item in payload.telemetry:
         key=str(item.get("id") or "").strip()
         if not re.fullmatch(r"[A-Za-z0-9_.:-]{1,80}",key):
@@ -233,8 +233,6 @@ def register_device_capability_descriptors(profile_id: str,payload: CapabilityRe
         unit=item.get("unit")
         if unit is not None and (not isinstance(unit,str) or len(unit)>32):
             raise HTTPException(status_code=422,detail="invalid telemetry unit")
-        status=str(item.get("status") or "partial").lower()
-        if status not in allowed_status: raise HTTPException(status_code=422,detail="invalid capability status")
         telemetry.append({"id":key,"label":str(item.get("label") or key)[:120],
             "description":str(item.get("description") or "")[:500],"unit":unit,
             "readable":True,"status":"partial","source":"administrator-supplied-vendor-evidence",
@@ -251,7 +249,8 @@ def register_device_capability_descriptors(profile_id: str,payload: CapabilityRe
         protocol=value.strip()
         if not protocol or len(protocol)>80: raise HTTPException(status_code=422,detail="invalid protocol name")
         if protocol not in protocols: protocols.append(protocol)
-    capabilities={"telemetry":telemetry,"operations":operations,"protocols":protocols,
+    capabilities={**existing_caps,"telemetry":telemetry,"operations":operations,
+        "protocols":protocols or existing_caps.get("protocols",[]),
         "registration_status":"partial","source_url":payload.source_url}
     try:
         operator=str(principal.get("user_id") or principal.get("email") or "administrator")
