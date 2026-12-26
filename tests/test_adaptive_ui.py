@@ -1,3 +1,4 @@
+import pytest
 from nexora.hardware.intelligence.adaptive_ui import build_adaptive_dashboard,validate_component_layout
 from nexora.hardware.intelligence.models import DeviceProfile
 from nexora.hardware.intelligence.persistence import AdaptiveUIStore,PersistentHardwareKnowledgeBase
@@ -59,3 +60,43 @@ def test_persistent_profiles_and_layouts_are_tenant_and_user_scoped(tmp_path):
         assert kb.get("device-1") is None
         assert layouts.get_layout("user-a","device-1") is None
     finally: reset_current_workspace(token)
+
+
+def test_layout_validation_rejects_non_string_and_blank_component_ids():
+    dashboard=build_adaptive_dashboard(profile().to_dict())
+    for invalid in (["device:identity", {}], [" "], ["x" * 129]):
+        with pytest.raises(ValueError):
+            validate_component_layout(invalid,dashboard)
+    store=AdaptiveUIStore(":memory:")
+    with pytest.raises(ValueError):
+        store.save_layout("user-a","device-1",["device:identity",{}])
+
+
+def test_admin_identity_verification_preserves_original_evidence_provenance(tmp_path):
+    db=str(tmp_path/"verification.db")
+    kb=PersistentHardwareKnowledgeBase(db)
+    token=set_current_workspace("workspace_verify")
+    try:
+        original={"source":"usb_descriptor","field":"product_id","value":"0x1234",
+                  "confidence":0.7,"verified":False}
+        kb.upsert(profile(manufacturer="Example",model="Device",
+                          identification_status="identified",evidence=[original]))
+        verified=kb.verify("device-1",operator="admin-1",
+                           evidence_note="Compared product label with manufacturer datasheet")
+        assert verified["identification_status"]=="verified"
+        assert verified["evidence"][0]["source"]=="usb_descriptor"
+        assert verified["evidence"][0]["verified"] is False
+        attestation=verified["evidence"][-1]
+        assert attestation["source"]=="administrator_attestation"
+        assert attestation["verified"] is True
+        assert attestation["operator"]=="admin-1"
+        assert verified["verification"][-1]["evidence_note"].startswith("Compared product")
+    finally:
+        reset_current_workspace(token)
+
+
+def test_non_finite_confidence_is_rendered_as_zero():
+    p=profile(confidence=float("nan"))
+    dashboard=build_adaptive_dashboard(p.to_dict())
+    identity=next(x for x in dashboard["components"] if x["type"]=="device_identity")
+    assert identity["confidence"]==0.0
