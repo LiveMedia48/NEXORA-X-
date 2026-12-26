@@ -9,7 +9,6 @@ from nexora.technology.interoperability import (
     technology_registry,
 )
 from nexora.security.audit import audit_log
-)
 
 router = APIRouter(prefix="/api/v1/technology", tags=["technology-interoperability"])
 
