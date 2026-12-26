@@ -119,3 +119,19 @@ def test_device_identity_lookup_stops_after_device_revocation(tmp_path):
     assert engine.get_device_identity(CERT) is not None
     assert engine.revoke_device("device-a")
     assert engine.get_device_identity(CERT) is None
+
+
+def test_certificate_rotation_replaces_identity_and_revokes_old_sessions(tmp_path):
+    engine = make_engine(tmp_path)
+    replacement = "ef" * 32
+    assert engine.rotate_device_certificate("device-a", replacement)
+    assert engine.get_device_identity(CERT) is None
+    assert engine.get_device_identity(replacement) == {
+        "device_id": "device-a", "tenant_id": "tenant-a"
+    }
+    assert not engine.session_is_active("session-a", "user-a", "tenant-a", "device-a")
+    assert not engine.authorize(
+        subject_id="user-a", tenant_id="tenant-a", role="operator",
+        session_id="session-a", device_id="device-a", cert_sha256=replacement,
+        resource_tenant_id="tenant-a", action="write",
+    ).allowed
