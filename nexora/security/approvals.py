@@ -47,11 +47,15 @@ class ApprovalStore:
                     requested_at REAL NOT NULL,
                     expires_at REAL NOT NULL,
                     approver_id TEXT,
+                    executor_id TEXT,
                     decided_at REAL,
                     reason TEXT,
                     consumed_at REAL
                 )
             """)
+            columns = {row["name"] for row in db.execute("PRAGMA table_info(security_approvals)")}
+            if "executor_id" not in columns:
+                db.execute("ALTER TABLE security_approvals ADD COLUMN executor_id TEXT")
             db.execute("CREATE INDEX IF NOT EXISTS idx_security_approvals_tenant_status "
                        "ON security_approvals(tenant_id,status,requested_at)")
         self._restrict_permissions()
@@ -85,11 +89,12 @@ class ApprovalStore:
         return {key: row[key] for key in (
             "approval_id", "requester_id", "tenant_id", "method", "path",
             "status", "requested_at", "expires_at", "approver_id",
-            "decided_at", "reason", "consumed_at"
+            "decided_at", "reason", "consumed_at", "executor_id"
         )}
 
     def create(self, *, requester_id: str, tenant_id: str, method: str,
-               path: str, payload: object, ttl_seconds: int = 600) -> dict[str, Any]:
+               path: str, payload: object, executor_id: str | None = None,
+               ttl_seconds: int = 600) -> dict[str, Any]:
         method = method.upper()
         if not requester_id or not tenant_id:
             raise ValueError("Requester and tenant are required")
@@ -97,6 +102,8 @@ class ApprovalStore:
             raise ValueError("Only explicit versioned API mutation routes can be approved")
         if path.startswith("/api/v1/security/approvals"):
             raise ValueError("Approval management endpoints cannot approve themselves")
+        if executor_id is not None and (not executor_id or len(executor_id) > 128):
+            raise ValueError("Executor identity must contain 1 to 128 characters")
         if not 60 <= ttl_seconds <= 900:
             raise ValueError("Approval expiry must be between 60 and 900 seconds")
         digest = payload_digest(payload)
@@ -106,10 +113,10 @@ class ApprovalStore:
             db.execute(
                 """INSERT INTO security_approvals
                    (approval_id,requester_id,tenant_id,method,path,payload_sha256,
-                    status,requested_at,expires_at)
-                   VALUES(?,?,?,?,?,?,'pending',?,?)""",
+                    status,requested_at,expires_at,executor_id)
+                   VALUES(?,?,?,?,?,?,'pending',?,?,?)""",
                 (approval_id, requester_id, tenant_id, method, path, digest,
-                 now, now + ttl_seconds),
+                 now, now + ttl_seconds, executor_id),
             )
             row = db.execute("SELECT * FROM security_approvals WHERE approval_id=?",
                              (approval_id,)).fetchone()
@@ -163,7 +170,7 @@ class ApprovalStore:
                                  (approval_id,)).fetchone()
         return self._public(updated)
 
-    def consume(self, approval_id: str, *, approver_id: str, tenant_id: str,
+    def consume(self, approval_id: str, *, executor_id: str, tenant_id: str,
                 method: str, path: str, payload: object) -> bool:
         try:
             digest = payload_digest(payload)
@@ -178,7 +185,8 @@ class ApprovalStore:
             ).fetchone()
             if row is None or row["status"] != "approved":
                 return False
-            if (row["approver_id"] != approver_id
+            expected_executor = row["executor_id"] or row["approver_id"]
+            if (expected_executor != executor_id
                     or row["method"] != method.upper()
                     or row["path"] != path
                     or row["payload_sha256"] != digest):
