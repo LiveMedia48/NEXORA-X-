@@ -46,16 +46,15 @@ they are not cryptographically authenticated by this first implementation.
 - Linux: reads selected SMBIOS/DMI values from `/sys/class/dmi/id`, PCI IDs
   from `/sys/bus/pci/devices`, and USB descriptors from
   `/sys/bus/usb/devices`.
-- Windows: uses a fixed, non-user-controlled PowerShell CIM query for system,
-  baseboard, processor and BIOS metadata. It does not execute user-supplied
-  commands.
-- macOS: uses the fixed `system_profiler SPHardwareDataType -json` query for
-  hardware summary.
+- Windows: uses fixed, non-user-controlled PowerShell CIM queries for system,
+  baseboard, processor, BIOS and bounded PCI/USB PnP identifiers. Raw PnP
+  instance IDs are never returned.
+- macOS: uses fixed `system_profiler` queries for hardware summary and bounded
+  USB/PCI inventory. Only an explicit allow-list of non-serial fields is returned.
 
 Collection is bounded and read-only. Serial numbers, private keys, firmware
 contents, arbitrary chipset registers, voltage controls and BIOS write
-interfaces are not collected or exposed. Windows PCIe/USB enumeration and
-macOS IOKit enumeration require future native collectors. CPU detail may be
+interfaces are not collected or exposed. The Windows/macOS collectors expose OS-provided identifiers only; they do not read arbitrary chipset registers, firmware or private device state. CPU detail may be
 unavailable on some Linux systems. Access to SMBIOS/DMI may be restricted by
 the OS or virtual machine.
 
