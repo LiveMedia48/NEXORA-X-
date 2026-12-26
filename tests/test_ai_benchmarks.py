@@ -37,11 +37,10 @@ def test_benchmark_catalog_and_default_evaluation_api(monkeypatch):
     assert catalog.status_code == 200
     assert catalog.json()["items"][0]["suite_name"] == "nexora_core_smoke_v1"
 
-    created = client.post("/api/v1/ai/models", json={
-        "provider": "openai", "model_name": "gpt-built-in-benchmark", "version": "v1"
-    })
-    assert created.status_code == 201
-    model_id = created.json()["model_id"]
+    seeded_model = model_registry.register_model(
+        "openai", "gpt-built-in-benchmark", "v1", {}, "test-fixture"
+    )
+    model_id = seeded_model["model_id"]
 
     def generate(prompt):
         answer = ("NEXORA_READY" if "NEXORA_READY" in prompt else
