@@ -113,17 +113,33 @@ Install the project, then run these commands from a trusted administrator
 session on the Main Server:
 
 ```bash
-nexora-zero-trust enroll --device-id workstation-01 --tenant-id default --certificate /secure/path/workstation-01.pem
+nexora-zero-trust enroll --device-id workstation-01 --tenant-id default --certificate /secure/path/workstation-01.pem --ca-certificate /secure/path/device-ca.pem
 nexora-zero-trust list --tenant-id default
 nexora-zero-trust revoke --device-id workstation-01
 ```
 
-The CLI hashes the leaf certificate's DER encoding with SHA-256 and records
-attempt, success, inventory-read and revocation events in the existing NEXORA
-audit log. Enroll only certificates issued by the CA configured at the mTLS
-gateway. Protect the policy
-database and its directory with OS-level permissions and backups. Never expose
-the CLI or its database to client computers. A dedicated network-isolated management plane and external immutable audit storage remain deployment requirements.
+The CLI validates the device leaf certificate against the supplied CA
+certificate (issuer, CA constraints, current validity, digital-signature key
+usage, clientAuth EKU and signature) before hashing its DER encoding with
+SHA-256. It records attempt, success, inventory-read and revocation events in
+the existing NEXORA audit log. Enroll only certificates issued by the same
+device CA configured at the mTLS gateway. Protect the policy database and its
+directory with OS-level permissions and backups. Never expose the CLI or its
+database to client computers.
+
+A concrete Caddy + Uvicorn mutual-TLS deployment is included in
+`docker-compose.mtls.yml`, `deploy/mtls-gateway/Caddyfile`, and
+`deploy/mtls-gateway/README.md`. It terminates verified client certificates
+at Caddy, forwards only Caddy's computed SHA-256 fingerprint, and uses a
+separate client certificate for TLS from Caddy to Uvicorn. Bootstrap the
+private deployment PKI with `scripts/bootstrap-mtls-pki.sh` and issue
+individual device certificates with `scripts/issue-device-certificate.sh`.
+Run the overlay only after reviewing the certificate, domain, firewall and
+Docker subnet configuration in its deployment guide.
+
+A network-isolated management plane, host firewall/VLAN policy, CA key
+ceremony, certificate renewal/revocation operations, and external immutable
+audit storage remain deployment requirements.
 
 ## Production deployment gates
 
