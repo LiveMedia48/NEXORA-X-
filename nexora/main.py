@@ -329,6 +329,7 @@ async def protect_api(request: Request, call_next):
             role = principal["role"]
             if ((path == "/api/v1/ai/providers/probe" and request.method == "POST")
                     or (path.startswith("/api/v1/auth/users") and request.method not in {"GET", "HEAD", "OPTIONS"})
+            or (path.startswith("/api/v1/scim/v2/") and request.method in {"POST", "PUT", "PATCH", "DELETE"})
                     or (path == "/api/v1/workspaces" and request.method == "POST")
                     or (path == "/api/v1/ai/models" and request.method == "POST")
                     or (path == "/api/v1/technology/profiles" and request.method == "POST")
@@ -355,27 +356,44 @@ async def protect_api(request: Request, call_next):
                 content={"detail": "A verified device certificate from the trusted mTLS gateway is required"},
                 headers={"WWW-Authenticate": "Mutual"}))
         principal = getattr(request.state, "principal", None)
-        if not principal or principal.get("auth_type") != "session" or not principal.get("session_id"):
+        if not principal or principal.get("auth_type") not in {"session", "scim"}:
             return _security_headers(JSONResponse(
-                status_code=401, content={"detail": "A device-bound user session is required"}))
+                status_code=401, content={"detail": "A device-bound user or SCIM service identity is required"}))
         device = zero_trust_engine.get_device_identity(fingerprint)
         workspace_id = principal.get("workspace_id", "default")
         if device is None or device["tenant_id"] != workspace_id:
             return _security_headers(JSONResponse(
                 status_code=403, content={"detail": "Device is not enrolled for this workspace"}))
-        try:
-            expires = datetime.fromisoformat(str(principal["expires_at"]).replace("Z", "+00:00"))
-            if expires.tzinfo is None:
-                expires = expires.replace(tzinfo=timezone.utc)
-            expiry_epoch = expires.timestamp()
-        except (KeyError, TypeError, ValueError, OverflowError):
-            return _security_headers(JSONResponse(
-                status_code=401, content={"detail": "Invalid identity session expiry"}))
-        if not zero_trust_engine.bind_session(
-                principal["session_id"], principal["user_id"], workspace_id,
-                device["device_id"], expiry_epoch):
-            return _security_headers(JSONResponse(
-                status_code=403, content={"detail": "Device-bound session is revoked or invalid"}))
+        scim_ephemeral_session_id = None
+        if principal.get("auth_type") == "scim":
+            scim_ephemeral_session_id = "scim:" + uuid.uuid4().hex
+            expiry_epoch = time.time() + 120
+            try:
+                zero_trust_engine.register_session(
+                    scim_ephemeral_session_id, str(principal["user_id"]),
+                    workspace_id, device["device_id"], expiry_epoch)
+            except (ValueError, PermissionError):
+                return _security_headers(JSONResponse(
+                    status_code=403, content={"detail": "SCIM service device session could not be established"}))
+            principal["session_id"] = scim_ephemeral_session_id
+            principal["expires_at"] = datetime.fromtimestamp(
+                expiry_epoch, timezone.utc
+            ).isoformat()
+            request.state.principal = principal
+        else:
+            try:
+                expires = datetime.fromisoformat(str(principal["expires_at"]).replace("Z", "+00:00"))
+                if expires.tzinfo is None:
+                    expires = expires.replace(tzinfo=timezone.utc)
+                expiry_epoch = expires.timestamp()
+            except (KeyError, TypeError, ValueError, OverflowError):
+                return _security_headers(JSONResponse(
+                    status_code=401, content={"detail": "Invalid identity session expiry"}))
+            if not zero_trust_engine.bind_session(
+                    principal["session_id"], principal["user_id"], workspace_id,
+                    device["device_id"], expiry_epoch):
+                return _security_headers(JSONResponse(
+                    status_code=403, content={"detail": "Device-bound session is revoked or invalid"}))
         privileged_operation = (
             (path == "/api/v1/ai/providers/probe" and request.method == "POST")
             or (path.startswith("/api/v1/auth/users") and request.method not in {"GET", "HEAD", "OPTIONS"})
@@ -397,7 +415,13 @@ async def protect_api(request: Request, call_next):
         approval_granted = False
         if action == "manage":
             approval_id = request.headers.get("x-nexora-approval-id", "")
-            if approval_id and principal.get("role") == "admin" and principal.get("mfa_verified"):
+            can_execute_approval = (
+                principal.get("auth_type") == "scim"
+                or (principal.get("auth_type") == "session"
+                    and principal.get("role") == "admin"
+                    and principal.get("mfa_verified"))
+            )
+            if approval_id and can_execute_approval:
                 raw_body = await request.body()
                 async def replay_body():
                     nonlocal raw_body
@@ -412,7 +436,9 @@ async def protect_api(request: Request, call_next):
                     if isinstance(approval_payload, dict):
                         from nexora.api.approvals import approval_store
                         approval_granted = approval_store.consume(
-                            approval_id, approver_id=str(principal["user_id"]),
+                            approval_id,
+                            executor_id=("scim-service" if principal.get("auth_type") == "scim"
+                                         else str(principal["user_id"])),
                             tenant_id=workspace_id, method=request.method,
                             path=path, payload=approval_payload)
                 except (ValueError, TypeError, UnicodeDecodeError):
@@ -424,6 +450,8 @@ async def protect_api(request: Request, call_next):
             resource_tenant_id=workspace_id, action=action,
             approval_granted=approval_granted)
         if not decision.allowed:
+            if scim_ephemeral_session_id:
+                zero_trust_engine.revoke_session(scim_ephemeral_session_id)
             return _security_headers(JSONResponse(
                 status_code=403, content={"detail": "Zero-trust policy denied this request",
                                           "reason": decision.reason}))
@@ -452,9 +480,9 @@ async def protect_api(request: Request, call_next):
                 and request.method == "POST")
         )
         if privileged_operation:
-            if (not principal or principal.get("auth_type") != "session"
-                    or principal.get("role") != "admin"
-                    or not principal.get("mfa_verified")):
+            if (not principal or principal.get("auth_type") not in {"session", "scim"}
+                    or (principal.get("auth_type") == "session"
+                        and (principal.get("role") != "admin" or not principal.get("mfa_verified")))):
                 return _security_headers(JSONResponse(
                     status_code=403,
                     content={"detail": "A distinct MFA-verified administrator approval is required",
@@ -476,7 +504,9 @@ async def protect_api(request: Request, call_next):
                     if isinstance(approval_payload, dict):
                         from nexora.api.approvals import approval_store
                         approval_granted = approval_store.consume(
-                            approval_id, approver_id=str(principal["user_id"]),
+                            approval_id,
+                            executor_id=("scim-service" if principal.get("auth_type") == "scim"
+                                         else str(principal["user_id"])),
                             tenant_id=str(principal.get("workspace_id", "default")),
                             method=request.method, path=path, payload=approval_payload)
                 except (ValueError, TypeError, UnicodeDecodeError):
@@ -497,6 +527,8 @@ async def protect_api(request: Request, call_next):
         response = await call_next(request)
     finally:
         reset_current_workspace(workspace_token)
+        if 'scim_ephemeral_session_id' in locals() and scim_ephemeral_session_id:
+            zero_trust_engine.revoke_session(scim_ephemeral_session_id)
     if request.url.path.startswith("/api/") and request.url.path != "/api/v1/metrics":
         route = request.scope.get("route")
         route_label = getattr(route, "path", "__unmatched__")
