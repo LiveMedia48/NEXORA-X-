@@ -209,3 +209,28 @@ class HardwareAgentStore(_DB):
                 WHERE workspace_id=? ORDER BY updated_at DESC LIMIT ?""",(self.workspace(),limit)).fetchall()
         return [{"agent_id":r["agent_id"],"host_id":r["host_id"],
                  "inventory":json.loads(r["inventory_json"]),"updated_at":r["updated_at"]} for r in rows]
+
+
+    def update_capabilities(self,profile_id,capabilities,*,operator,evidence_note,source_url):
+        if not isinstance(operator,str) or not operator.strip(): raise ValueError("operator required")
+        if not isinstance(evidence_note,str) or not evidence_note.strip(): raise ValueError("evidence note required")
+        now=datetime.now(timezone.utc).isoformat()
+        with self.lock,self.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            found=db.execute("SELECT profile_json FROM hardware_intelligence_profiles WHERE workspace_id=? AND profile_id=?",
+                             (self.workspace(),profile_id)).fetchone()
+            if not found: raise KeyError(profile_id)
+            row=json.loads(found["profile_json"])
+            row["capabilities"]=capabilities
+            evidence=row.get("evidence")
+            if not isinstance(evidence,list): evidence=[]
+            evidence.append({"source":"administrator_capability_registration","field":"capabilities",
+                "value":evidence_note.strip()[:1000],"confidence":0.8,"verified":False,
+                "operator":operator.strip()[:100],"source_url":source_url,"recorded_at":now})
+            row["evidence"]=evidence[-128:]
+            row["updated_at"]=now
+            encoded=json.dumps(row,ensure_ascii=False,allow_nan=False,separators=(",",":"))
+            if len(encoded)>65536: raise ValueError("profile exceeds 64 KiB")
+            db.execute("UPDATE hardware_intelligence_profiles SET profile_json=?,updated_at=? WHERE workspace_id=? AND profile_id=?",
+                       (encoded,now,self.workspace(),profile_id))
+        return row
