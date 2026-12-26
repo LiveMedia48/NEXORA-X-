@@ -1,3 +1,5 @@
+import os
+import stat
 import time
 
 import pytest
@@ -135,3 +137,11 @@ def test_certificate_rotation_replaces_identity_and_revokes_old_sessions(tmp_pat
         session_id="session-a", device_id="device-a", cert_sha256=replacement,
         resource_tenant_id="tenant-a", action="write",
     ).allowed
+
+
+@pytest.mark.skipif(os.name == "nt", reason="NTFS ACLs are managed by Windows deployment policy")
+def test_zero_trust_database_permissions_are_owner_only(tmp_path):
+    path = tmp_path / "private" / "zero-trust.db"
+    engine = ZeroTrustEngine(str(path))
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    assert stat.S_IMODE(path.parent.stat().st_mode) == 0o700
