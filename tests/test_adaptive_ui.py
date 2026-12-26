@@ -135,3 +135,14 @@ def test_remote_agent_store_is_workspace_scoped_and_replay_protected(tmp_path):
         assert store.list_hosts()==[]
     finally:
         reset_current_workspace(token)
+
+
+def test_telemetry_values_are_marked_stale_after_freshness_window():
+    from datetime import datetime,timezone,timedelta
+    p=profile(identification_status="identified",capabilities={"telemetry":[
+        {"id":"engine_temperature","label":"Engine temperature","readable":True}]})
+    old=(datetime.now(timezone.utc)-timedelta(minutes=10)).isoformat()
+    d=build_adaptive_dashboard(p.to_dict(),telemetry_values={"engine_temperature":90},
+                               telemetry_observed_at=old)
+    metric=next(x for x in d["components"] if x["type"]=="telemetry_metric")
+    assert metric["latest_value"]==90 and metric["state"]=="stale"

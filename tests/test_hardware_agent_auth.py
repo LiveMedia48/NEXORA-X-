@@ -20,3 +20,12 @@ def test_agent_hmac_signature_binds_timestamp_nonce_and_exact_body():
     assert not verify_agent_signature(secret,"1798243201","nonce_1234567890123456",body,signature)
     assert not verify_agent_signature(secret,"1798243200","nonce_1234567890123456",body+b" ",signature)
     assert not verify_agent_signature(secret,"1798243200","short",body,signature)
+
+
+def test_agent_report_inventory_redacts_serials_and_network_addresses():
+    from nexora.hardware.agent import _inventory
+    rows=_inventory({"usb_devices":[{"product":"Sensor","serial":"PRIVATE","serial_number_present":True}],
+                     "network_interfaces":[{"name":"eth0","addresses":[{"address":"10.0.0.5"}]}]})
+    rendered=str(rows)
+    assert "PRIVATE" not in rendered and "10.0.0.5" not in rendered
+    assert "Sensor" in rendered and "eth0" in rendered
