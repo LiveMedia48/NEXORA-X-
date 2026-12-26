@@ -25,6 +25,9 @@ class Settings(BaseSettings):
     ai_model_drift_drop_threshold: float = Field(default=0.1, ge=0.01, le=0.5)
     redis_url: str | None = None
     postgres_queue_url: SecretStr | None = Field(default=None, validation_alias="POSTGRES_QUEUE_URL")
+    postgres_queue_max_workers: int | None = Field(
+        default=None, ge=1, le=4096, validation_alias="POSTGRES_QUEUE_MAX_WORKERS"
+    )
     vault_addr: str | None = Field(default=None, validation_alias="VAULT_ADDR")
     vault_token: SecretStr | None = Field(default=None, validation_alias="VAULT_TOKEN")
     vault_namespace: str | None = Field(default=None, validation_alias="VAULT_NAMESPACE")

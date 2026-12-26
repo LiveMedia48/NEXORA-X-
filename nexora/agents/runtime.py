@@ -11,7 +11,8 @@ from nexora.agents.postgres_queue import create_queue_store
 from nexora.config import settings
 
 queue_store = create_queue_store(
-    settings.postgres_queue_url.get_secret_value() if settings.postgres_queue_url else None
+    settings.postgres_queue_url.get_secret_value() if settings.postgres_queue_url else None,
+    cluster_max_workers=settings.postgres_queue_max_workers,
 )
 
 def _task_store():

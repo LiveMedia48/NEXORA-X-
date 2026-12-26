@@ -206,3 +206,10 @@ Live extension execution still depends on an operator-provisioned digest-pinned 
 - Gateway and physical-hardware inventory/approval reads are deferred until their dashboard sections approach the viewport; initial dashboard startup now loads only system status and the capability catalog.
 - Read-only GET requests initiated from a dashboard section are aborted when navigation filters hide that section. Aborted requests are treated as expected cancellation, not API errors. Mutating POST/PATCH/DELETE operations are not automatically cancelled.
 - This is request deferral and cancellation, not JavaScript bundle code-splitting. The dashboard still ships one static JavaScript bundle; no unsupported claim of dynamic import or background-job cancellation is made.
+
+ 
+### Distributed worker admission follow-through
+
+- Added optional POSTGRES_QUEUE_MAX_WORKERS cluster-wide active-lease cap for all workspaces and worker hosts sharing the PostgreSQL queue. Task claims serialize on a transaction-scoped PostgreSQL advisory lock before checking active, unexpired leases, preventing concurrent nodes from racing above the configured cap.
+- The setting is disabled when unset and preserves existing per-node adaptive concurrency defaults. It is a global active-task cap, not GPU-aware scheduling or per-tenant fairness.
+- PostgreSQL integration coverage now checks that a task in a second workspace is held while another workspace consumes the global slot, then admitted after completion.

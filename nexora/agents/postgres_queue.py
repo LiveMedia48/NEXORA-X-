@@ -38,16 +38,22 @@ class PostgresQueueStore:
     """A multi-process/multi-host queue with transactional claim fencing."""
 
     def __init__(self, database_url: str, connect_timeout: int = 5,
-                 pool_size: int | None = None) -> None:
+                 pool_size: int | None = None,
+                 cluster_max_workers: int | None = None) -> None:
         if not database_url.startswith(("postgresql://", "postgres://")):
             raise ValueError("POSTGRES_QUEUE_URL must be a PostgreSQL connection URL")
         if not 1 <= connect_timeout <= 30:
             raise ValueError("connect_timeout must be between 1 and 30 seconds")
         if pool_size is not None and (isinstance(pool_size, bool) or not 1 <= pool_size <= 64):
             raise ValueError("pool_size must be between 1 and 64")
+        if cluster_max_workers is not None and (
+            isinstance(cluster_max_workers, bool) or not 1 <= cluster_max_workers <= 4096
+        ):
+            raise ValueError("cluster_max_workers must be between 1 and 4096")
         self.database_url = database_url
         self.connect_timeout = connect_timeout
         self.pool_size = pool_size or resource_manager.worker_limit(maximum=16)
+        self.cluster_max_workers = cluster_max_workers
         self._initialized = False
         self._lock = RLock()
         self._pool = None
@@ -85,9 +91,11 @@ class PostgresQueueStore:
     def pool_status(self) -> dict[str, Any]:
         if self._pool is None:
             return {"enabled": False, "reason": "Install the optional psycopg-pool extra.",
-                    "configured_max_size": self.pool_size}
+                    "configured_max_size": self.pool_size,
+                    "cluster_max_workers": self.cluster_max_workers}
         return {"enabled": True, "opened": self._pool_opened,
                 "configured_max_size": self.pool_size,
+                "cluster_max_workers": self.cluster_max_workers,
                 "pool": self._pool.get_stats() if self._pool_opened else {}}
 
     def close(self) -> None:
@@ -186,6 +194,17 @@ class PostgresQueueStore:
                 WHERE workspace_id=%s AND status='running'
                   AND lease_expires_at IS NOT NULL AND lease_expires_at <= %s
             """, (now, workspace, now))
+            if self.cluster_max_workers is not None:
+                # Serialize cross-workspace claims so concurrent API/worker hosts
+                # cannot exceed the configured cluster-wide active-task budget.
+                connection.execute("SELECT pg_advisory_xact_lock(1346458439, 1)")
+                active = connection.execute("""
+                    SELECT count(*) AS active
+                    FROM nexora_agent_tasks
+                    WHERE status='running' AND lease_expires_at > %s
+                """, (now,)).fetchone()
+                if int(active["active"]) >= self.cluster_max_workers:
+                    return None
             row = connection.execute("""
                 WITH candidate AS (
                     SELECT task_id FROM nexora_agent_tasks
@@ -285,7 +304,8 @@ class PostgresQueueStore:
             return {"status": "unavailable", "backend": "postgresql"}
 
 
-def create_queue_store(database_url: str | None):
+def create_queue_store(database_url: str | None,
+                       cluster_max_workers: int | None = None):
     if not database_url:
         return None
-    return PostgresQueueStore(database_url)
+    return PostgresQueueStore(database_url, cluster_max_workers=cluster_max_workers)

@@ -61,3 +61,8 @@ Run pytest -q tests/test_performance.py and the full CI matrix. Benchmarks must 
 - External gateway and physical hardware inventory/approval reads are deferred until their sections approach the viewport.
 - Read-only requests are associated with the initiating section and aborted if the user filters that section out. Mutating requests are deliberately not auto-aborted because the server may already have committed the operation.
 - This reduces unnecessary initial network traffic and avoids stale read responses during navigation. It is not route-level JavaScript code splitting.
+
+ 
+## Cluster-wide PostgreSQL worker quota
+
+Set POSTGRES_QUEUE_MAX_WORKERS to an integer from 1 to 4096 to cap the number of simultaneously leased, unexpired tasks across every workspace and every host using the same PostgreSQL queue. The claim transaction obtains a PostgreSQL advisory transaction lock before counting active leases and claiming a task, so competing workers cannot race past the configured cap. The setting is optional; when unset, existing per-node adaptive concurrency behavior is unchanged. The cap is global to the shared queue database, not a GPU-aware placement policy or per-tenant fairness scheduler.

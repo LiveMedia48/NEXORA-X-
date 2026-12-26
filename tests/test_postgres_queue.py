@@ -116,3 +116,44 @@ def test_expired_lease_is_reclaimed_and_old_worker_is_fenced(queue, workspace):
 
 def test_queue_health_check(queue, workspace):
     assert queue.health_check() == {"status": "ready", "backend": "postgresql"}
+
+
+def test_cluster_worker_quota_is_global_across_workspaces():
+    queue = PostgresQueueStore(URL, cluster_max_workers=1)
+    first_workspace = "quota_a_" + uuid4().hex[:16]
+    second_workspace = "quota_b_" + uuid4().hex[:16]
+    first_token = set_current_workspace(first_workspace)
+    try:
+        first = task()
+        queue.enqueue_task(first)
+        claimed = queue.claim_next_task("quota-worker-a", lease_seconds=30)
+        assert claimed and claimed["task_id"] == first["task_id"]
+    finally:
+        reset_current_workspace(first_token)
+
+    second_token = set_current_workspace(second_workspace)
+    try:
+        second = task()
+        queue.enqueue_task(second)
+        assert queue.claim_next_task("quota-worker-b", lease_seconds=30) is None
+    finally:
+        reset_current_workspace(second_token)
+
+    first_token = set_current_workspace(first_workspace)
+    try:
+        assert queue.finish_queued_task(first["task_id"], "quota-worker-a", "completed")
+    finally:
+        reset_current_workspace(first_token)
+
+    second_token = set_current_workspace(second_workspace)
+    try:
+        claimed_second = queue.claim_next_task("quota-worker-b", lease_seconds=30)
+        assert claimed_second and claimed_second["task_id"] == second["task_id"]
+    finally:
+        reset_current_workspace(second_token)
+
+
+@pytest.mark.parametrize("invalid", [0, -1, True, 4097])
+def test_cluster_worker_quota_rejects_invalid_limits(invalid):
+    with pytest.raises(ValueError, match="cluster_max_workers"):
+        PostgresQueueStore(URL, cluster_max_workers=invalid)
