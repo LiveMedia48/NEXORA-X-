@@ -79,3 +79,16 @@ def test_sqlite_import_validates_batch_size_and_source(tmp_path):
     target = _Target()
     with pytest.raises(ValueError, match="batch_size"):
         migrate_sqlite_database(str(source), target, batch_size=0)
+
+
+def test_sqlite_import_supports_binary_primary_keys_and_is_resumable(tmp_path):
+    source = tmp_path / "binary-key.db"
+    with sqlite3.connect(source) as db:
+        db.execute("CREATE TABLE binary_records(record_key BLOB PRIMARY KEY,value TEXT NOT NULL)")
+        db.execute("INSERT INTO binary_records VALUES(?,?)", (b"\\x00\\xffkey", "preserved"))
+    target = _Target()
+    first = migrate_sqlite_database(str(source), target, workspace_id="tenant-binary")
+    assert first["rows_imported"] == 1
+    second = migrate_sqlite_database(str(source), target, workspace_id="tenant-binary")
+    assert second["rows_imported"] == 0
+    assert len(target.rows) == 1
