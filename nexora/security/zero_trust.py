@@ -98,6 +98,9 @@ class ZeroTrustEngine:
                 CREATE INDEX IF NOT EXISTS idx_zt_nonces_expiry
                     ON zero_trust_nonces(expires_at);
             """)
+            device_columns = {row["name"] for row in db.execute("PRAGMA table_info(zero_trust_devices)")}
+            if "certificate_rotated_at" not in device_columns:
+                db.execute("ALTER TABLE zero_trust_devices ADD COLUMN certificate_rotated_at REAL")
 
     @staticmethod
     def normalize_fingerprint(value: str) -> str:
@@ -132,7 +135,7 @@ class ZeroTrustEngine:
             if row is None or not row["enabled"]:
                 return False
             db.execute(
-                "UPDATE zero_trust_devices SET cert_sha256=?,created_at=? WHERE device_id=?",
+                "UPDATE zero_trust_devices SET cert_sha256=?,certificate_rotated_at=? WHERE device_id=?",
                 (fingerprint, now, device_id),
             )
             db.execute(
@@ -268,7 +271,7 @@ class ZeroTrustEngine:
         with self._lock, self._db() as db:
             if tenant_id:
                 rows = db.execute(
-                    """SELECT device_id,tenant_id,cert_sha256,enabled,created_at,revoked_at
+                    """SELECT device_id,tenant_id,cert_sha256,enabled,created_at,revoked_at,certificate_rotated_at
                        FROM zero_trust_devices WHERE tenant_id=? ORDER BY created_at""",
                     (tenant_id,),
                 ).fetchall()
