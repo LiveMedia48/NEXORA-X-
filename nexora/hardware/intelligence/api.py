@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException, Query, Request
 import time
+import re
 from .agent_auth import get_agent_config, verify_agent_signature
 from pydantic import BaseModel, Field
 
@@ -193,7 +194,73 @@ def verify_device_profile(profile_id: str, payload: VerifyRequest, request: Requ
 class AdaptiveLayoutRequest(BaseModel):
     component_ids: list[str] = Field(min_length=1, max_length=128)
 
+class CapabilityRegistrationRequest(BaseModel):
+    telemetry: list[dict] = Field(default_factory=list,max_length=128)
+    operations: list[dict] = Field(default_factory=list,max_length=128)
+    protocols: list[str] = Field(default_factory=list,max_length=64)
+    source_url: str = Field(min_length=9,max_length=2048)
+    evidence_note: str = Field(min_length=10,max_length=1000)
 
+
+
+
+@router.get("/devices/{profile_id}/capabilities")
+def get_device_capability_descriptors(profile_id: str):
+    profile=knowledge.get(profile_id)
+    if profile is None: raise HTTPException(status_code=404,detail="Device profile not found")
+    return {"profile_id":profile_id,"capabilities":profile.get("capabilities",{}),
+            "evidence":[x for x in profile.get("evidence",[]) if isinstance(x,dict)
+                        and x.get("source")=="administrator_capability_registration"]}
+
+
+@router.post("/devices/{profile_id}/capabilities")
+def register_device_capability_descriptors(profile_id: str,payload: CapabilityRegistrationRequest,request: Request):
+    principal=getattr(request.state,"principal",{}) or {}
+    if principal.get("role")!="admin":
+        raise HTTPException(status_code=403,detail="admin role required to register capability descriptors")
+    if not payload.source_url.startswith("https://"):
+        raise HTTPException(status_code=422,detail="capability evidence source must use HTTPS")
+    profile=knowledge.get(profile_id)
+    if profile is None: raise HTTPException(status_code=404,detail="Device profile not found")
+    telemetry=[];operations=[];protocols=[]
+    allowed_status={"verified","partial","experimental","unknown","unsupported"}
+    for item in payload.telemetry:
+        key=str(item.get("id") or "").strip()
+        if not re.fullmatch(r"[A-Za-z0-9_.:-]{1,80}",key):
+            raise HTTPException(status_code=422,detail="telemetry descriptor requires a valid id")
+        if item.get("readable") is not True:
+            raise HTTPException(status_code=422,detail="telemetry descriptors must explicitly declare readable=true")
+        unit=item.get("unit")
+        if unit is not None and (not isinstance(unit,str) or len(unit)>32):
+            raise HTTPException(status_code=422,detail="invalid telemetry unit")
+        status=str(item.get("status") or "partial").lower()
+        if status not in allowed_status: raise HTTPException(status_code=422,detail="invalid capability status")
+        telemetry.append({"id":key,"label":str(item.get("label") or key)[:120],
+            "description":str(item.get("description") or "")[:500],"unit":unit,
+            "readable":True,"status":"partial","source":"administrator-supplied-vendor-evidence",
+            "source_protocol":str(item.get("source_protocol") or "")[:80]})
+    for item in payload.operations:
+        key=str(item.get("id") or "").strip()
+        if not re.fullmatch(r"[A-Za-z0-9_.:-]{1,80}",key):
+            raise HTTPException(status_code=422,detail="operation descriptor requires a valid id")
+        operations.append({"id":key,"name":key,"label":str(item.get("label") or key)[:120],
+            "kind":"operation","writable":True,"available":False,"authorized":False,
+            "required_role":"operator","status":"partial",
+            "safety_classification":"unknown","requires_approval":True})
+    for value in payload.protocols:
+        protocol=value.strip()
+        if not protocol or len(protocol)>80: raise HTTPException(status_code=422,detail="invalid protocol name")
+        if protocol not in protocols: protocols.append(protocol)
+    capabilities={"telemetry":telemetry,"operations":operations,"protocols":protocols,
+        "registration_status":"partial","source_url":payload.source_url}
+    try:
+        operator=str(principal.get("user_id") or principal.get("email") or "administrator")
+        row=knowledge.update_capabilities(profile_id,capabilities,operator=operator,
+            evidence_note=payload.evidence_note,source_url=payload.source_url)
+        return {"profile_id":profile_id,"capabilities":row["capabilities"],
+                "note":"Descriptors are registered as partial evidence. No driver was installed, no telemetry connection was made, and no operation was enabled."}
+    except (KeyError,ValueError) as exc:
+        raise HTTPException(status_code=422,detail=str(exc)) from exc
 
 @router.post("/discover/identify")
 def discover_and_identify(scan_bluetooth: bool = False, probe_video: bool = False):
