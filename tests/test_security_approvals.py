@@ -24,12 +24,12 @@ def test_approval_is_bound_to_exact_request_and_single_use(tmp_path):
     )
     assert approved["status"] == "approved"
     assert not store.consume(
-        item["approval_id"], approver_id="reviewer", tenant_id="workspace-a",
+        item["approval_id"], executor_id="reviewer", tenant_id="workspace-a",
         method="POST", path="/api/v1/technology/profiles",
         payload={"manifest": {"profile_id": "tampered", "version": 1}},
     )
     assert not store.consume(
-        item["approval_id"], approver_id="other-reviewer", tenant_id="workspace-a",
+        item["approval_id"], executor_id="other-reviewer", tenant_id="workspace-a",
         method="POST", path="/api/v1/technology/profiles", payload=payload,
     )
     assert store.consume(
@@ -108,3 +108,27 @@ def test_approval_requires_recent_mfa_step_up(tmp_path):
             approver_role="admin", mfa_verified=True,
             mfa_verified_at=(datetime.now(timezone.utc) - timedelta(minutes=10)).isoformat(),
         )
+
+
+def test_scim_approval_is_bound_to_the_scim_service_executor(tmp_path):
+    store = ApprovalStore(str(tmp_path / "approvals.db"))
+    payload = {"externalId": "directory-user-1", "userName": "user@example.test"}
+    path = "/api/v1/scim/v2/Users"
+    item = store.create(
+        requester_id="operator", tenant_id="workspace-a", method="POST",
+        path=path, payload=payload, executor_id="scim-service",
+    )
+    assert item["executor_id"] == "scim-service"
+    store.decide(
+        item["approval_id"], approver_id="human-admin", tenant_id="workspace-a",
+        decision="approve", reason="Reviewed the requested directory change.",
+        approver_role="admin", mfa_verified=True, mfa_verified_at=fresh_mfa(),
+    )
+    assert not store.consume(
+        item["approval_id"], executor_id="another-service", tenant_id="workspace-a",
+        method="POST", path=path, payload=payload,
+    )
+    assert store.consume(
+        item["approval_id"], executor_id="scim-service", tenant_id="workspace-a",
+        method="POST", path=path, payload=payload,
+    )
