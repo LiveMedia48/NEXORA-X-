@@ -16,6 +16,32 @@ from nexora.storage.database import sqlite3, connect
 
 _APPROVAL_PATH = re.compile(r"^/api/v1/[A-Za-z0-9_./{}:-]{1,240}$")
 _ALLOWED_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+_SENSITIVE_FIELD = re.compile(
+    r"(password|secret|token|api[_-]?key|private[_-]?key|authorization|"
+    r"credential|cookie|recovery|otp|mfa|client[_-]?secret|access[_-]?key|refresh[_-]?token)",
+    re.IGNORECASE,
+)
+
+
+def _redacted_preview(value: object, depth: int = 0) -> object:
+    if depth > 6:
+        return "[DEPTH-LIMIT]"
+    if isinstance(value, dict):
+        return {
+            str(key): ("[REDACTED]" if _SENSITIVE_FIELD.search(str(key))
+                       else _redacted_preview(item, depth + 1))
+            for key, item in list(value.items())[:100]
+        }
+    if isinstance(value, list):
+        result = [_redacted_preview(item, depth + 1) for item in value[:50]]
+        if len(value) > 50:
+            result.append(f"[{len(value) - 50} additional items omitted]")
+        return result
+    if isinstance(value, str):
+        return value[:256] + ("…" if len(value) > 256 else "")
+    if value is None or isinstance(value, (bool, int, float)):
+        return value
+    return "[UNSUPPORTED-VALUE]"
 
 
 def payload_digest(payload: object) -> str:
@@ -43,6 +69,7 @@ class ApprovalStore:
                     method TEXT NOT NULL,
                     path TEXT NOT NULL,
                     payload_sha256 TEXT NOT NULL,
+                    payload_preview_json TEXT NOT NULL DEFAULT '{}',
                     status TEXT NOT NULL CHECK(status IN ('pending','approved','rejected','consumed','expired')),
                     requested_at REAL NOT NULL,
                     expires_at REAL NOT NULL,
@@ -56,6 +83,8 @@ class ApprovalStore:
             columns = {row["name"] for row in db.execute("PRAGMA table_info(security_approvals)")}
             if "executor_id" not in columns:
                 db.execute("ALTER TABLE security_approvals ADD COLUMN executor_id TEXT")
+            if "payload_preview_json" not in columns:
+                db.execute("ALTER TABLE security_approvals ADD COLUMN payload_preview_json TEXT NOT NULL DEFAULT '{}'")
             db.execute("CREATE INDEX IF NOT EXISTS idx_security_approvals_tenant_status "
                        "ON security_approvals(tenant_id,status,requested_at)")
         self._restrict_permissions()
@@ -86,11 +115,13 @@ class ApprovalStore:
 
     @staticmethod
     def _public(row: sqlite3.Row) -> dict[str, Any]:
-        return {key: row[key] for key in (
+        result = {key: row[key] for key in (
             "approval_id", "requester_id", "tenant_id", "method", "path",
             "status", "requested_at", "expires_at", "approver_id",
             "decided_at", "reason", "consumed_at", "executor_id"
         )}
+        result["payload_preview"] = json.loads(row["payload_preview_json"] or "{}")
+        return result
 
     def create(self, *, requester_id: str, tenant_id: str, method: str,
                path: str, payload: object, executor_id: str | None = None,
@@ -107,16 +138,22 @@ class ApprovalStore:
         if not 60 <= ttl_seconds <= 900:
             raise ValueError("Approval expiry must be between 60 and 900 seconds")
         digest = payload_digest(payload)
+        preview = _redacted_preview(payload)
+        preview_json = json.dumps(preview, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+        if len(preview_json.encode("utf-8")) > 8192:
+            preview_json = json.dumps({
+                "_truncated": True, "payload_sha256": digest,
+            }, sort_keys=True)
         now = time.time()
         approval_id = str(uuid.uuid4())
         with self._db() as db:
             db.execute(
                 """INSERT INTO security_approvals
                    (approval_id,requester_id,tenant_id,method,path,payload_sha256,
-                    status,requested_at,expires_at,executor_id)
-                   VALUES(?,?,?,?,?,?,'pending',?,?,?)""",
+                    status,requested_at,expires_at,executor_id,payload_preview_json)
+                   VALUES(?,?,?,?,?,?,'pending',?,?,?,?)""",
                 (approval_id, requester_id, tenant_id, method, path, digest,
-                 now, now + ttl_seconds, executor_id),
+                 now, now + ttl_seconds, executor_id, preview_json),
             )
             row = db.execute("SELECT * FROM security_approvals WHERE approval_id=?",
                              (approval_id,)).fetchone()
