@@ -131,11 +131,10 @@ def test_verified_profile_requires_reviewed_evidence_and_qualification():
         compatibility_status=CompatibilityStatus.VERIFIED,
         qualification_status="qualified",
         last_verification_date="2026-12-26",
-        documentation_sources=(EvidenceSource(
-            uri="https://vendor.example/manual",
-            confidence=0.95,
-            verified=True,
-        ),),
+        documentation_sources=(
+            EvidenceSource(uri="https://vendor.example/manual", confidence=0.95, verified=True),
+            EvidenceSource(uri="https://support.vendor.example/compatibility", confidence=0.9, verified=True),
+        ),
     )
     assert item.compatibility_status is CompatibilityStatus.VERIFIED
 
@@ -221,3 +220,10 @@ def test_macos_inventory_omits_serial_number_fields(monkeypatch):
     assert usb[0]["product_id"] == "0x5678"
     assert pci[0]["device_id"] == "0x2222"
     assert "PRIVATE-SERIAL" not in str(usb)
+
+
+def test_http_evidence_requires_a_real_host_and_rejects_credentials():
+    with pytest.raises(ValueError, match="host"):
+        EvidenceSource(uri="https:///missing-host")
+    with pytest.raises(ValueError, match="credentials"):
+        EvidenceSource(uri="https://user:secret@vendor.example/docs")
