@@ -38,7 +38,7 @@ def certificate_fingerprint(certificate_path: str) -> str:
     return _load_certificate(certificate_path).fingerprint(hashes.SHA256()).hex()
 
 
-def verify_device_certificate(certificate_path: str, ca_certificate_path: str) -> str:
+def verify_device_certificate(certificate_path: str, ca_certificate_path: str,\n                              expected_device_id: str) -> str:
     """Validate a device leaf certificate directly against the configured device CA."""
     certificate = _load_certificate(certificate_path)
     ca_certificate = _load_certificate(ca_certificate_path)
@@ -70,6 +70,14 @@ def verify_device_certificate(certificate_path: str, ca_certificate_path: str) -
         raise ValueError("Device and CA certificates require BasicConstraints, KeyUsage and clientAuth extensions") from exc
     if certificate.issuer != ca_certificate.subject:
         raise ValueError("Device certificate was not issued by the supplied device CA")
+    try:
+        uris = certificate.extensions.get_extension_for_class(
+            x509.SubjectAlternativeName
+        ).value.get_values_for_type(x509.UniformResourceIdentifier)
+    except x509.ExtensionNotFound as exc:
+        raise ValueError("Device certificate must include a device URI SAN") from exc
+    if f"urn:nexora:device:{expected_device_id}" not in uris:
+        raise ValueError("Device certificate URI SAN does not match --device-id")
     public_key = ca_certificate.public_key()
     signature = certificate.signature
     signed_data = certificate.tbs_certificate_bytes
@@ -111,6 +119,12 @@ def build_parser() -> argparse.ArgumentParser:
                         help="PEM or DER trusted device CA certificate")
     enroll.add_argument("--database")
 
+    rotate = commands.add_parser("rotate", help="Rotate a device certificate and revoke its active sessions")
+    rotate.add_argument("--device-id", required=True)
+    rotate.add_argument("--certificate", required=True, help="PEM or DER replacement leaf certificate")
+    rotate.add_argument("--ca-certificate", required=True, help="PEM or DER trusted device CA certificate")
+    rotate.add_argument("--database")
+
     revoke = commands.add_parser("revoke", help="Revoke a device and its active sessions")
     revoke.add_argument("--device-id", required=True)
     revoke.add_argument("--database")
@@ -130,7 +144,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "enroll":
             if not 1 <= len(args.device_id) <= 128 or not 1 <= len(args.tenant_id) <= 128:
                 parser.error("device-id and tenant-id must contain 1 to 128 characters")
-            fingerprint = verify_device_certificate(args.certificate, args.ca_certificate)
+            fingerprint = verify_device_certificate(args.certificate, args.ca_certificate, args.device_id)
             actor = getpass.getuser()
             audit_log.record(actor, "zero_trust_device_enrollment_attempted",
                              args.device_id, outcome="attempted",
@@ -147,6 +161,27 @@ def main(argv: list[str] | None = None) -> int:
                 "tenant_id": args.tenant_id,
                 "certificate_sha256": fingerprint,
             }, sort_keys=True))
+            return 0
+
+        if args.command == "rotate":
+            if not 1 <= len(args.device_id) <= 128:
+                parser.error("device-id must contain 1 to 128 characters")
+            fingerprint = verify_device_certificate(
+                args.certificate, args.ca_certificate, args.device_id
+            )
+            actor = getpass.getuser()
+            audit_log.record(actor, "zero_trust_device_certificate_rotation_attempted",
+                             args.device_id, outcome="attempted",
+                             details={"certificate_sha256": fingerprint})
+            if not engine.rotate_device_certificate(args.device_id, fingerprint):
+                print(json.dumps({"status": "not_found_or_disabled",
+                                  "device_id": args.device_id}))
+                return 1
+            audit_log.record(actor, "zero_trust_device_certificate_rotated",
+                             args.device_id, outcome="success",
+                             details={"certificate_sha256": fingerprint})
+            print(json.dumps({"status": "rotated", "device_id": args.device_id,
+                              "certificate_sha256": fingerprint}, sort_keys=True))
             return 0
 
         if args.command == "revoke":
