@@ -180,3 +180,17 @@ Each profile must already exist in that workspace, and each metric must be decla
 The signed ingestion endpoint is \`POST /api/v1/hardware-intelligence/agents/ingest\`. Read host snapshots with \`GET /api/v1/hardware-intelligence/agents/hosts\`; read profile samples with \`GET /api/v1/hardware-intelligence/devices/{profile_id}/telemetry\`. Agent credentials are restricted to this inventory/telemetry route and cannot authorize hardware controls, identity verification, catalog changes, server administration or another workspace.
 
 Agent authentication uses a shared HMAC secret, a 60-second timestamp window and a unique nonce. Revoke compromised agents by removing their key. Production deployments should additionally provision per-agent certificates, managed rotation and independent endpoint integrity monitoring.
+
+
+## SAE J1939 / CAN telemetry decoding
+
+For a J1939-equipped vehicle or machine (including some construction equipment), NEXORA-X provides a read-only DBC decoding utility. It requires the actual machine's verified DBC file, CAN interface/channel and explicit signal allow-list. The DBC is not guessed or bundled.
+
+Install the hardware extras, then run:
+
+\`\`\`bash
+nexora-hardware-j1939 --channel can0 --dbc ./vendor-machine.dbc --profile-id EXISTING_PROFILE_ID --signals EngineSpeed,EngineCoolantTemp --output telemetry.json
+nexora-hardware-agent --telemetry-file telemetry.json
+\`\`\`
+
+Use the exact signal names from the supplied DBC. The decoder receives extended CAN frames only, decodes allow-listed numeric signals, bounds frame count and duration, and never transmits. Configure the CAN bitrate and interface in the operating system/vendor interface first. A DBC file is a decoding map, not proof that a signal is present, correctly scaled, safe, or applicable to the connected machine. Verify source, model year, ECU variant, signal scaling and operating conditions with the manufacturer before relying on values. J1939 PGNs and SPNs differ across OEMs and equipment variants; no generic engine temperature/RPM/weight values are assumed.
