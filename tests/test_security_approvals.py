@@ -33,11 +33,11 @@ def test_approval_is_bound_to_exact_request_and_single_use(tmp_path):
         method="POST", path="/api/v1/technology/profiles", payload=payload,
     )
     assert store.consume(
-        item["approval_id"], approver_id="reviewer", tenant_id="workspace-a",
+        item["approval_id"], executor_id="reviewer", tenant_id="workspace-a",
         method="POST", path="/api/v1/technology/profiles", payload=payload,
     )
     assert not store.consume(
-        item["approval_id"], approver_id="reviewer", tenant_id="workspace-a",
+        item["approval_id"], executor_id="reviewer", tenant_id="workspace-a",
         method="POST", path="/api/v1/technology/profiles", payload=payload,
     )
 
