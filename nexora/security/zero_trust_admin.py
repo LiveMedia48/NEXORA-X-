@@ -46,8 +46,13 @@ def verify_device_certificate(certificate_path: str, ca_certificate_path: str,
     ca_certificate = _load_certificate(ca_certificate_path)
     now = datetime.now(timezone.utc)
     for item, label in ((certificate, "device certificate"), (ca_certificate, "device CA")):
-        if (item.not_valid_before.replace(tzinfo=timezone.utc) > now
-                or item.not_valid_after.replace(tzinfo=timezone.utc) <= now):
+        not_before = getattr(item, "not_valid_before_utc", None)
+        not_after = getattr(item, "not_valid_after_utc", None)
+        if not_before is None:
+            not_before = item.not_valid_before.replace(tzinfo=timezone.utc)
+        if not_after is None:
+            not_after = item.not_valid_after.replace(tzinfo=timezone.utc)
+        if not_before > now or not_after <= now:
             raise ValueError(f"The {label} is not currently valid")
     try:
         constraints = ca_certificate.extensions.get_extension_for_class(
