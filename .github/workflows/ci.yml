@@ -115,7 +115,7 @@ jobs:
           NEXORA_MTLS_PROXY_TOKEN: ci-mtls-proxy-token-0123456789-abcdefghijklmnopqrstuvwxyz
         run: |
           docker compose -f docker-compose.yml -f docker-compose.mtls.yml config --quiet
-          bash -n scripts/bootstrap-mtls-pki.sh scripts/issue-device-certificate.sh
+          bash -n scripts/bootstrap-mtls-pki.sh scripts/issue-device-certificate.sh scripts/prepare-mtls-file-permissions.sh
           bash scripts/bootstrap-mtls-pki.sh "$NEXORA_DOMAIN" ci-mtls
           bash scripts/issue-device-certificate.sh ci-workstation ci-mtls
           openssl verify -CAfile ci-mtls/device-ca.crt ci-mtls/devices/ci-workstation/device.crt
