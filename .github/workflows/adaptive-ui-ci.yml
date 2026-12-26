@@ -21,3 +21,4 @@ jobs:
       - run: python -m compileall -q nexora tests/test_adaptive_ui.py
       - run: pytest -q
       - run: node --check nexora/dashboard/adaptive.js
+      - run: node --check nexora/dashboard/dashboard.js
