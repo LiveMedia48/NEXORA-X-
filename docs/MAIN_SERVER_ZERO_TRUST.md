@@ -89,9 +89,12 @@ mTLS mode, the SCIM client must also present an enrolled device certificate,
 and the middleware creates a short-lived device-bound service session for that
 request.
 
-List approvals with `GET /api/v1/security/approvals`. Approval records contain
-the request digest and metadata, not the request payload or submitted secrets.
-Approval attempts and decisions are written to the existing audit log. The
+List approvals with `GET /api/v1/security/approvals`. Approval records
+contain the request digest and a bounded redacted JSON preview; credential-like
+fields (passwords, tokens, API keys, private keys, OTP/recovery values and
+authorization headers) are replaced with `[REDACTED]`. The full request body
+and submitted secrets are not persisted. Approval attempts and decisions are
+written to the existing audit log. The
 approver must use a distinct administrator account enrolled in MFA; configure
 `MFA_ENCRYPTION_KEY` and enroll MFA before relying on this workflow. This is
 an application-level two-person approval control, not a substitute for
