@@ -39,7 +39,8 @@ def certificate_fingerprint(certificate_path: str) -> str:
     return _load_certificate(certificate_path).fingerprint(hashes.SHA256()).hex()
 
 
-def verify_device_certificate(certificate_path: str, ca_certificate_path: str,\n                              expected_device_id: str) -> str:
+def verify_device_certificate(certificate_path: str, ca_certificate_path: str,
+                              expected_device_id: str) -> str:
     """Validate a device leaf certificate directly against the configured device CA."""
     certificate = _load_certificate(certificate_path)
     ca_certificate = _load_certificate(ca_certificate_path)
