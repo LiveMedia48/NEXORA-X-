@@ -80,6 +80,7 @@ def decide_approval(approval_id: str, payload: ApprovalDecisionInput,
             decision=payload.decision, reason=payload.reason,
             approver_role=str(principal.get("role", "")),
             mfa_verified=bool(principal.get("mfa_verified")),
+            mfa_verified_at=principal.get("mfa_verified_at"),
         )
     except PermissionError as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
