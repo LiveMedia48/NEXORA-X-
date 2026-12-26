@@ -429,6 +429,64 @@ async def protect_api(request: Request, call_next):
                                           "reason": decision.reason}))
         request.state.device_identity = device
 
+    # Keep privileged-operation approvals active even when device-bound mTLS
+    # is not enabled (for example, during local development or migration).
+    if (request.url.path.startswith("/api/") and not settings.zero_trust_enforce_mtls
+            and not public_auth):
+        principal = getattr(request.state, "principal", None)
+        path = request.url.path
+        privileged_operation = (
+            (path == "/api/v1/ai/providers/probe" and request.method == "POST")
+            or (path.startswith("/api/v1/auth/users") and request.method not in {"GET", "HEAD", "OPTIONS"})
+            or (path == "/api/v1/workspaces" and request.method == "POST")
+            or (path == "/api/v1/ai/models" and request.method == "POST")
+            or (path == "/api/v1/technology/profiles" and request.method == "POST")
+            or (path.startswith("/api/v1/platform/research/claims/")
+                and path.endswith("/assess") and request.method == "POST")
+            or (path.startswith("/api/v1/future/technologies/")
+                and path.endswith("/transition") and request.method == "POST")
+            or (path.startswith("/api/v1/platform/evolution/candidates/")
+                and path.endswith("/transition") and request.method == "POST")
+            or (path.startswith("/api/v1/ai/models/") and request.method == "PATCH")
+            or (path.startswith("/api/v1/ai/models/") and path.endswith("/lifecycle")
+                and request.method == "POST")
+        )
+        if privileged_operation:
+            if (not principal or principal.get("auth_type") != "session"
+                    or principal.get("role") != "admin"
+                    or not principal.get("mfa_verified")):
+                return _security_headers(JSONResponse(
+                    status_code=403,
+                    content={"detail": "A distinct MFA-verified administrator approval is required",
+                             "reason": "privileged_operation_requires_approval"}))
+            approval_id = request.headers.get("x-nexora-approval-id", "")
+            approval_granted = False
+            if approval_id:
+                raw_body = await request.body()
+                async def replay_body_without_mtls():
+                    nonlocal raw_body
+                    if raw_body is not None:
+                        current = raw_body
+                        raw_body = None
+                        return {"type": "http.request", "body": current, "more_body": False}
+                    return {"type": "http.disconnect"}
+                request._receive = replay_body_without_mtls
+                try:
+                    approval_payload = json.loads(raw_body or b"{}")
+                    if isinstance(approval_payload, dict):
+                        from nexora.api.approvals import approval_store
+                        approval_granted = approval_store.consume(
+                            approval_id, approver_id=str(principal["user_id"]),
+                            tenant_id=str(principal.get("workspace_id", "default")),
+                            method=request.method, path=path, payload=approval_payload)
+                except (ValueError, TypeError, UnicodeDecodeError):
+                    approval_granted = False
+            if not approval_granted:
+                return _security_headers(JSONResponse(
+                    status_code=403,
+                    content={"detail": "A valid, matching, unused approval is required",
+                             "reason": "privileged_operation_requires_approval"}))
+
     workspace_id = "default"
     if request.url.path.startswith("/api/"):
         principal = getattr(request.state, "principal", None)
