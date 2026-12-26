@@ -172,6 +172,7 @@ validate_startup_security()
 from nexora.api.routes import router
 from nexora.api.future import router as future_router
 from nexora.api.platform import router as platform_router
+from nexora.api.interoperability import router as interoperability_router
 from nexora.api.distributed import router as distributed_router
 
 def create_app() -> FastAPI:
@@ -327,6 +328,7 @@ async def protect_api(request: Request, call_next):
 app.include_router(router)
 app.include_router(future_router)
 app.include_router(platform_router)
+app.include_router(interoperability_router)
 app.include_router(distributed_router)
 
 
