@@ -22,13 +22,17 @@ services:
       app_ingress: {}
       protected_data: {}
     volumes:
-      - ./secrets/mtls:/run/secrets/mtls:ro
+      - ./secrets/mtls/api-server.crt:/run/secrets/mtls/api-server.crt:ro
+      - ./secrets/mtls/api-server.key:/run/secrets/mtls/api-server.key:ro
+      - ./secrets/mtls/service-ca.crt:/run/secrets/mtls/service-ca.crt:ro
+      - ./secrets/mtls/healthcheck-client.crt:/run/secrets/mtls/healthcheck-client.crt:ro
+      - ./secrets/mtls/healthcheck-client.key:/run/secrets/mtls/healthcheck-client.key:ro
     healthcheck:
       test:
         - CMD
         - python
         - -c
-        - "import ssl,urllib.request; c=ssl.create_default_context(cafile='/run/secrets/mtls/service-ca.crt'); c.load_cert_chain('/run/secrets/mtls/gateway-client.crt','/run/secrets/mtls/gateway-client.key'); urllib.request.urlopen('https://nexora:8000/health',context=c,timeout=3)"
+        - "import ssl,urllib.request; c=ssl.create_default_context(cafile='/run/secrets/mtls/service-ca.crt'); c.load_cert_chain('/run/secrets/mtls/healthcheck-client.crt','/run/secrets/mtls/healthcheck-client.key'); urllib.request.urlopen('https://nexora:8000/health',context=c,timeout=3)"
       interval: 30s
       timeout: 5s
       retries: 3
@@ -51,7 +55,12 @@ services:
         ipv4_address: 172.31.240.10
     volumes:
       - ./deploy/mtls-gateway/Caddyfile:/etc/caddy/Caddyfile:ro
-      - ./secrets/mtls:/etc/caddy/mtls:ro
+      - ./secrets/mtls/gateway-server.crt:/etc/caddy/mtls/gateway-server.crt:ro
+      - ./secrets/mtls/gateway-server.key:/etc/caddy/mtls/gateway-server.key:ro
+      - ./secrets/mtls/device-ca.crt:/etc/caddy/mtls/device-ca.crt:ro
+      - ./secrets/mtls/service-ca.crt:/etc/caddy/mtls/service-ca.crt:ro
+      - ./secrets/mtls/gateway-client.crt:/etc/caddy/mtls/gateway-client.crt:ro
+      - ./secrets/mtls/gateway-client.key:/etc/caddy/mtls/gateway-client.key:ro
       - caddy_data:/data
       - caddy_config:/config
     cap_drop:
