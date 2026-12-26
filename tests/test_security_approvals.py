@@ -132,3 +132,24 @@ def test_scim_approval_is_bound_to_the_scim_service_executor(tmp_path):
         item["approval_id"], executor_id="scim-service", tenant_id="workspace-a",
         method="POST", path=path, payload=payload,
     )
+
+
+def test_approval_preview_redacts_credentials_and_bounds_payload(tmp_path):
+    store = ApprovalStore(str(tmp_path / "approvals.db"))
+    payload = {
+        "email": "user@example.test",
+        "password": "do-not-store-this-password",
+        "api_key": "do-not-store-this-key",
+        "metadata": {"display_name": "Reviewable", "access_token": "hidden"},
+    }
+    item = store.create(
+        requester_id="requester", tenant_id="workspace-a",
+        method="POST", path="/api/v1/auth/users", payload=payload,
+    )
+    preview = item["payload_preview"]
+    assert preview["email"] == "user@example.test"
+    assert preview["password"] == "[REDACTED]"
+    assert preview["api_key"] == "[REDACTED]"
+    assert preview["metadata"]["access_token"] == "[REDACTED]"
+    assert "do-not-store-this" not in str(preview)
+    assert len(item["payload_sha256"]) == 64
