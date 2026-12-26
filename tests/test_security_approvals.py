@@ -53,7 +53,7 @@ def test_requester_cannot_approve_own_request(tmp_path):
         store.decide(
             item["approval_id"], approver_id="same-person", tenant_id="workspace-a",
             decision="approve", reason="I approve my own operation.",
-            approver_role="admin", mfa_verified=True,
+            approver_role="admin", mfa_verified=True, mfa_verified_at=fresh_mfa(),
         )
 
 
@@ -68,7 +68,7 @@ def test_approval_requires_admin_with_mfa(tmp_path, role, mfa):
         method="DELETE", path="/api/v1/example/resource",
         payload={},
     )
-    with pytest.raises(PermissionError, match="administrator session verified with MFA"):
+    with pytest.raises(PermissionError, match="recent MFA-verified administrator session"):
         store.decide(
             item["approval_id"], approver_id="reviewer", tenant_id="workspace-a",
             decision="approve", reason="Reviewed operation and impact.",
@@ -85,7 +85,7 @@ def test_approval_cannot_cross_tenant_or_be_retargeted(tmp_path):
     assert store.decide(
         item["approval_id"], approver_id="reviewer", tenant_id="workspace-b",
         decision="approve", reason="Reviewed change and impact.",
-        approver_role="admin", mfa_verified=True,
+        approver_role="admin", mfa_verified=True, mfa_verified_at=fresh_mfa(),
     ) is None
     with pytest.raises(ValueError):
         store.create(
