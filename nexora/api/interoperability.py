@@ -47,17 +47,19 @@ def discover_local_devices(
     request: Request,
     scan_bluetooth: bool = False,
     probe_video: bool = False,
+    scan_network_services: bool = False,
     bluetooth_timeout: float = Query(default=5.0, ge=1.0, le=15.0),
     max_video_index: int = Query(default=4, ge=0, le=16),
 ) -> dict:
     """Discover local interfaces; active BLE/video probes require an administrator."""
     principal = getattr(request.state, "principal", {})
-    if (scan_bluetooth or probe_video) and principal.get("role") != "admin":
+    if (scan_bluetooth or probe_video or scan_network_services) and principal.get("role") != "admin":
         raise HTTPException(status_code=403, detail="admin role required for active discovery")
     try:
         return discover_local_hardware(
             scan_bluetooth=scan_bluetooth,
             probe_video=probe_video,
+            scan_network_services=scan_network_services,
             bluetooth_timeout=bluetooth_timeout,
             max_video_index=max_video_index,
         )
