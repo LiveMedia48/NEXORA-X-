@@ -32,8 +32,13 @@ def test_workspace_data_and_user_administration_are_isolated(tmp_path, monkeypat
         "owner_email": "tenant-admin@example.test",
         "owner_password": "a-strong-tenant-admin-password"
     })
-    assert created.status_code == 201
-    workspace_id = created.json()["workspace"]["workspace_id"]
+    assert created.status_code == 403
+    assert created.json()["reason"] == "privileged_operation_requires_approval"
+    created = identities.create_workspace(
+        "Research Tenant", "tenant-admin@example.test",
+        "a-strong-tenant-admin-password"
+    )
+    workspace_id = created["workspace"]["workspace_id"]
     assert workspace_id != "default"
 
     login = client.post("/api/v1/auth/login", json={
