@@ -172,8 +172,8 @@ validate_startup_security()
 from nexora.api.routes import router
 from nexora.api.future import router as future_router
 from nexora.api.platform import router as platform_router
-from nexora.hardware.intelligence.api import router as hardware_intelligence_router
 from nexora.api.interoperability import router as interoperability_router
+from nexora.hardware.intelligence.api import router as hardware_intelligence_router
 
 def create_app() -> FastAPI:
     production = settings.app_env.lower() == "production"
@@ -291,7 +291,12 @@ async def protect_api(request: Request, call_next):
 
             request.state.principal = principal
             role = principal["role"]
-            if ((path == "/api/v1/ai/providers/probe" and request.method == "POST")
+            if ((path.startswith("/api/v1/hardware-intelligence/devices/")
+                    and path.endswith("/dashboard/layout") and request.method in {"PUT", "DELETE"})
+                    or (path == "/api/v1/hardware-intelligence/discover/identify"
+                        and request.method == "POST")):
+                required_role = "viewer"
+            elif ((path == "/api/v1/ai/providers/probe" and request.method == "POST")
                     or path.startswith("/api/v1/auth/users")
                     or (path == "/api/v1/workspaces" and request.method == "POST")
                     or (path == "/api/v1/ai/models" and request.method == "POST")
@@ -358,6 +363,18 @@ def readiness() -> JSONResponse:
 def capabilities() -> dict[str, object]:
     items = list_capabilities()
     return {"count": len(items), "items": items}
+
+
+@app.get("/adaptive", include_in_schema=False)
+def adaptive_dashboard_page() -> FileResponse:
+    page = Path(__file__).parent / "dashboard" / "adaptive.html"
+    return FileResponse(page, media_type="text/html")
+
+
+@app.get("/adaptive.js", include_in_schema=False)
+def adaptive_dashboard_script() -> FileResponse:
+    script = Path(__file__).parent / "dashboard" / "adaptive.js"
+    return FileResponse(script, media_type="text/javascript")
 
 
 @app.get("/dashboard", include_in_schema=False)
