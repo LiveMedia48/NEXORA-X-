@@ -9,7 +9,7 @@ from nexora.security.zero_trust import ZeroTrustEngine
 from nexora.security.zero_trust_admin import audit_log, certificate_fingerprint, main, verify_device_certificate
 
 
-def make_certificate(path, ca_path):
+def make_certificate(path, ca_path, device_id="host-01"):
     ca_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     ca_name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "NEXORA test CA")])
     now = datetime.now(timezone.utc).replace(tzinfo=None)
@@ -45,6 +45,9 @@ def make_certificate(path, ca_path):
             crl_sign=False, encipher_only=False, decipher_only=False,
         ), critical=True)
         .add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.CLIENT_AUTH]), critical=False)
+        .add_extension(x509.SubjectAlternativeName([
+            x509.UniformResourceIdentifier(f"urn:nexora:device:{device_id}")
+        ]), critical=False)
         .sign(ca_key, hashes.SHA256())
     )
     path.write_bytes(certificate.public_bytes(serialization.Encoding.PEM))
@@ -57,7 +60,7 @@ def test_certificate_fingerprint_matches_x509_sha256(tmp_path):
     certificate = make_certificate(certificate_path, ca_path)
     expected = certificate.fingerprint(hashes.SHA256()).hex()
     assert certificate_fingerprint(str(certificate_path)) == expected
-    assert verify_device_certificate(str(certificate_path), str(ca_path)) == expected
+    assert verify_device_certificate(str(certificate_path), str(ca_path), "host-01") == expected
 
 
 def test_local_admin_cli_enroll_list_and_revoke(tmp_path, capsys, monkeypatch):
