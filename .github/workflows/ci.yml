@@ -119,7 +119,7 @@ jobs:
           bash scripts/bootstrap-mtls-pki.sh "$NEXORA_DOMAIN" ci-mtls
           bash scripts/issue-device-certificate.sh ci-workstation ci-mtls
           openssl verify -CAfile ci-mtls/device-ca.crt ci-mtls/devices/ci-workstation/device.crt
-          docker run --rm -e NEXORA_DOMAIN="$NEXORA_DOMAIN" \
+          docker run --rm -e NEXORA_DOMAIN -e NEXORA_MTLS_PROXY_TOKEN \
             -v "$PWD/deploy/mtls-gateway/Caddyfile:/etc/caddy/Caddyfile:ro" \
             -v "$PWD/ci-mtls:/etc/caddy/mtls:ro" \
             caddy:2.11-alpine caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
