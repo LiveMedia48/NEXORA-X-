@@ -182,3 +182,42 @@ def test_network_service_discovery_is_admin_only(monkeypatch):
     result = api.discover_local_devices(admin, scan_network_services=True)
     assert result["network_services"]["mdns_dns_sd"] == []
     assert captured["scan_network_services"] is True
+
+
+def test_windows_pnp_collector_returns_only_sanitized_identifiers(monkeypatch):
+    import json
+    from types import SimpleNamespace
+    from nexora.technology import interoperability as module
+
+    monkeypatch.setattr(module.subprocess, "run", lambda *args, **kwargs: SimpleNamespace(
+        returncode=0,
+        stdout=json.dumps([{
+            "Bus": "USB", "Name": "USB Audio Device", "Manufacturer": "Vendor",
+            "PNPClass": "MEDIA", "Status": "OK", "VendorId": "1234",
+            "DeviceId": "5678", "SubsystemId": "00000001",
+            "DeviceInstanceId": "USB\\\\VID_1234&PID_5678\\\\SERIAL-SECRET",
+        }]),
+    ))
+    rows = module._windows_pnp_devices()
+    assert rows[0]["vendor_id"] == "1234"
+    assert rows[0]["device_id"] == "5678"
+    assert "DeviceInstanceId" not in rows[0]
+    assert "SERIAL-SECRET" not in str(rows)
+
+
+def test_macos_inventory_omits_serial_number_fields(monkeypatch):
+    import json
+    from types import SimpleNamespace
+    from nexora.technology import interoperability as module
+
+    monkeypatch.setattr(module.subprocess, "run", lambda *args, **kwargs: SimpleNamespace(
+        returncode=0,
+        stdout=json.dumps({
+            "SPUSBDataType": [{"_name": "USB Audio Interface", "vendor_id": "0x1234", "product_id": "0x5678", "serial_num": "PRIVATE-SERIAL"}],
+            "SPPCIDataType": [{"_name": "Network Controller", "vendor_id": "0x1111", "device_id": "0x2222"}],
+        }),
+    ))
+    usb, pci = module._mac_device_inventory()
+    assert usb[0]["product_id"] == "0x5678"
+    assert pci[0]["device_id"] == "0x2222"
+    assert "PRIVATE-SERIAL" not in str(usb)
