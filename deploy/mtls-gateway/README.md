@@ -67,8 +67,21 @@ nexora-zero-trust enroll \
 The CLI validates issuer, CA constraints, validity period, digital-signature
 key usage, clientAuth EKU and the CA signature before enrollment. Repeat with
 a unique device ID and workspace ID for each client. Device certificates
-expire after 90 days; issue and enroll a replacement before expiry, then revoke
-the old device identity after the replacement is verified.
+expire after 90 days. For renewal, issue a replacement with the same device
+identity and a distinct output suffix, transfer its private key securely, then
+rotate the existing enrollment on the Main Server:
+
+```bash
+bash scripts/issue-device-certificate.sh workstation-01 secrets/mtls -renewal-2027
+nexora-zero-trust rotate \
+  --device-id workstation-01 \
+  --certificate secrets/mtls/devices/workstation-01-renewal-2027/device.crt \
+  --ca-certificate secrets/mtls/device-ca.crt
+```
+
+Rotation replaces the stored fingerprint and immediately revokes all active
+sessions for that device. The device must authenticate again using the new
+certificate. Revoke the device entirely if it is lost or compromised.
 
 ## 4. Start the strict deployment
 
