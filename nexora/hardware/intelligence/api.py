@@ -2,12 +2,7 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException, Query, Request
-import hashlib
-import hmac
-import json
-import os
 import time
-from datetime import datetime, timezone
 from .agent_auth import get_agent_config, verify_agent_signature
 from pydantic import BaseModel, Field
 
