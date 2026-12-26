@@ -52,13 +52,22 @@ def test_email_verification_api_creates_unverified_user_and_confirms(monkeypatch
                         lambda recipient, token: sent.append((recipient, token)))
     headers = {"Authorization": f"Bearer {bootstrap['access_token']}"}
 
-    created = client.post("/api/v1/auth/users", headers=headers, json={
+    blocked_user_write = client.post("/api/v1/auth/users", headers=headers, json={
         "email": "verify-new@example.test",
         "password": "a-strong-verify-new-password",
         "role": "viewer"
     })
-    assert created.status_code == 201
-    assert created.json()["email_verified"] is False
+    assert blocked_user_write.status_code == 403
+    assert blocked_user_write.json()["reason"] == "privileged_operation_requires_approval"
+    created = identities.create_user(
+        "verify-new@example.test", "a-strong-verify-new-password", "viewer"
+    )
+    assert created["email_verified"] is False
+
+    request = client.post("/api/v1/auth/email-verification/request", json={
+        "email": "verify-new@example.test"
+    })
+    assert request.status_code == 200
     assert sent[0][0] == "verify-new@example.test"
 
     login = client.post("/api/v1/auth/login", json={
