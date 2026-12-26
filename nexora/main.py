@@ -1,5 +1,6 @@
 """NEXORA-X FastAPI entry point and security boundary."""
 import hmac
+import json
 import ipaddress
 import time
 import uuid
@@ -208,6 +209,7 @@ from nexora.api.routes import router
 from nexora.api.future import router as future_router
 from nexora.api.platform import router as platform_router
 from nexora.api.interoperability import router as interoperability_router
+from nexora.api.approvals import router as approvals_router
 
 def create_app() -> FastAPI:
     production = settings.app_env.lower() == "production"
@@ -326,7 +328,7 @@ async def protect_api(request: Request, call_next):
             request.state.principal = principal
             role = principal["role"]
             if ((path == "/api/v1/ai/providers/probe" and request.method == "POST")
-                    or path.startswith("/api/v1/auth/users")
+                    or (path.startswith("/api/v1/auth/users") and request.method not in {"GET", "HEAD", "OPTIONS"})
                     or (path == "/api/v1/workspaces" and request.method == "POST")
                     or (path == "/api/v1/ai/models" and request.method == "POST")
                     or (path == "/api/v1/technology/profiles" and request.method == "POST")
@@ -392,11 +394,35 @@ async def protect_api(request: Request, call_next):
         )
         action = ("manage" if privileged_operation else
                   "read" if request.method in {"GET", "HEAD", "OPTIONS"} else "write")
+        approval_granted = False
+        if action == "manage":
+            approval_id = request.headers.get("x-nexora-approval-id", "")
+            if approval_id and principal.get("role") == "admin" and principal.get("mfa_verified"):
+                raw_body = await request.body()
+                async def replay_body():
+                    nonlocal raw_body
+                    if raw_body is not None:
+                        current = raw_body
+                        raw_body = None
+                        return {"type": "http.request", "body": current, "more_body": False}
+                    return {"type": "http.disconnect"}
+                request._receive = replay_body
+                try:
+                    approval_payload = json.loads(raw_body or b"{}")
+                    if isinstance(approval_payload, dict):
+                        from nexora.api.approvals import approval_store
+                        approval_granted = approval_store.consume(
+                            approval_id, approver_id=str(principal["user_id"]),
+                            tenant_id=workspace_id, method=request.method,
+                            path=path, payload=approval_payload)
+                except (ValueError, TypeError, UnicodeDecodeError):
+                    approval_granted = False
         decision = zero_trust_engine.authorize(
             subject_id=principal["user_id"], tenant_id=workspace_id,
             role=principal["role"], session_id=principal["session_id"],
             device_id=device["device_id"], cert_sha256=fingerprint,
-            resource_tenant_id=workspace_id, action=action)
+            resource_tenant_id=workspace_id, action=action,
+            approval_granted=approval_granted)
         if not decision.allowed:
             return _security_headers(JSONResponse(
                 status_code=403, content={"detail": "Zero-trust policy denied this request",
@@ -425,6 +451,7 @@ app.include_router(router)
 app.include_router(future_router)
 app.include_router(platform_router)
 app.include_router(interoperability_router)
+app.include_router(approvals_router)
 
 
 @app.get("/", tags=["system"])
