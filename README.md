@@ -347,7 +347,7 @@ NEXORA-X includes configurable Bluetooth Classic/BLE, USB serial/HID, Wi-Fi/Ethe
 
 ### Local hardware discovery
 
-Use `nexora-hardware-discover --json` to list local network interfaces, serial ports, USB HID devices and OS audio devices without sending commands. BLE advertisement scanning (`--scan-bluetooth`) and video capture-device identification (`--probe-video`) are separate explicit options. See [Universal Hardware Connectivity](docs/UNIVERSAL_HARDWARE_CONNECTIVITY.md).
+Use `nexora-hardware-discover --json` to list local network interfaces, serial ports, USB HID devices and OS audio devices without sending commands. BLE advertisement scanning (`--scan-bluetooth`), video capture-device identification (`--probe-video`) and multicast-only mDNS/SSDP service discovery (`--scan-network-services`) are separate explicit options. The authenticated `/api/v1/technology/discovery` endpoint also exposes these local inventory results; active probes require an administrator. See [Technology Interoperability](docs/TECHNOLOGY_INTEROPERABILITY.md) and [Universal Hardware Connectivity](docs/UNIVERSAL_HARDWARE_CONNECTIVITY.md).
 
 
 ## Recent implementation additions (0.38.0–0.41.0)
