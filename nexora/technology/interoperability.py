@@ -231,6 +231,93 @@ def _windows_cim() -> dict[str, Any]:
         return {}
 
 
+
+
+def _windows_pnp_devices(limit: int = 512) -> list[dict[str, str]]:
+    """Read sanitized PCI/USB PnP identifiers without returning raw PnP IDs."""
+    script = (
+        "$ErrorActionPreference='Stop'; "
+        "Get-CimInstance Win32_PnPEntity | "
+        "Where-Object { $_.PNPDeviceID -match '^(USB|PCI)\\\\' } | "
+        "Select-Object -First 512 Name,Manufacturer,PNPClass,Status,"
+        "@{Name='Bus';Expression={if ($_.PNPDeviceID -like 'USB*') {'USB'} else {'PCI'}}},"
+        "@{Name='VendorId';Expression={if ($_.PNPDeviceID -match '(?:VEN|VID)_([0-9A-F]{4})') {$Matches[1]}}},"
+        "@{Name='DeviceId';Expression={if ($_.PNPDeviceID -match '(?:DEV|PID)_([0-9A-F]{4})') {$Matches[1]}}},"
+        "@{Name='SubsystemId';Expression={if ($_.PNPDeviceID -match 'SUBSYS_([0-9A-F]{8})') {$Matches[1]}}} | "
+        "ConvertTo-Json -Depth 3 -Compress"
+    )
+    try:
+        completed = subprocess.run(
+            ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script],
+            capture_output=True, text=True, timeout=12, check=False,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        if completed.returncode != 0 or len(completed.stdout) > 262144:
+            return []
+        data = json.loads(completed.stdout)
+        if isinstance(data, dict):
+            data = [data]
+        if not isinstance(data, list):
+            return []
+        rows = []
+        for item in data[:limit]:
+            if not isinstance(item, dict):
+                continue
+            row = {
+                "bus": str(item.get("Bus", ""))[:8],
+                "name": str(item.get("Name", ""))[:256],
+                "manufacturer": str(item.get("Manufacturer", ""))[:128],
+                "class": str(item.get("PNPClass", ""))[:64],
+                "status": str(item.get("Status", ""))[:32],
+            }
+            for key, source in (("vendor_id", "VendorId"), ("device_id", "DeviceId"),
+                                ("subsystem_id", "SubsystemId")):
+                value = item.get(source)
+                if value:
+                    row[key] = str(value)[:16]
+            rows.append(row)
+        return rows
+    except (OSError, subprocess.TimeoutExpired, json.JSONDecodeError):
+        return []
+
+
+def _mac_device_inventory() -> tuple[list[dict[str, str]], list[dict[str, str]]]:
+    """Use System Profiler with a strict field allow-list; serial numbers are omitted."""
+    try:
+        completed = subprocess.run(
+            ["/usr/sbin/system_profiler", "SPUSBDataType", "SPPCIDataType", "-json"],
+            capture_output=True, text=True, timeout=15, check=False,
+        )
+        if completed.returncode != 0 or len(completed.stdout) > 262144:
+            return [], []
+        data = json.loads(completed.stdout)
+    except (OSError, subprocess.TimeoutExpired, json.JSONDecodeError):
+        return [], []
+
+    usb: list[dict[str, str]] = []
+    pci: list[dict[str, str]] = []
+
+    def walk(value: Any, bus: str) -> None:
+        if isinstance(value, dict):
+            if any(key in value for key in ("vendor_id", "product_id", "device_id")):
+                row = {"bus": bus}
+                for key in ("_name", "vendor_id", "product_id", "device_id",
+                            "manufacturer", "bcd_device", "speed"):
+                    item = value.get(key)
+                    if isinstance(item, (str, int, float)):
+                        row[key] = str(item)[:256]
+                (usb if bus == "USB" else pci).append(row)
+            for child in value.values():
+                walk(child, bus)
+        elif isinstance(value, list):
+            for child in value:
+                walk(child, bus)
+
+    walk(data.get("SPUSBDataType", []), "USB")
+    walk(data.get("SPPCIDataType", []), "PCI")
+    return usb[:512], pci[:512]
+
+
 def _mac_hardware() -> dict[str, Any]:
     try:
         completed = subprocess.run(
@@ -294,16 +381,19 @@ def collect_platform_inventory() -> dict[str, Any]:
         result["motherboard"] = {"system": cim.get("system"), "board": cim.get("board")}
         result["processor"] = cim.get("cpu") or {}
         result["bios_uefi"] = cim.get("bios") or {}
-        result["limitations"].extend([
-            "PCIe and USB enumeration require a separate signed/native host collector.",
-            "CIM metadata does not expose arbitrary chipset registers or firmware controls.",
-        ])
+        pnp = _windows_pnp_devices()
+        result["pci_devices"] = [item for item in pnp if item.get("bus") == "PCI"]
+        result["usb_devices"] = [item for item in pnp if item.get("bus") == "USB"]
+        result["limitations"].append(
+            "PnP identifiers are read-only metadata; raw device instance IDs, serials, "
+            "arbitrary chipset registers and firmware controls are not exposed."
+        )
     elif system == "darwin":
         result["processor"] = _mac_hardware()
-        result["limitations"].extend([
-            "PCIe and USB enumeration require a separate IOKit adapter.",
-            "System Profiler metadata does not expose arbitrary chip registers or firmware controls.",
-        ])
+        result["usb_devices"], result["pci_devices"] = _mac_device_inventory()
+        result["limitations"].append(
+            "System Profiler metadata does not expose arbitrary chip registers or firmware controls."
+        )
     else:
         result["limitations"].append("This operating system has no native collector yet.")
     return result
