@@ -8,6 +8,7 @@ from nexora.technology.interoperability import (
     profile_from_manifest,
     technology_registry,
 )
+from nexora.hardware.discovery import discover as discover_local_hardware
 from nexora.security.audit import audit_log
 
 router = APIRouter(prefix="/api/v1/technology", tags=["technology-interoperability"])
@@ -33,11 +34,35 @@ def list_technology_profiles(
         "items": items,
         "status_definitions": {
             "verified": "Verified against identified versions, authoritative evidence and qualification tests.",
+            "unknown": "Identity or compatibility has not been established; no support is implied.",
             "partial": "Only a documented subset of the integration is supported.",
             "experimental": "Prototype or unqualified integration; production use is not implied.",
             "unsupported": "No supported adapter is available for this profile.",
         },
     }
+
+
+@router.get("/discovery")
+def discover_local_devices(
+    request: Request,
+    scan_bluetooth: bool = False,
+    probe_video: bool = False,
+    bluetooth_timeout: float = Query(default=5.0, ge=1.0, le=15.0),
+    max_video_index: int = Query(default=4, ge=0, le=16),
+) -> dict:
+    """Discover local interfaces; active BLE/video probes require an administrator."""
+    principal = getattr(request.state, "principal", {})
+    if (scan_bluetooth or probe_video) and principal.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="admin role required for active discovery")
+    try:
+        return discover_local_hardware(
+            scan_bluetooth=scan_bluetooth,
+            probe_video=probe_video,
+            bluetooth_timeout=bluetooth_timeout,
+            max_video_index=max_video_index,
+        )
+    except (RuntimeError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 class TechnologyProfileInput(BaseModel):
