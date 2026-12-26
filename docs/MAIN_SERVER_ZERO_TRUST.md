@@ -124,8 +124,12 @@ usage, clientAuth EKU and signature) before hashing its DER encoding with
 SHA-256. It records attempt, success, inventory-read and revocation events in
 the existing NEXORA audit log. Enroll only certificates issued by the same
 device CA configured at the mTLS gateway. Protect the policy database and its
-directory with OS-level permissions and backups. Never expose the CLI or its
-database to client computers.
+directory with OS-level permissions and backups. The policy and approval
+stores use the shared SQLCipher-aware connection factory, so
+`DATABASE_ENCRYPTION_KEY` also encrypts this security state when configured.
+On POSIX systems the stores enforce mode `0600` for the database and `0700`
+for its parent directory; on Windows, apply equivalent NTFS ACLs to the data
+directory. Never expose the CLI or its database to client computers.
 
 A concrete Caddy + Uvicorn mutual-TLS deployment is included in
 `docker-compose.mtls.yml`, `deploy/mtls-gateway/Caddyfile`, and
