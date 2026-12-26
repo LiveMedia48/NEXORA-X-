@@ -27,14 +27,18 @@ def test_identity_bootstrap_login_role_enforcement_and_logout(tmp_path, monkeypa
     })
     assert second_bootstrap.status_code == 409
 
-    created = client.post("/api/v1/auth/users", headers={
+    blocked_admin_write = client.post("/api/v1/auth/users", headers={
         "Authorization": f"Bearer {admin_token}"
     }, json={
         "email": "viewer@example.test", "password": "a-very-long-viewer-password",
         "role": "viewer"
     })
-    assert created.status_code == 201
-    viewer_id = created.json()["user_id"]
+    assert blocked_admin_write.status_code == 403
+    assert blocked_admin_write.json()["reason"] == "privileged_operation_requires_approval"
+    viewer = identities.create_user(
+        "viewer@example.test", "a-very-long-viewer-password", "viewer"
+    )
+    viewer_id = viewer["user_id"]
 
     login = client.post("/api/v1/auth/login", json={
         "email": "viewer@example.test", "password": "a-very-long-viewer-password"

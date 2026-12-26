@@ -107,6 +107,23 @@ jobs:
         run: |
           docker compose config --quiet
           docker compose -f docker-compose.yml -f docker-compose.simulation.yml config --quiet
+      - name: Validate mTLS Compose overlay, PKI scripts and Caddy gateway
+        env:
+          API_ACCESS_TOKEN: ci-test-token-0123456789-abcdefghijklmnopqrstuvwxyz
+          NEXORA_REFERENCE_GATEWAY_TOKEN: ci-reference-gateway-token-0123456789-abcdefghijklmnopqrstuvwxyz
+          NEXORA_DOMAIN: nexora-ci.example.test
+          NEXORA_MTLS_PROXY_TOKEN: ci-mtls-proxy-token-0123456789-abcdefghijklmnopqrstuvwxyz
+        run: |
+          docker compose -f docker-compose.yml -f docker-compose.mtls.yml config --quiet
+          bash -n scripts/bootstrap-mtls-pki.sh scripts/issue-device-certificate.sh scripts/prepare-mtls-file-permissions.sh
+          bash scripts/bootstrap-mtls-pki.sh "$NEXORA_DOMAIN" ci-mtls
+          bash scripts/issue-device-certificate.sh ci-workstation ci-mtls
+          openssl verify -CAfile ci-mtls/device-ca.crt ci-mtls/devices/ci-workstation/device.crt
+          docker run --rm -e NEXORA_DOMAIN -e NEXORA_MTLS_PROXY_TOKEN \
+            -v "$PWD/deploy/mtls-gateway/Caddyfile:/etc/caddy/Caddyfile:ro" \
+            -v "$PWD/ci-mtls:/etc/caddy/mtls:ro" \
+            caddy:2.11-alpine caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+          rm -rf ci-mtls
       - name: Validate optional serial hardware Compose overlay
         env:
           NEXORA_SERIAL_DEVICE: /dev/ttyUSB0

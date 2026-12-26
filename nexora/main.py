@@ -1,8 +1,10 @@
 """NEXORA-X FastAPI entry point and security boundary."""
 import hmac
+import json
 import ipaddress
 import time
 import uuid
+from datetime import datetime, timezone
 from urllib.parse import urlparse
 from collections import deque
 from threading import Lock
@@ -18,6 +20,7 @@ from nexora.observability import request_metrics
 from nexora import __version__
 from nexora.config import settings
 from nexora.security.vault import load_vault_secrets
+from nexora.security.zero_trust import ZeroTrustEngine
 
 # Load optional centralized credentials before importing modules that capture settings.
 load_vault_secrets(settings)
@@ -112,6 +115,24 @@ def _client_ip(request: Request) -> str:
     return hops[index]
 
 
+def _verified_client_certificate_fingerprint(request: Request) -> str | None:
+    """Accept certificate identity only from an explicitly trusted, authenticated proxy."""
+    peer = request.client.host if request.client else ""
+    if not peer or not settings.trusted_proxy_ips or not _is_trusted_proxy(peer):
+        return None
+    expected = (settings.mtls_proxy_token.get_secret_value()
+                if settings.mtls_proxy_token else "")
+    supplied = request.headers.get("x-nexora-proxy-auth", "")
+    if not expected or not supplied or not hmac.compare_digest(
+            supplied.encode("utf-8"), expected.encode("utf-8")):
+        return None
+    fingerprint = request.headers.get("x-nexora-client-cert-sha256", "")
+    try:
+        return ZeroTrustEngine.normalize_fingerprint(fingerprint)
+    except ValueError:
+        return None
+
+
 def _security_headers(response):
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
@@ -127,6 +148,16 @@ def validate_startup_security() -> None:
     production = settings.app_env.lower() == "production"
     if production and not settings.api_access_token:
         raise RuntimeError("API_ACCESS_TOKEN must be configured when APP_ENV=production")
+    if settings.zero_trust_enforce_mtls:
+        if not settings.trusted_proxy_ips:
+            raise RuntimeError("NEXORA_ZERO_TRUST_ENFORCE_MTLS requires TRUSTED_PROXY_IPS")
+        if not settings.mtls_proxy_token or len(settings.mtls_proxy_token.get_secret_value()) < 32:
+            raise RuntimeError("NEXORA_MTLS_PROXY_TOKEN must contain at least 32 characters")
+        try:
+            for network in settings.trusted_proxy_ips:
+                ipaddress.ip_network(network, strict=False)
+        except ValueError as exc:
+            raise RuntimeError("TRUSTED_PROXY_IPS must contain valid IP addresses or CIDR networks") from exc
     if settings.scim_token:
         if len(settings.scim_token.get_secret_value()) < 32:
             raise RuntimeError("SCIM_TOKEN must contain at least 32 characters")
@@ -169,10 +200,16 @@ def validate_startup_security() -> None:
 
 validate_startup_security()
 
+zero_trust_engine = ZeroTrustEngine(
+    settings.zero_trust_database_path
+    or str(Path(settings.database_path).with_name("nexora-zero-trust.db"))
+)
+
 from nexora.api.routes import router
 from nexora.api.future import router as future_router
 from nexora.api.platform import router as platform_router
 from nexora.api.interoperability import router as interoperability_router
+from nexora.api.approvals import router as approvals_router
 
 def create_app() -> FastAPI:
     production = settings.app_env.lower() == "production"
@@ -291,9 +328,13 @@ async def protect_api(request: Request, call_next):
             request.state.principal = principal
             role = principal["role"]
             if ((path == "/api/v1/ai/providers/probe" and request.method == "POST")
-                    or path.startswith("/api/v1/auth/users")
+                    or (path.startswith("/api/v1/auth/users") and request.method not in {"GET", "HEAD", "OPTIONS"})
+            or (path.startswith("/api/v1/scim/v2/") and request.method in {"POST", "PUT", "PATCH", "DELETE"})
                     or (path == "/api/v1/workspaces" and request.method == "POST")
                     or (path == "/api/v1/ai/models" and request.method == "POST")
+                    or (path == "/api/v1/technology/profiles" and request.method == "POST")
+                    or (path.startswith("/api/v1/platform/research/claims/")
+                        and path.endswith("/assess") and request.method == "POST")
                     or (path.startswith("/api/v1/ai/models/") and request.method == "PATCH")
                     or (path.startswith("/api/v1/ai/models/") and path.endswith("/lifecycle")
                         and request.method == "POST")):
@@ -306,6 +347,176 @@ async def protect_api(request: Request, call_next):
             if rank.get(role, -1) < rank[required_role]:
                 return _security_headers(JSONResponse(
                     status_code=403, content={"detail": f"{required_role} role required"}))
+    if (request.url.path.startswith("/api/") and settings.zero_trust_enforce_mtls
+            and not public_auth):
+        fingerprint = _verified_client_certificate_fingerprint(request)
+        if fingerprint is None:
+            return _security_headers(JSONResponse(
+                status_code=401,
+                content={"detail": "A verified device certificate from the trusted mTLS gateway is required"},
+                headers={"WWW-Authenticate": "Mutual"}))
+        principal = getattr(request.state, "principal", None)
+        if not principal or principal.get("auth_type") not in {"session", "scim"}:
+            return _security_headers(JSONResponse(
+                status_code=401, content={"detail": "A device-bound user or SCIM service identity is required"}))
+        device = zero_trust_engine.get_device_identity(fingerprint)
+        workspace_id = principal.get("workspace_id", "default")
+        if device is None or device["tenant_id"] != workspace_id:
+            return _security_headers(JSONResponse(
+                status_code=403, content={"detail": "Device is not enrolled for this workspace"}))
+        scim_ephemeral_session_id = None
+        if principal.get("auth_type") == "scim":
+            scim_ephemeral_session_id = "scim:" + uuid.uuid4().hex
+            expiry_epoch = time.time() + 120
+            try:
+                zero_trust_engine.register_session(
+                    scim_ephemeral_session_id, str(principal["user_id"]),
+                    workspace_id, device["device_id"], expiry_epoch)
+            except (ValueError, PermissionError):
+                return _security_headers(JSONResponse(
+                    status_code=403, content={"detail": "SCIM service device session could not be established"}))
+            principal["session_id"] = scim_ephemeral_session_id
+            principal["expires_at"] = datetime.fromtimestamp(
+                expiry_epoch, timezone.utc
+            ).isoformat()
+            request.state.principal = principal
+        else:
+            try:
+                expires = datetime.fromisoformat(str(principal["expires_at"]).replace("Z", "+00:00"))
+                if expires.tzinfo is None:
+                    expires = expires.replace(tzinfo=timezone.utc)
+                expiry_epoch = expires.timestamp()
+            except (KeyError, TypeError, ValueError, OverflowError):
+                return _security_headers(JSONResponse(
+                    status_code=401, content={"detail": "Invalid identity session expiry"}))
+            if not zero_trust_engine.bind_session(
+                    principal["session_id"], principal["user_id"], workspace_id,
+                    device["device_id"], expiry_epoch):
+                return _security_headers(JSONResponse(
+                    status_code=403, content={"detail": "Device-bound session is revoked or invalid"}))
+        privileged_operation = (
+            (path == "/api/v1/ai/providers/probe" and request.method == "POST")
+            or (path.startswith("/api/v1/auth/users") and request.method not in {"GET", "HEAD", "OPTIONS"})
+            or (path == "/api/v1/workspaces" and request.method == "POST")
+            or (path == "/api/v1/ai/models" and request.method == "POST")
+            or (path == "/api/v1/technology/profiles" and request.method == "POST")
+            or (path.startswith("/api/v1/platform/research/claims/")
+                and path.endswith("/assess") and request.method == "POST")
+            or (path.startswith("/api/v1/future/technologies/")
+                and path.endswith("/transition") and request.method == "POST")
+            or (path.startswith("/api/v1/platform/evolution/candidates/")
+                and path.endswith("/transition") and request.method == "POST")
+            or (path.startswith("/api/v1/ai/models/") and request.method == "PATCH")
+            or (path.startswith("/api/v1/ai/models/") and path.endswith("/lifecycle")
+                and request.method == "POST")
+        )
+        action = ("manage" if privileged_operation else
+                  "read" if request.method in {"GET", "HEAD", "OPTIONS"} else "write")
+        approval_granted = False
+        if action == "manage":
+            approval_id = request.headers.get("x-nexora-approval-id", "")
+            can_execute_approval = (
+                principal.get("auth_type") == "scim"
+                or (principal.get("auth_type") == "session"
+                    and principal.get("role") == "admin"
+                    and principal.get("mfa_verified"))
+            )
+            if approval_id and can_execute_approval:
+                raw_body = await request.body()
+                async def replay_body():
+                    nonlocal raw_body
+                    if raw_body is not None:
+                        current = raw_body
+                        raw_body = None
+                        return {"type": "http.request", "body": current, "more_body": False}
+                    return {"type": "http.disconnect"}
+                request._receive = replay_body
+                try:
+                    approval_payload = json.loads(raw_body or b"{}")
+                    if isinstance(approval_payload, dict):
+                        from nexora.api.approvals import approval_store
+                        approval_granted = approval_store.consume(
+                            approval_id,
+                            executor_id=("scim-service" if principal.get("auth_type") == "scim"
+                                         else str(principal["user_id"])),
+                            tenant_id=workspace_id, method=request.method,
+                            path=path, payload=approval_payload)
+                except (ValueError, TypeError, UnicodeDecodeError):
+                    approval_granted = False
+        decision = zero_trust_engine.authorize(
+            subject_id=principal["user_id"], tenant_id=workspace_id,
+            role=principal["role"], session_id=principal["session_id"],
+            device_id=device["device_id"], cert_sha256=fingerprint,
+            resource_tenant_id=workspace_id, action=action,
+            approval_granted=approval_granted)
+        if not decision.allowed:
+            if scim_ephemeral_session_id:
+                zero_trust_engine.revoke_session(scim_ephemeral_session_id)
+            return _security_headers(JSONResponse(
+                status_code=403, content={"detail": "Zero-trust policy denied this request",
+                                          "reason": decision.reason}))
+        request.state.device_identity = device
+
+    # Keep privileged-operation approvals active even when device-bound mTLS
+    # is not enabled (for example, during local development or migration).
+    if (request.url.path.startswith("/api/") and not settings.zero_trust_enforce_mtls
+            and not public_auth):
+        principal = getattr(request.state, "principal", None)
+        path = request.url.path
+        privileged_operation = (
+            (path == "/api/v1/ai/providers/probe" and request.method == "POST")
+            or (path.startswith("/api/v1/auth/users") and request.method not in {"GET", "HEAD", "OPTIONS"})
+            or (path == "/api/v1/workspaces" and request.method == "POST")
+            or (path == "/api/v1/ai/models" and request.method == "POST")
+            or (path == "/api/v1/technology/profiles" and request.method == "POST")
+            or (path.startswith("/api/v1/platform/research/claims/")
+                and path.endswith("/assess") and request.method == "POST")
+            or (path.startswith("/api/v1/future/technologies/")
+                and path.endswith("/transition") and request.method == "POST")
+            or (path.startswith("/api/v1/platform/evolution/candidates/")
+                and path.endswith("/transition") and request.method == "POST")
+            or (path.startswith("/api/v1/ai/models/") and request.method == "PATCH")
+            or (path.startswith("/api/v1/ai/models/") and path.endswith("/lifecycle")
+                and request.method == "POST")
+        )
+        if privileged_operation:
+            if (not principal or principal.get("auth_type") not in {"session", "scim"}
+                    or (principal.get("auth_type") == "session"
+                        and (principal.get("role") != "admin" or not principal.get("mfa_verified")))):
+                return _security_headers(JSONResponse(
+                    status_code=403,
+                    content={"detail": "A distinct MFA-verified administrator approval is required",
+                             "reason": "privileged_operation_requires_approval"}))
+            approval_id = request.headers.get("x-nexora-approval-id", "")
+            approval_granted = False
+            if approval_id:
+                raw_body = await request.body()
+                async def replay_body_without_mtls():
+                    nonlocal raw_body
+                    if raw_body is not None:
+                        current = raw_body
+                        raw_body = None
+                        return {"type": "http.request", "body": current, "more_body": False}
+                    return {"type": "http.disconnect"}
+                request._receive = replay_body_without_mtls
+                try:
+                    approval_payload = json.loads(raw_body or b"{}")
+                    if isinstance(approval_payload, dict):
+                        from nexora.api.approvals import approval_store
+                        approval_granted = approval_store.consume(
+                            approval_id,
+                            executor_id=("scim-service" if principal.get("auth_type") == "scim"
+                                         else str(principal["user_id"])),
+                            tenant_id=str(principal.get("workspace_id", "default")),
+                            method=request.method, path=path, payload=approval_payload)
+                except (ValueError, TypeError, UnicodeDecodeError):
+                    approval_granted = False
+            if not approval_granted:
+                return _security_headers(JSONResponse(
+                    status_code=403,
+                    content={"detail": "A valid, matching, unused approval is required",
+                             "reason": "privileged_operation_requires_approval"}))
+
     workspace_id = "default"
     if request.url.path.startswith("/api/"):
         principal = getattr(request.state, "principal", None)
@@ -316,6 +527,8 @@ async def protect_api(request: Request, call_next):
         response = await call_next(request)
     finally:
         reset_current_workspace(workspace_token)
+        if 'scim_ephemeral_session_id' in locals() and scim_ephemeral_session_id:
+            zero_trust_engine.revoke_session(scim_ephemeral_session_id)
     if request.url.path.startswith("/api/") and request.url.path != "/api/v1/metrics":
         route = request.scope.get("route")
         route_label = getattr(route, "path", "__unmatched__")
@@ -328,6 +541,7 @@ app.include_router(router)
 app.include_router(future_router)
 app.include_router(platform_router)
 app.include_router(interoperability_router)
+app.include_router(approvals_router)
 
 
 @app.get("/", tags=["system"])

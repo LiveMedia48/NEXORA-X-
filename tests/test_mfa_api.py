@@ -48,10 +48,15 @@ def test_mfa_api_setup_challenge_login_and_disable(tmp_path, monkeypatch):
         "otp_code": generate_totp(secret)
     })
     assert login.status_code == 200
-    assert login.json()["access_token"]
+    login_token = login.json()["access_token"]
+    assert identities.authenticate(login_token)["mfa_verified"] is True
 
     disabled = client.post("/api/v1/auth/mfa/disable", headers=headers, json={
         "password": "a-strong-password-for-mfa", "code": recovery[0]
     })
     assert disabled.status_code == 200
     assert disabled.json()["enabled"] is False
+    assert client.get("/api/v1/auth/me", headers=headers).status_code == 401
+    assert client.get("/api/v1/auth/me", headers={
+        "Authorization": f"Bearer {login_token}"
+    }).status_code == 401

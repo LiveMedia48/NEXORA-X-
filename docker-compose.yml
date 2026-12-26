@@ -3,11 +3,16 @@ services:
     build: .
     image: nexora-x:0.34.0
     container_name: nexora-x
+    networks: [app_ingress, protected_data]
     restart: unless-stopped
     environment:
       - APP_ENV=production
       - API_ACCESS_TOKEN
       - DATABASE_PATH=/data/nexora.db
+      - NEXORA_ZERO_TRUST_ENFORCE_MTLS=${NEXORA_ZERO_TRUST_ENFORCE_MTLS:-false}
+      - NEXORA_ZERO_TRUST_DATABASE_PATH=/data/nexora-zero-trust.db
+      - NEXORA_MTLS_PROXY_TOKEN
+      - 'TRUSTED_PROXY_IPS=${TRUSTED_PROXY_IPS:-[]}'
       - DATABASE_ENCRYPTION_KEY
       - REDIS_URL=${REDIS_URL:-redis://redis:6379/0}
       - POSTGRES_QUEUE_URL
@@ -131,6 +136,7 @@ services:
   redis:
     image: redis:7-alpine
     container_name: nexora-redis
+    networks: [protected_data]
     restart: unless-stopped
     command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "64mb", "--maxmemory-policy", "noeviction"]
     healthcheck:
@@ -145,6 +151,7 @@ services:
       - no-new-privileges:true
 
   nexora-worker:
+    networks: [app_ingress, protected_data]
     image: nexora-x:0.34.0
     profiles: ["workers"]
     restart: unless-stopped
@@ -227,6 +234,7 @@ services:
   postgres:
     image: postgres:17-alpine
     container_name: nexora-postgres-queue
+    networks: [protected_data]
     profiles: ["distributed"]
     restart: unless-stopped
     environment:
@@ -246,6 +254,11 @@ services:
     cpus: 1.0
     security_opt:
       - no-new-privileges:true
+
+networks:
+  app_ingress:
+  protected_data:
+    internal: true
 
 volumes:
   nexora_data:

@@ -34,6 +34,9 @@ class Settings(BaseSettings):
     vault_timeout_seconds: float = Field(default=5.0, ge=1.0, le=30.0, validation_alias="VAULT_TIMEOUT_SECONDS")
     session_ttl_hours: int = Field(default=12, ge=1, le=720)
     trusted_proxy_ips: list[str] = Field(default_factory=list)
+    zero_trust_enforce_mtls: bool = Field(default=False, validation_alias="NEXORA_ZERO_TRUST_ENFORCE_MTLS")
+    zero_trust_database_path: str | None = Field(default=None, validation_alias="NEXORA_ZERO_TRUST_DATABASE_PATH")
+    mtls_proxy_token: SecretStr | None = Field(default=None, validation_alias="NEXORA_MTLS_PROXY_TOKEN")
     openai_api_key: SecretStr | None = None
     anthropic_api_key: SecretStr | None = None
     google_ai_api_key: SecretStr | None = None

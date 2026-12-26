@@ -88,6 +88,9 @@ class IdentityStore:
                 last_used_at TEXT,
                 revoked_at TEXT
             )""")
+            session_columns = {row["name"] for row in db.execute("PRAGMA table_info(api_sessions)")}
+            if "mfa_verified_at" not in session_columns:
+                db.execute("ALTER TABLE api_sessions ADD COLUMN mfa_verified_at TEXT")
             db.execute("CREATE INDEX IF NOT EXISTS idx_api_sessions_user ON api_sessions(user_id)")
             db.execute("CREATE INDEX IF NOT EXISTS idx_api_sessions_expiry ON api_sessions(expires_at)")
             db.execute("""CREATE TABLE IF NOT EXISTS user_mfa (
@@ -195,16 +198,18 @@ class IdentityStore:
             "email_verified": bool(row["email_verified"]) if "email_verified" in row.keys() else True,
         }
 
-    def _new_session(self, db: sqlite3.Connection, user_id: str) -> dict[str, Any]:
+    def _new_session(self, db: sqlite3.Connection, user_id: str,
+                     *, mfa_verified: bool = False) -> dict[str, Any]:
         token = secrets.token_urlsafe(48)
         created = datetime.now(timezone.utc)
         expires = created + timedelta(hours=settings.session_ttl_hours)
         db.execute(
             """INSERT INTO api_sessions
-               (session_id,user_id,token_hash,created_at,expires_at,last_used_at,revoked_at)
-               VALUES(?,?,?,?,?,?,NULL)""",
+               (session_id,user_id,token_hash,created_at,expires_at,last_used_at,revoked_at,mfa_verified_at)
+               VALUES(?,?,?,?,?,?,NULL,?)""",
             (str(uuid4()), user_id, hashlib.sha256(token.encode()).hexdigest(),
-             created.isoformat(), expires.isoformat(), created.isoformat()),
+             created.isoformat(), expires.isoformat(), created.isoformat(),
+             created.isoformat() if mfa_verified else None),
         )
         return {"access_token": token, "token_type": "bearer",
                 "expires_at": expires.isoformat()}
@@ -721,7 +726,7 @@ class IdentityStore:
                              (row["user_id"],)).fetchone()
             if mfa and mfa["enabled"] and not idp_mfa:
                 raise PermissionError("This account requires an MFA-authenticated identity provider session")
-            session = self._new_session(db, row["user_id"])
+            session = self._new_session(db, row["user_id"], mfa_verified=bool(mfa and mfa["enabled"] and idp_mfa))
             user = self._public_user(row)
         return {"user": user, **session}
 
@@ -859,7 +864,7 @@ class IdentityStore:
                 from nexora.security.mfa import MFAService
                 if not MFAService.verify_code(db, row["user_id"], otp_code):
                     return None
-            session = self._new_session(db, row["user_id"])
+            session = self._new_session(db, row["user_id"], mfa_verified=bool(mfa and mfa["enabled"]))
             user = self._public_user(row)
         return {"user": user, **session}
 
@@ -870,7 +875,7 @@ class IdentityStore:
         now = _now()
         with self._db() as db:
             row = db.execute(
-                """SELECT u.*,s.session_id,s.expires_at,s.revoked_at
+                """SELECT u.*,s.session_id,s.expires_at,s.revoked_at,s.mfa_verified_at
                    FROM api_sessions s JOIN users u ON u.user_id=s.user_id
                    WHERE s.token_hash=?""", (token_hash,)
             ).fetchone()
@@ -879,7 +884,9 @@ class IdentityStore:
             db.execute("UPDATE api_sessions SET last_used_at=? WHERE session_id=?",
                        (now, row["session_id"]))
             return {**self._public_user(row), "auth_type": "session",
-                    "session_id": row["session_id"], "expires_at": row["expires_at"]}
+                    "session_id": row["session_id"], "expires_at": row["expires_at"],
+                    "mfa_verified": bool(row["mfa_verified_at"]),
+                    "mfa_verified_at": row["mfa_verified_at"]}
 
     def revoke(self, token: str) -> bool:
         if not token:

@@ -159,6 +159,12 @@ class MFAService:
             if not self.verify_code(db, user_id, code):
                 return False
             db.execute("DELETE FROM user_mfa WHERE user_id=?", (user_id,))
+            # Sessions created after an MFA challenge must not remain privileged
+            # after the account's MFA factor has been removed.
+            db.execute(
+                "UPDATE api_sessions SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL",
+                (datetime.now(timezone.utc).isoformat(), user_id),
+            )
             return True
 
     @staticmethod

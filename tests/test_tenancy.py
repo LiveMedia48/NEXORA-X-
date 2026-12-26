@@ -32,8 +32,13 @@ def test_workspace_data_and_user_administration_are_isolated(tmp_path, monkeypat
         "owner_email": "tenant-admin@example.test",
         "owner_password": "a-strong-tenant-admin-password"
     })
-    assert created.status_code == 201
-    workspace_id = created.json()["workspace"]["workspace_id"]
+    assert created.status_code == 403
+    assert created.json()["reason"] == "privileged_operation_requires_approval"
+    created = identities.create_workspace(
+        "Research Tenant", "tenant-admin@example.test",
+        "a-strong-tenant-admin-password"
+    )
+    workspace_id = created["workspace"]["workspace_id"]
     assert workspace_id != "default"
 
     login = client.post("/api/v1/auth/login", json={
@@ -62,12 +67,14 @@ def test_workspace_data_and_user_administration_are_isolated(tmp_path, monkeypat
     assert [item["email"] for item in tenant_users.json()["items"]] == ["tenant-admin@example.test"]
     assert [item["email"] for item in default_users.json()["items"]] == ["default-admin@example.test"]
 
-    tenant_user_id = created.json()["owner"]["user_id"]
+    tenant_user_id = created["owner"]["user_id"]
     cross_tenant_role_change = client.patch(
         f"/api/v1/auth/users/{tenant_user_id}/role", headers=default_headers,
         json={"role": "viewer"}
     )
-    assert cross_tenant_role_change.status_code == 404
+    assert cross_tenant_role_change.status_code == 403
+    assert cross_tenant_role_change.json()["reason"] == "privileged_operation_requires_approval"
+    assert identities.update_role(tenant_user_id, "viewer", workspace_id="default") is None
 
     current = client.get("/api/v1/workspaces/current", headers=tenant_headers)
     assert current.status_code == 200
