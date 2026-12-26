@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import time
 import uuid
@@ -53,6 +54,17 @@ class ApprovalStore:
             """)
             db.execute("CREATE INDEX IF NOT EXISTS idx_security_approvals_tenant_status "
                        "ON security_approvals(tenant_id,status,requested_at)")
+        self._restrict_permissions()
+
+    def _restrict_permissions(self) -> None:
+        if os.name == "nt":
+            return  # Enforce equivalent NTFS ACLs in the Windows deployment.
+        os.chmod(Path(self.database_path).parent, 0o700)
+        for path in (Path(self.database_path),
+                     Path(self.database_path + "-wal"),
+                     Path(self.database_path + "-shm")):
+            if path.exists():
+                os.chmod(path, 0o600)
 
     @contextmanager
     def _db(self):
