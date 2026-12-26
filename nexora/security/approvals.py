@@ -1,0 +1,172 @@
+"""Two-person, MFA-backed, single-use approvals for privileged API mutations."""
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import sqlite3
+import time
+import uuid
+from pathlib import Path
+from typing import Any
+
+_APPROVAL_PATH = re.compile(r"^/api/v1/[A-Za-z0-9_./{}:-]{1,240}$")
+_ALLOWED_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+
+
+def payload_digest(payload: object) -> str:
+    encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"),
+                         ensure_ascii=False, allow_nan=False).encode("utf-8")
+    if len(encoded) > 65536:
+        raise ValueError("Approval payload must not exceed 64 KiB")
+    return hashlib.sha256(encoded).hexdigest()
+
+
+class ApprovalStore:
+    """Persistent approvals bound to one exact request and a distinct MFA approver."""
+
+    def __init__(self, database_path: str) -> None:
+        if database_path == ":memory:":
+            raise ValueError("Approvals require persistent storage")
+        self.database_path = database_path
+        Path(database_path).parent.mkdir(parents=True, exist_ok=True)
+        with self._db() as db:
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS security_approvals (
+                    approval_id TEXT PRIMARY KEY,
+                    requester_id TEXT NOT NULL,
+                    tenant_id TEXT NOT NULL,
+                    method TEXT NOT NULL,
+                    path TEXT NOT NULL,
+                    payload_sha256 TEXT NOT NULL,
+                    status TEXT NOT NULL CHECK(status IN ('pending','approved','rejected','consumed','expired')),
+                    requested_at REAL NOT NULL,
+                    expires_at REAL NOT NULL,
+                    approver_id TEXT,
+                    decided_at REAL,
+                    reason TEXT,
+                    consumed_at REAL
+                )
+            """)
+            db.execute("CREATE INDEX IF NOT EXISTS idx_security_approvals_tenant_status "
+                       "ON security_approvals(tenant_id,status,requested_at)")
+
+    def _db(self):
+        db = sqlite3.connect(self.database_path, timeout=10)
+        db.row_factory = sqlite3.Row
+        db.execute("PRAGMA foreign_keys=ON")
+        db.execute("PRAGMA busy_timeout=10000")
+        db.execute("PRAGMA journal_mode=WAL")
+        db.execute("PRAGMA synchronous=FULL")
+        return db
+
+    @staticmethod
+    def _public(row: sqlite3.Row) -> dict[str, Any]:
+        return {key: row[key] for key in (
+            "approval_id", "requester_id", "tenant_id", "method", "path",
+            "status", "requested_at", "expires_at", "approver_id",
+            "decided_at", "reason", "consumed_at"
+        )}
+
+    def create(self, *, requester_id: str, tenant_id: str, method: str,
+               path: str, payload: object, ttl_seconds: int = 600) -> dict[str, Any]:
+        method = method.upper()
+        if not requester_id or not tenant_id:
+            raise ValueError("Requester and tenant are required")
+        if method not in _ALLOWED_METHODS or not _APPROVAL_PATH.fullmatch(path):
+            raise ValueError("Only explicit versioned API mutation routes can be approved")
+        if path.startswith("/api/v1/security/approvals"):
+            raise ValueError("Approval management endpoints cannot approve themselves")
+        if not 60 <= ttl_seconds <= 900:
+            raise ValueError("Approval expiry must be between 60 and 900 seconds")
+        digest = payload_digest(payload)
+        now = time.time()
+        approval_id = str(uuid.uuid4())
+        with self._db() as db:
+            db.execute(
+                """INSERT INTO security_approvals
+                   (approval_id,requester_id,tenant_id,method,path,payload_sha256,
+                    status,requested_at,expires_at)
+                   VALUES(?,?,?,?,?,?,'pending',?,?)""",
+                (approval_id, requester_id, tenant_id, method, path, digest,
+                 now, now + ttl_seconds),
+            )
+            row = db.execute("SELECT * FROM security_approvals WHERE approval_id=?",
+                             (approval_id,)).fetchone()
+        return self._public(row)
+
+    def decide(self, approval_id: str, *, approver_id: str, tenant_id: str,
+               decision: str, reason: str, approver_role: str,
+               mfa_verified: bool) -> dict[str, Any] | None:
+        if decision not in {"approve", "reject"}:
+            raise ValueError("Decision must be approve or reject")
+        if len(reason.strip()) < 5 or len(reason) > 500:
+            raise ValueError("A 5-500 character decision reason is required")
+        if approver_role != "admin" or not mfa_verified:
+            raise PermissionError("An administrator session verified with MFA is required")
+        now = time.time()
+        with self._db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                "SELECT * FROM security_approvals WHERE approval_id=? AND tenant_id=?",
+                (approval_id, tenant_id),
+            ).fetchone()
+            if row is None:
+                return None
+            if row["requester_id"] == approver_id:
+                raise PermissionError("The requester cannot approve their own operation")
+            if row["status"] != "pending":
+                raise ValueError("Approval is no longer pending")
+            if row["expires_at"] <= now:
+                db.execute("UPDATE security_approvals SET status='expired' WHERE approval_id=?",
+                           (approval_id,))
+                raise ValueError("Approval request has expired")
+            status = "approved" if decision == "approve" else "rejected"
+            db.execute(
+                """UPDATE security_approvals SET status=?,approver_id=?,decided_at=?,reason=?
+                   WHERE approval_id=? AND status='pending'""",
+                (status, approver_id, now, reason.strip(), approval_id),
+            )
+            updated = db.execute("SELECT * FROM security_approvals WHERE approval_id=?",
+                                 (approval_id,)).fetchone()
+        return self._public(updated)
+
+    def consume(self, approval_id: str, *, approver_id: str, tenant_id: str,
+                method: str, path: str, payload: object) -> bool:
+        try:
+            digest = payload_digest(payload)
+        except (TypeError, ValueError):
+            return False
+        now = time.time()
+        with self._db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                """SELECT * FROM security_approvals WHERE approval_id=?
+                   AND tenant_id=?""", (approval_id, tenant_id)
+            ).fetchone()
+            if row is None or row["status"] != "approved":
+                return False
+            if (row["approver_id"] != approver_id
+                    or row["method"] != method.upper()
+                    or row["path"] != path
+                    or row["payload_sha256"] != digest):
+                return False
+            if row["expires_at"] <= now:
+                db.execute("UPDATE security_approvals SET status='expired' WHERE approval_id=?",
+                           (approval_id,))
+                return False
+            changed = db.execute(
+                """UPDATE security_approvals SET status='consumed',consumed_at=?
+                   WHERE approval_id=? AND status='approved'""",
+                (now, approval_id),
+            )
+            return changed.rowcount == 1
+
+    def list(self, *, tenant_id: str, limit: int = 100) -> list[dict[str, Any]]:
+        bounded = max(1, min(int(limit), 200))
+        with self._db() as db:
+            rows = db.execute(
+                """SELECT * FROM security_approvals WHERE tenant_id=?
+                   ORDER BY requested_at DESC LIMIT ?""", (tenant_id, bounded)
+            ).fetchall()
+        return [self._public(row) for row in rows]
