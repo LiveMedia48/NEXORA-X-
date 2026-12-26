@@ -67,19 +67,46 @@ class PersistentHardwareKnowledgeBase(_DB):
         row=HardwareKnowledgeBase().register_catalog_candidate(**kwargs)
         return self._write(row)
     def verify(self,profile_id,*,operator,evidence_note):
-        if not operator.strip() or not evidence_note.strip(): raise ValueError("operator and evidence_note required")
+        if not isinstance(operator,str) or not operator.strip() or not isinstance(evidence_note,str) or not evidence_note.strip():
+            raise ValueError("operator and evidence_note required")
+        now=datetime.now(timezone.utc).isoformat()
         with self.lock,self.db() as db:
             db.execute("BEGIN IMMEDIATE")
             found=db.execute("SELECT profile_json FROM hardware_intelligence_profiles WHERE workspace_id=? AND profile_id=?",(self.workspace(),profile_id)).fetchone()
             if not found: raise KeyError(profile_id)
             row=json.loads(found["profile_json"])
-            if not row.get("manufacturer") or not row.get("model"): raise ValueError("unknown profiles cannot be verified; add manufacturer/model evidence first")
-            row["identification_status"]="verified";row["confidence"]=max(float(row.get("confidence",0)),0.95)
-            for ev in row.get("evidence",[]):
-                if isinstance(ev,dict): ev["verified"]=True
-            row.setdefault("verification",[]).append({"operator":operator[:100],"evidence_note":evidence_note[:1000],"verified_at":datetime.now(timezone.utc).isoformat()})
+            if not row.get("manufacturer") or not row.get("model"):
+                raise ValueError("unknown profiles cannot be verified; add manufacturer/model evidence first")
+            row["identification_status"]="verified"
+            try:
+                confidence=float(row.get("confidence",0))
+            except (TypeError,ValueError,OverflowError):
+                confidence=0.0
+            if not __import__("math").isfinite(confidence):
+                confidence=0.0
+            row["confidence"]=max(0.0,min(1.0,max(confidence,0.95)))
+            # An administrator attestation is new evidence; it must not rewrite the
+            # provenance or verification state of the original observations.
+            evidence=row.get("evidence")
+            if not isinstance(evidence,list):
+                evidence=[]
+            evidence.append({
+                "source":"administrator_attestation",
+                "field":"device_identity",
+                "value":evidence_note.strip()[:1000],
+                "confidence":1.0,
+                "verified":True,
+                "operator":operator.strip()[:100],
+                "recorded_at":now,
+            })
+            row["evidence"]=evidence[-128:]
+            row.setdefault("verification",[]).append({
+                "operator":operator.strip()[:100],
+                "evidence_note":evidence_note.strip()[:1000],
+                "verified_at":now,
+            })
             db.execute("UPDATE hardware_intelligence_profiles SET profile_json=?,updated_at=? WHERE workspace_id=? AND profile_id=?",
-                (json.dumps(row,ensure_ascii=False,allow_nan=False),datetime.now(timezone.utc).isoformat(),self.workspace(),profile_id))
+                (json.dumps(row,ensure_ascii=False,allow_nan=False),now,self.workspace(),profile_id))
         return row
 
 class AdaptiveUIStore(_DB):
@@ -92,8 +119,12 @@ class AdaptiveUIStore(_DB):
                 PRIMARY KEY(workspace_id,user_id,profile_id))""")
     def save_layout(self,user_id,profile_id,ids):
         if not user_id or len(user_id)>128 or not profile_id or len(profile_id)>128: raise ValueError("valid user and profile IDs required")
-        if not isinstance(ids,list) or not 1<=len(ids)<=128 or len(set(ids))!=len(ids): raise ValueError("layout must contain 1 to 128 unique component IDs")
-        if any(not isinstance(x,str) or len(x)>128 for x in ids): raise ValueError("invalid component ID")
+        if not isinstance(ids,list) or not 1<=len(ids)<=128:
+            raise ValueError("layout must contain 1 to 128 unique component IDs")
+        if any(not isinstance(x,str) or not x.strip() or len(x)>128 for x in ids):
+            raise ValueError("invalid component ID")
+        if len(set(ids))!=len(ids):
+            raise ValueError("layout must contain 1 to 128 unique component IDs")
         now=datetime.now(timezone.utc).isoformat()
         with self.lock,self.db() as db:
             db.execute("""INSERT INTO adaptive_ui_layouts VALUES(?,?,?,?,?)
