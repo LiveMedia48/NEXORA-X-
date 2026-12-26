@@ -82,19 +82,8 @@ def test_model_registry_api_lifecycle(monkeypatch):
         "provider": "openai", "model_name": "gpt-api-test", "version": "v1",
         "metadata": {"purpose": "api-test"}
     })
-    assert created.status_code == 201
-    model_id = created.json()["model_id"]
-    listed = client.get("/api/v1/ai/models")
-    assert listed.status_code == 200
-    assert any(item["model_id"] == model_id for item in listed.json()["registered_models"])
-
-    disabled = client.patch(f"/api/v1/ai/models/{model_id}", json={"enabled": False})
-    assert disabled.status_code == 200
-    assert disabled.json()["enabled"] is False
-
-    missing = client.get(f"/api/v1/ai/models/{model_id}/evaluations")
-    assert missing.status_code == 200
-    assert missing.json()["count"] == 0
+    assert created.status_code == 403
+    assert created.json()["reason"] == "privileged_operation_requires_approval"
 
 
 def test_registered_model_evaluation_api_persists_run(monkeypatch):
@@ -103,11 +92,9 @@ def test_registered_model_evaluation_api_persists_run(monkeypatch):
     from nexora.ai.providers import AIResult
 
     client = TestClient(app)
-    created = client.post("/api/v1/ai/models", json={
-        "provider": "openai", "model_name": "gpt-eval-api", "version": "v3"
-    })
-    assert created.status_code == 201
-    model_id = created.json()["model_id"]
+    from nexora.ai import model_registry
+    model = model_registry.register_model("openai", "gpt-eval-api", "v3", {}, "test")
+    model_id = model["model_id"]
     monkeypatch.setattr(governance, "get_provider", lambda name: SimpleNamespace(
         model="default", generate=lambda prompt: AIResult(name, "ready", "gpt-eval-api")
     ))
@@ -122,6 +109,21 @@ def test_registered_model_evaluation_api_persists_run(monkeypatch):
     history = client.get(f"/api/v1/ai/models/{model_id}/evaluations")
     assert history.status_code == 200
     assert history.json()["count"] == 1
+
+
+def test_model_lifecycle_transition_api_requires_mfa_approval(monkeypatch):
+    from fastapi.testclient import TestClient
+    from nexora.main import app
+
+    client = TestClient(app)
+    from nexora.ai import model_registry
+    model = model_registry.register_model("openai", "gpt-lifecycle-api", "v1", {}, "test")
+    model_id = model["model_id"]
+    rejected = client.post(f"/api/v1/ai/models/{model_id}/lifecycle", json={
+        "target_stage": "production", "reason": "Promote without evaluation"
+    })
+    assert rejected.status_code == 403
+    assert rejected.json()["reason"] == "privileged_operation_requires_approval"
 
 
 def test_model_registry_rejects_secret_metadata():
