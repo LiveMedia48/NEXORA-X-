@@ -17,13 +17,13 @@ creates a service CA, a separate device-client CA, a gateway server certificate,
 an API upstream server certificate and a gateway-to-API client certificate.
 It refuses to overwrite existing PKI material.
 
-The generated service CA is private. Install `secrets/mtls/service-ca.crt` in
+The generated service CA is private. Install `pki/mtls/service-ca.crt` in
 the client devices' trusted root store if using the generated gateway server
 certificate. For a public DNS name, you may replace only the gateway server
 certificate/key with a publicly trusted certificate while retaining the
 `client_auth` policy in the Caddyfile.
 
-Keep `secrets/mtls/private/*.key` offline after signing. Back up CA private
+Keep `pki/mtls/private/*.key` offline after signing. Back up CA private
 keys separately from the server. The device CA private key is needed only for
 issuing and rotating device certificates; never mount it into Docker services.
 The Compose overlay mounts individual leaf certificates and only the private
@@ -57,7 +57,7 @@ Issue a unique client certificate for each client:
 bash scripts/issue-device-certificate.sh workstation-01
 ```
 
-Transfer `secrets/mtls/devices/workstation-01/device.crt` and its matching
+Transfer `pki/mtls/devices/workstation-01/device.crt` and its matching
 private key securely to that device. Do not copy the private key to the Main
 Server or another client. Enroll the certificate on the Main Server:
 
@@ -65,8 +65,8 @@ Server or another client. Enroll the certificate on the Main Server:
 nexora-zero-trust enroll \
   --device-id workstation-01 \
   --tenant-id default \
-  --certificate secrets/mtls/devices/workstation-01/device.crt \
-  --ca-certificate secrets/mtls/device-ca.crt
+  --certificate pki/mtls/devices/workstation-01/device.crt \
+  --ca-certificate pki/mtls/device-ca.crt
 ```
 
 Prepare least-privilege ownership for the non-root API container:
@@ -88,11 +88,11 @@ identity and a distinct output suffix, transfer its private key securely, then
 rotate the existing enrollment on the Main Server:
 
 ```bash
-bash scripts/issue-device-certificate.sh workstation-01 secrets/mtls -renewal-2027
+bash scripts/issue-device-certificate.sh workstation-01 pki/mtls -renewal-2027
 nexora-zero-trust rotate \
   --device-id workstation-01 \
-  --certificate secrets/mtls/devices/workstation-01-renewal-2027/device.crt \
-  --ca-certificate secrets/mtls/device-ca.crt
+  --certificate pki/mtls/devices/workstation-01-renewal-2027/device.crt \
+  --ca-certificate pki/mtls/device-ca.crt
 ```
 
 Rotation replaces the stored fingerprint and immediately revokes all active
