@@ -120,3 +120,13 @@ def test_write_capable_driver_proposal_is_flagged():
     assert "interlocks" in proposal["safety_classification"]
     with pytest.raises(ValueError):
         create_driver_proposal({}, "modbus", ["arbitrary-command"])
+
+
+def test_pci_vendor_device_identity_requires_verified_catalog_match():
+    known=[{"identifiers":{"vendor_id":"0x8086","device_id":"0x1234"},
+            "manufacturer":"Example","model":"PCI Accelerator","category":"semiconductor",
+            "identification_status":"verified"}]
+    observation=DeviceObservation("pcie",{"vendor_id":"0x8086","device_id":"0x1234"})
+    profile=identify_device(observation,known)
+    assert profile.identification_status=="identified"
+    assert profile.model=="PCI Accelerator"

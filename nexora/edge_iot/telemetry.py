@@ -1,6 +1,6 @@
 """Strict validation and normalization for incoming IoT telemetry records."""
 from __future__ import annotations
-from datetime import datetime
+from datetime import datetime, timezone
 import math
 from typing import Any
 
@@ -26,7 +26,7 @@ def validate_telemetry(device_id: str, timestamp: str, metrics: dict[str, float]
         normalized[key] = number
     return {
         "device_id": device_id.strip(),
-        "timestamp": parsed.isoformat(),
+        "timestamp": parsed.astimezone(timezone.utc).isoformat(),
         "metrics": normalized,
         "metric_count": len(normalized),
         "validated": True,

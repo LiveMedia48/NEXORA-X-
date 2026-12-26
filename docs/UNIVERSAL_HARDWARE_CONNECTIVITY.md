@@ -131,3 +131,66 @@ Likewise, a connector shape does not identify the command protocol. USB can expo
 Install the hardware extra, then run `nexora-hardware-discover --json`. The default report lists network interfaces, serial ports, USB HID devices and OS audio devices from local metadata. Use `--scan-bluetooth` only when you explicitly want a BLE advertisement scan; it does not pair or connect. Use `--probe-video` only when you explicitly want to open candidate UVC capture indices for identification; it reads no frames. No discovery mode sends device commands or writes.
 
 Network and RFCOMM JSON transports may declare a `read_only_commands` subset inside `command_allowlist`. These commands may be requested without the two-person physical-write approval; every other request remains approval-gated and still requires `allow_writes=true`. The allow-list only authorizes command identifiers, not arbitrary shell or code execution.
+
+
+## Remote client hardware agent (signed inventory and telemetry)
+
+A client computer can run the restricted NEXORA-X agent. It submits local OS inventory only; it does not expose a remote shell, accept server commands, pair devices, or write to physical hardware. The server accepts reports only when their HMAC signature, timestamp window and one-time nonce are valid.
+
+Configure server environment variable \`NEXORA_HARDWARE_AGENT_KEYS\` as a JSON object. Each key is an enrolled agent ID; each value contains a random secret of at least 32 characters and its target workspace:
+
+\`\`\`json
+{
+  "studio-client-01": {
+    "secret": "REPLACE_WITH_A_RANDOM_SECRET_OF_AT_LEAST_32_CHARACTERS",
+    "workspace_id": "default"
+  }
+}
+\`\`\`
+
+Set the same agent ID and secret on the client. Keep the secret in an OS secret store or protected service environment; never commit it. Removing an agent entry revokes that agent.
+
+Install and run on the client computer:
+
+\`\`\`bash
+python -m pip install -e ".[hardware]"
+export NEXORA_SERVER_URL="https://your-nexora-server"
+export NEXORA_HARDWARE_AGENT_ID="studio-client-01"
+export NEXORA_HARDWARE_AGENT_SECRET="THE_SAME_RANDOM_SECRET"
+export NEXORA_HARDWARE_HOST_ID="studio-client-01"
+nexora-hardware-agent
+\`\`\`
+
+Use \`nexora-hardware-agent --interval 60\` for periodic inventory sync (minimum 30 seconds). HTTPS is required except for localhost. The client must already be able to reach the server over its private network/VPN; the agent does not create firewall openings.
+
+A reviewed local vendor adapter can write telemetry samples to a UTF-8 JSON file and forward them with \`--telemetry-file telemetry.json\`:
+
+\`\`\`json
+[
+  {
+    "profile_id": "EXISTING_NEXORA_DEVICE_PROFILE_ID",
+    "timestamp": "2026-12-26T18:00:00Z",
+    "metrics": {"engine_temperature_c": 84.5, "engine_rpm": 1850}
+  }
+]
+\`\`\`
+
+Each profile must already exist in that workspace, and each metric must be declared readable in its capability descriptors before it appears on the adaptive dashboard. Timestamps are normalized to UTC. Samples older than 120 seconds are marked stale. A generic agent cannot infer JCB engine temperature, RPM, pressure or vehicle weight from a connector alone; the exact model, ECU/CAN/J1939/OBD protocol, signal definitions, vendor SDK and safe read-only adapter are required.
+
+The signed ingestion endpoint is \`POST /api/v1/hardware-intelligence/agents/ingest\`. Read host snapshots with \`GET /api/v1/hardware-intelligence/agents/hosts\`; read profile samples with \`GET /api/v1/hardware-intelligence/devices/{profile_id}/telemetry\`. Agent credentials are restricted to this inventory/telemetry route and cannot authorize hardware controls, identity verification, catalog changes, server administration or another workspace.
+
+Agent authentication uses a shared HMAC secret, a 60-second timestamp window and a unique nonce. Revoke compromised agents by removing their key. Production deployments should additionally provision per-agent certificates, managed rotation and independent endpoint integrity monitoring.
+
+
+## SAE J1939 / CAN telemetry decoding
+
+For a J1939-equipped vehicle or machine (including some construction equipment), NEXORA-X provides a read-only DBC decoding utility. It requires the actual machine's verified DBC file, CAN interface/channel and explicit signal allow-list. The DBC is not guessed or bundled.
+
+Install the hardware extras, then run:
+
+\`\`\`bash
+nexora-hardware-j1939 --channel can0 --dbc ./vendor-machine.dbc --profile-id EXISTING_PROFILE_ID --signals EngineSpeed,EngineCoolantTemp --output telemetry.json
+nexora-hardware-agent --telemetry-file telemetry.json
+\`\`\`
+
+Use the exact signal names from the supplied DBC. The decoder receives extended CAN frames only, decodes allow-listed numeric signals, bounds frame count and duration, and never transmits. Configure the CAN bitrate and interface in the operating system/vendor interface first. A DBC file is a decoding map, not proof that a signal is present, correctly scaled, safe, or applicable to the connected machine. Verify source, model year, ECU variant, signal scaling and operating conditions with the manufacturer before relying on values. J1939 PGNs and SPNs differ across OEMs and equipment variants; no generic engine temperature/RPM/weight values are assumed.

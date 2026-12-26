@@ -7,8 +7,8 @@ from typing import Any
 from .models import DeviceObservation, DeviceProfile, Evidence
 from .knowledge import HardwareKnowledgeBase
 
-_FIELD_WEIGHTS = {"vid_pid": 0.45, "manufacturer": 0.20, "model": 0.25,
-                  "bluetooth_uuid": 0.35, "network_service": 0.20,
+_FIELD_WEIGHTS = {"vid_pid": 0.45, "pci_vendor_device": 0.45, "manufacturer": 0.20,
+                  "model": 0.25, "bluetooth_uuid": 0.35, "network_service": 0.20,
                   "serial_identity": 0.30, "firmware": 0.10}
 
 
@@ -26,7 +26,10 @@ def _usb_id(value: Any) -> int:
 def _normalise_evidence(observation: DeviceObservation) -> list[Evidence]:
     evidence = list(observation.evidence)
     ids = observation.identifiers
-    if ids.get("vid") is not None and ids.get("pid") is not None:
+    if observation.transport == "pcie" and ids.get("vendor_id") is not None and ids.get("device_id") is not None:
+        evidence.append(Evidence("os-enumeration", "pci_vendor_device",
+                                 f"{_usb_id(ids['vendor_id']):04x}:{_usb_id(ids['device_id']):04x}", 0.9))
+    elif ids.get("vid") is not None and ids.get("pid") is not None:
         evidence.append(Evidence("os-enumeration", "vid_pid",
                                  f"{_usb_id(ids['vid']):04x}:{_usb_id(ids['pid']):04x}", 0.9))
     for key in ("manufacturer", "model", "firmware"):
@@ -52,6 +55,8 @@ def identify_device(observation: DeviceObservation,
             left = candidate_ids.get(key, candidate.get(key))
             if key == "vid_pid" and left is None and candidate_ids.get("vid") is not None and candidate_ids.get("pid") is not None:
                 left = f"{_usb_id(candidate_ids['vid']):04x}:{_usb_id(candidate_ids['pid']):04x}"
+            if key == "pci_vendor_device" and left is None and candidate_ids.get("vendor_id") is not None and candidate_ids.get("device_id") is not None:
+                left = f"{_usb_id(candidate_ids['vendor_id']):04x}:{_usb_id(candidate_ids['device_id']):04x}"
             right = (f"{_usb_id(observation.identifiers.get('vid')):04x}:{_usb_id(observation.identifiers.get('pid')):04x}"
                      if key == "vid_pid" and observation.identifiers.get("vid") is not None
                      and observation.identifiers.get("pid") is not None
@@ -67,7 +72,7 @@ def identify_device(observation: DeviceObservation,
     candidates.sort(key=lambda item: item[0], reverse=True)
     confidence, matched = candidates[0] if candidates else (0.0, {})
     # A match needs at least one strong identity and corroboration. Otherwise preserve unknown.
-    strong = any(item.field in {"vid_pid", "serial_identity"} and item.confidence >= 0.85
+    strong = any(item.field in {"vid_pid", "pci_vendor_device", "serial_identity"} and item.confidence >= 0.85
                  for item in evidence) or any(
         item.field == "model" and item.confidence >= 0.9 and item.verified
         for item in evidence
