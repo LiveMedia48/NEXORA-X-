@@ -15,7 +15,7 @@ replace) the existing `nexora.hardware.discovery`, `nexora.hardware.drivers`,
   PCIe/USB identifiers.
 - `GET /api/v1/technology/profiles`: list registered technology profiles.
   Optional filters: `category` and `status`.
-- `GET /api/v1/technology/discovery`: enumerate local serial, USB-HID, audio, network-interface and optional BLE/video devices. BLE and video probes are opt-in and administrator-only; they do not pair devices or read audio/video.
+- `GET /api/v1/technology/discovery`: enumerate local serial, USB-HID, audio, network-interface and optional BLE/video devices. BLE and video probes are opt-in and administrator-only; they do not pair devices or read audio/video. Optional network discovery sends bounded mDNS/DNS-SD and SSDP M-SEARCH multicast probes only; it does not scan unicast hosts or contact discovered service endpoints.
 - `POST /api/v1/technology/profiles`: register a JSON-compatible profile.
   Administrator role is required. Registration is audited.
 
@@ -73,7 +73,7 @@ cross-worker consistency before production profile authoring is enabled.
 
 ## Security and qualification
 
-Discovery does not scan the network, pair Bluetooth devices, open arbitrary
+Default discovery does not scan the network. Optional administrator-triggered mDNS/SSDP discovery uses multicast only and does not contact discovered endpoints. Discovery does not pair Bluetooth devices, open arbitrary
 device handles, load drivers or issue device commands. The existing hardware
 transport layer remains responsible for exact protocol allow-lists and
 two-person approval for physical writes. A passing metadata collector or
