@@ -96,6 +96,11 @@ def decide_approval(approval_id: str, payload: ApprovalDecisionInput,
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     if result is None:
         raise HTTPException(status_code=404, detail="Approval not found in this workspace")
+    if result["status"] == "expired":
+        audit_log.record(str(principal.get("email", "admin")),
+                         "security_approval_expired", approval_id,
+                         outcome="expired")
+        raise HTTPException(status_code=409, detail="Approval request has expired")
     audit_log.record(str(principal.get("email", "admin")),
                      "security_approval_" + payload.decision,
                      approval_id, details={"reason": payload.reason})
