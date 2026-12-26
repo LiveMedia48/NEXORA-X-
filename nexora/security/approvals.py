@@ -4,13 +4,14 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-import sqlite3
 import time
 import uuid
 from pathlib import Path
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from typing import Any
+
+from nexora.storage.database import sqlite3, connect
 
 _APPROVAL_PATH = re.compile(r"^/api/v1/[A-Za-z0-9_./{}:-]{1,240}$")
 _ALLOWED_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
@@ -55,7 +56,7 @@ class ApprovalStore:
 
     @contextmanager
     def _db(self):
-        db = sqlite3.connect(self.database_path, timeout=10)
+        db = connect(self.database_path, timeout=10)
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA foreign_keys=ON")
         db.execute("PRAGMA busy_timeout=10000")
