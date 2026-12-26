@@ -7,6 +7,7 @@ principal from arbitrary client-supplied headers.
 from __future__ import annotations
 
 import hashlib
+import os
 import re
 import threading
 import time
@@ -47,6 +48,19 @@ class ZeroTrustEngine:
             raise ValueError("Use a persistent database path for revocation-safe zero-trust state")
         Path(database_path).parent.mkdir(parents=True, exist_ok=True)
         self._initialize()
+        self._restrict_permissions()
+
+    def _restrict_permissions(self) -> None:
+        """Restrict policy database and WAL sidecars to the service account."""
+        if os.name == "nt":
+            return  # Enforce equivalent NTFS ACLs in the Windows deployment.
+        parent = Path(self.database_path).parent
+        os.chmod(parent, 0o700)
+        for path in (Path(self.database_path),
+                     Path(self.database_path + "-wal"),
+                     Path(self.database_path + "-shm")):
+            if path.exists():
+                os.chmod(path, 0o600)
 
     def _connect(self) -> sqlite3.Connection:
         db = connect(self.database_path, timeout=10, check_same_thread=False)
