@@ -15,6 +15,7 @@ replace) the existing `nexora.hardware.discovery`, `nexora.hardware.drivers`,
   PCIe/USB identifiers.
 - `GET /api/v1/technology/profiles`: list registered technology profiles.
   Optional filters: `category` and `status`.
+- `GET /api/v1/technology/discovery`: enumerate local serial, USB-HID, audio, network-interface and optional BLE/video devices. BLE and video probes are opt-in and administrator-only; they do not pair devices or read audio/video.
 - `POST /api/v1/technology/profiles`: register a JSON-compatible profile.
   Administrator role is required. Registration is audited.
 
@@ -30,6 +31,7 @@ rejected to avoid silently accepting misspelled metadata.
 - `verified`: a named version was checked against authoritative evidence and
   relevant qualification tests. A profile cannot become verified merely because
   it was registered.
+- `unknown`: identity or compatibility has not been established; no support is implied. This is the default for unclassified profiles.
 - `partial`: only a documented subset is supported.
 - `experimental`: prototype, incomplete or not yet qualified.
 - `unsupported`: no supported adapter is available.
