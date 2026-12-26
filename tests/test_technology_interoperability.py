@@ -111,3 +111,49 @@ def test_profile_registration_api_is_admin_only_and_audited(monkeypatch):
     with pytest.raises(HTTPException) as error:
         api.register_technology_profile(payload, viewer_request)
     assert error.value.status_code == 403
+
+
+
+def test_unknown_is_the_safe_default_for_unclassified_profiles():
+    item = profile_from_manifest({
+        "profile_id": "unknown.vendor.device",
+        "manufacturer": "Unidentified",
+        "product_name": "Unclassified device",
+        "category": "hardware",
+    })
+    assert item.compatibility_status is CompatibilityStatus.UNKNOWN
+
+
+def test_verified_profile_requires_reviewed_evidence_and_qualification():
+    with pytest.raises(ValueError, match="verified status requires"):
+        profile(compatibility_status=CompatibilityStatus.VERIFIED)
+    item = profile(
+        compatibility_status=CompatibilityStatus.VERIFIED,
+        qualification_status="qualified",
+        last_verification_date="2026-12-26",
+        documentation_sources=(EvidenceSource(
+            uri="https://vendor.example/manual",
+            confidence=0.95,
+            verified=True,
+        ),),
+    )
+    assert item.compatibility_status is CompatibilityStatus.VERIFIED
+
+
+def test_local_discovery_active_probes_require_admin(monkeypatch):
+    from types import SimpleNamespace
+    from fastapi import HTTPException
+    from nexora.api import interoperability as api
+
+    viewer = SimpleNamespace(state=SimpleNamespace(
+        principal={"role": "viewer", "user_id": "viewer-1"}
+    ))
+    with pytest.raises(HTTPException) as error:
+        api.discover_local_devices(viewer, scan_bluetooth=True)
+    assert error.value.status_code == 403
+
+    monkeypatch.setattr(api, "discover_local_hardware", lambda **kwargs: {
+        "mode": "local_metadata_only", "safety": {"writes_performed": False}
+    })
+    result = api.discover_local_devices(viewer)
+    assert result["safety"]["writes_performed"] is False
