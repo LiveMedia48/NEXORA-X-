@@ -8,11 +8,11 @@ services:
       - --port
       - "8000"
       - --ssl-certfile
-      - /run/secrets/mtls/api-server.crt
+      - /run/mtls/api-server.crt
       - --ssl-keyfile
-      - /run/secrets/mtls/api-server.key
+      - /run/mtls/api-server.key
       - --ssl-ca-certs
-      - /run/secrets/mtls/service-ca.crt
+      - /run/mtls/service-ca.crt
       - --ssl-cert-reqs
       - "2"
     environment:
@@ -22,17 +22,17 @@ services:
       app_ingress: {}
       protected_data: {}
     volumes:
-      - ./pki/mtls/api-server.crt:/run/secrets/mtls/api-server.crt:ro
-      - ./pki/mtls/api-server.key:/run/secrets/mtls/api-server.key:ro
-      - ./pki/mtls/service-ca.crt:/run/secrets/mtls/service-ca.crt:ro
-      - ./pki/mtls/healthcheck-client.crt:/run/secrets/mtls/healthcheck-client.crt:ro
-      - ./pki/mtls/healthcheck-client.key:/run/secrets/mtls/healthcheck-client.key:ro
+      - ./pki/mtls/api-server.crt:/run/mtls/api-server.crt:ro
+      - ./pki/mtls/api-server.key:/run/mtls/api-server.key:ro
+      - ./pki/mtls/service-ca.crt:/run/mtls/service-ca.crt:ro
+      - ./pki/mtls/healthcheck-client.crt:/run/mtls/healthcheck-client.crt:ro
+      - ./pki/mtls/healthcheck-client.key:/run/mtls/healthcheck-client.key:ro
     healthcheck:
       test:
         - CMD
         - python
         - -c
-        - "import ssl,urllib.request; c=ssl.create_default_context(cafile='/run/secrets/mtls/service-ca.crt'); c.load_cert_chain('/run/secrets/mtls/healthcheck-client.crt','/run/secrets/mtls/healthcheck-client.key'); urllib.request.urlopen('https://nexora:8000/health',context=c,timeout=3)"
+        - "import ssl,urllib.request; c=ssl.create_default_context(cafile='/run/mtls/service-ca.crt'); c.load_cert_chain('/run/mtls/healthcheck-client.crt','/run/mtls/healthcheck-client.key'); urllib.request.urlopen('https://nexora:8000/health',context=c,timeout=3)"
       interval: 30s
       timeout: 5s
       retries: 3
