@@ -9,6 +9,7 @@ import time
 import uuid
 from pathlib import Path
 from contextlib import contextmanager
+from datetime import datetime, timezone
 from typing import Any
 
 _APPROVAL_PATH = re.compile(r"^/api/v1/[A-Za-z0-9_./{}:-]{1,240}$")
@@ -103,13 +104,22 @@ class ApprovalStore:
 
     def decide(self, approval_id: str, *, approver_id: str, tenant_id: str,
                decision: str, reason: str, approver_role: str,
-               mfa_verified: bool) -> dict[str, Any] | None:
+               mfa_verified: bool, mfa_verified_at: str | None) -> dict[str, Any] | None:
         if decision not in {"approve", "reject"}:
             raise ValueError("Decision must be approve or reject")
         if len(reason.strip()) < 5 or len(reason) > 500:
             raise ValueError("A 5-500 character decision reason is required")
-        if approver_role != "admin" or not mfa_verified:
-            raise PermissionError("An administrator session verified with MFA is required")
+        if approver_role != "admin" or not mfa_verified or not mfa_verified_at:
+            raise PermissionError("A recent MFA-verified administrator session is required")
+        try:
+            verified_at = datetime.fromisoformat(mfa_verified_at.replace("Z", "+00:00"))
+            if verified_at.tzinfo is None:
+                verified_at = verified_at.replace(tzinfo=timezone.utc)
+            age_seconds = (datetime.now(timezone.utc) - verified_at).total_seconds()
+        except (TypeError, ValueError, OverflowError):
+            raise PermissionError("A recent MFA-verified administrator session is required")
+        if age_seconds < -30 or age_seconds > 300:
+            raise PermissionError("MFA step-up must have completed within the last five minutes")
         now = time.time()
         with self._db() as db:
             db.execute("BEGIN IMMEDIATE")
