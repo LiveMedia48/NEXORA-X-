@@ -192,7 +192,7 @@ def test_model_lifecycle_requires_passing_evaluation_and_tracks_promotion(tmp_pa
         )
 
 
-def test_model_lifecycle_transition_api_requires_approval(monkeypatch):
+def test_model_lifecycle_evaluation_is_allowed_but_promotion_requires_approval(monkeypatch):
     from fastapi.testclient import TestClient
     from nexora.main import app
     from nexora.ai.providers import AIResult
