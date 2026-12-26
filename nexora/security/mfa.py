@@ -163,7 +163,7 @@ class MFAService:
             # after the account's MFA factor has been removed.
             db.execute(
                 "UPDATE api_sessions SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL",
-                (_now(), user_id),
+                (datetime.now(timezone.utc).isoformat(), user_id),
             )
             return True
 
