@@ -119,6 +119,29 @@ class ZeroTrustEngine:
                 (device_id, tenant_id, fingerprint, time.time()),
             )
 
+    def rotate_device_certificate(self, device_id: str, cert_sha256: str) -> bool:
+        """Replace a device certificate and revoke every session bound to its old key."""
+        fingerprint = self.normalize_fingerprint(cert_sha256)
+        now = time.time()
+        with self._lock, self._db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                "SELECT enabled FROM zero_trust_devices WHERE device_id=?",
+                (device_id,),
+            ).fetchone()
+            if row is None or not row["enabled"]:
+                return False
+            db.execute(
+                "UPDATE zero_trust_devices SET cert_sha256=?,created_at=? WHERE device_id=?",
+                (fingerprint, now, device_id),
+            )
+            db.execute(
+                """UPDATE zero_trust_sessions SET revoked_at=?
+                   WHERE device_id=? AND revoked_at IS NULL""",
+                (now, device_id),
+            )
+            return True
+
     def revoke_device(self, device_id: str) -> bool:
         """Revoke a device and all its active sessions."""
         now = time.time()
