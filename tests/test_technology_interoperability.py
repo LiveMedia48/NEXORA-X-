@@ -157,3 +157,28 @@ def test_local_discovery_active_probes_require_admin(monkeypatch):
     })
     result = api.discover_local_devices(viewer)
     assert result["safety"]["writes_performed"] is False
+
+
+
+def test_network_service_discovery_is_admin_only(monkeypatch):
+    from types import SimpleNamespace
+    from fastapi import HTTPException
+    from nexora.api import interoperability as api
+
+    viewer = SimpleNamespace(state=SimpleNamespace(
+        principal={"role": "viewer", "user_id": "viewer-1"}
+    ))
+    with pytest.raises(HTTPException) as error:
+        api.discover_local_devices(viewer, scan_network_services=True)
+    assert error.value.status_code == 403
+
+    captured = {}
+    monkeypatch.setattr(api, "discover_local_hardware", lambda **kwargs: captured.update(kwargs) or {
+        "network_services": {"mdns_dns_sd": [], "ssdp_upnp": []}
+    })
+    admin = SimpleNamespace(state=SimpleNamespace(
+        principal={"role": "admin", "user_id": "admin-1"}
+    ))
+    result = api.discover_local_devices(admin, scan_network_services=True)
+    assert result["network_services"]["mdns_dns_sd"] == []
+    assert captured["scan_network_services"] is True
