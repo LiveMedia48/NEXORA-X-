@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 
 from cryptography import x509
+from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import (
     dsa, ec, ed25519, ed448, padding, rsa,
@@ -53,6 +54,9 @@ def verify_device_certificate(certificate_path: str, ca_certificate_path: str,\n
         ).value
         if not constraints.ca:
             raise ValueError("The supplied certificate is not a CA certificate")
+        ca_usage = ca_certificate.extensions.get_extension_for_class(x509.KeyUsage).value
+        if not ca_usage.key_cert_sign:
+            raise ValueError("The supplied CA certificate cannot sign certificates")
         leaf_constraints = certificate.extensions.get_extension_for_class(
             x509.BasicConstraints
         ).value
@@ -81,18 +85,22 @@ def verify_device_certificate(certificate_path: str, ca_certificate_path: str,\n
     public_key = ca_certificate.public_key()
     signature = certificate.signature
     signed_data = certificate.tbs_certificate_bytes
-    if isinstance(public_key, rsa.RSAPublicKey):
-        public_key.verify(signature, signed_data, padding.PKCS1v15(),
-                          certificate.signature_hash_algorithm)
-    elif isinstance(public_key, ec.EllipticCurvePublicKey):
-        public_key.verify(signature, signed_data,
-                          ec.ECDSA(certificate.signature_hash_algorithm))
-    elif isinstance(public_key, dsa.DSAPublicKey):
-        public_key.verify(signature, signed_data, certificate.signature_hash_algorithm)
-    elif isinstance(public_key, (ed25519.Ed25519PublicKey, ed448.Ed448PublicKey)):
-        public_key.verify(signature, signed_data)
-    else:
-        raise ValueError("Unsupported device CA public-key algorithm")
+    digest = certificate.signature_hash_algorithm
+    if digest is not None and digest.digest_size < 32:
+        raise ValueError("Device certificate signature hash must be SHA-256 or stronger")
+    try:
+        if isinstance(public_key, rsa.RSAPublicKey):
+            public_key.verify(signature, signed_data, padding.PKCS1v15(), digest)
+        elif isinstance(public_key, ec.EllipticCurvePublicKey):
+            public_key.verify(signature, signed_data, ec.ECDSA(digest))
+        elif isinstance(public_key, dsa.DSAPublicKey):
+            public_key.verify(signature, signed_data, digest)
+        elif isinstance(public_key, (ed25519.Ed25519PublicKey, ed448.Ed448PublicKey)):
+            public_key.verify(signature, signed_data)
+        else:
+            raise ValueError("Unsupported device CA public-key algorithm")
+    except InvalidSignature as exc:
+        raise ValueError("Device certificate signature does not match the supplied CA") from exc
     return certificate.fingerprint(hashes.SHA256()).hex()
 
 
