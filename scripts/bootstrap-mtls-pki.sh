@@ -2,7 +2,7 @@
 set -euo pipefail
 
 DOMAIN="${1:-${NEXORA_DOMAIN:-nexora.example.internal}}"
-OUT="${2:-secrets/mtls}"
+OUT="${2:-pki/mtls}"
 command -v openssl >/dev/null 2>&1 || { echo "openssl is required" >&2; exit 1; }
 [[ "$DOMAIN" =~ ^[A-Za-z0-9.-]+$ ]] || { echo "Invalid DNS domain" >&2; exit 2; }
 if [[ -e "$OUT/service-ca.crt" || -e "$OUT/device-ca.crt" ]]; then
