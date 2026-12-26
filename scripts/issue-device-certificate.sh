@@ -3,8 +3,10 @@ set -euo pipefail
 
 DEVICE_ID="${1:-}"
 OUT="${2:-secrets/mtls}"
-[[ "$DEVICE_ID" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$ ]] || {
-  echo "Usage: bash scripts/issue-device-certificate.sh <device-id> [pki-directory]" >&2
+OUTPUT_SUFFIX="${3:-}"
+[[ "$DEVICE_ID" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$ ]] \
+  && [[ "$OUTPUT_SUFFIX" =~ ^[A-Za-z0-9._-]{0,32}$ ]] || {
+  echo "Usage: bash scripts/issue-device-certificate.sh <device-id> [pki-directory] [output-suffix]" >&2
   exit 2
 }
 CA_KEY="$OUT/private/device-ca.key"
@@ -14,7 +16,7 @@ CA_CERT="$OUT/device-ca.crt"
   exit 3
 }
 command -v openssl >/dev/null 2>&1 || { echo "openssl is required" >&2; exit 1; }
-DEVICE_DIR="$OUT/devices/$DEVICE_ID"
+DEVICE_DIR="$OUT/devices/${DEVICE_ID}${OUTPUT_SUFFIX}"
 if [[ -e "$DEVICE_DIR" ]]; then
   echo "Refusing to overwrite existing device material: $DEVICE_DIR" >&2
   exit 4
