@@ -29,8 +29,10 @@ rejected to avoid silently accepting misspelled metadata.
 ## Compatibility labels
 
 - `verified`: a named version was checked against authoritative evidence and
-  relevant qualification tests. A profile cannot become verified merely because
-  it was registered.
+  relevant qualification tests. The model rejects this label unless the profile
+  includes verified documentation evidence from at least two independent HTTP(S)
+  hosts, each with confidence of at least 0.8, qualification status `qualified`,
+  and a verification date. Embedded credentials in evidence URLs are rejected.
 - `unknown`: identity or compatibility has not been established; no support is implied. This is the default for unclassified profiles.
 - `partial`: only a documented subset is supported.
 - `experimental`: prototype, incomplete or not yet qualified.
@@ -57,6 +59,8 @@ contents, arbitrary chipset registers, voltage controls and BIOS write
 interfaces are not collected or exposed. The Windows/macOS collectors expose OS-provided identifiers only; they do not read arbitrary chipset registers, firmware or private device state. CPU detail may be
 unavailable on some Linux systems. Access to SMBIOS/DMI may be restricted by
 the OS or virtual machine.
+
+The hardware inventory also includes sanitized Windows PCI/USB PnP identifiers and macOS USB/PCI System Profiler metadata. Optional DNS-SD/mDNS and SSDP discovery is restricted to bounded multicast probes; it does not scan unicast hosts or contact discovered services.
 
 This is an inventory, not a driver installer, hardware-control service,
 firmware flasher, or safety certification.
