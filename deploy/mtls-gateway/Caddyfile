@@ -1,0 +1,27 @@
+{
+    admin off
+    auto_https off
+}
+
+{$NEXORA_DOMAIN}:443 {
+    tls /etc/caddy/mtls/gateway-server.crt /etc/caddy/mtls/gateway-server.key {
+        client_auth {
+            mode require_and_verify
+            trust_pool file /etc/caddy/mtls/device-ca.crt
+        }
+    }
+
+    reverse_proxy https://nexora:8000 {
+        # Never trust identity headers supplied by an external client.
+        header_up -X-Nexora-Client-Cert-Sha256
+        header_up -X-Nexora-Proxy-Auth
+        header_up X-Nexora-Client-Cert-Sha256 {http.request.tls.client.fingerprint}
+        header_up X-Nexora-Proxy-Auth {$NEXORA_MTLS_PROXY_TOKEN}
+
+        transport http {
+            tls_trust_pool file /etc/caddy/mtls/service-ca.crt
+            tls_server_name nexora
+            tls_client_auth /etc/caddy/mtls/gateway-client.crt /etc/caddy/mtls/gateway-client.key
+        }
+    }
+}
