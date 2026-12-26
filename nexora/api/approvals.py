@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
@@ -23,6 +23,7 @@ class ApprovalRequestInput(BaseModel):
     method: str = Field(pattern="^(POST|PUT|PATCH|DELETE|post|put|patch|delete)$")
     path: str = Field(min_length=10, max_length=255)
     payload: dict[str, Any] = Field(default_factory=dict)
+    executor_id: Literal["scim-service"] | None = None
 
 
 class ApprovalDecisionInput(BaseModel):
@@ -44,10 +45,17 @@ def create_approval(payload: ApprovalRequestInput, request: Request) -> dict[str
     if principal.get("role") not in {"admin", "operator"}:
         raise HTTPException(status_code=403, detail="operator role required")
     tenant_id = str(principal.get("workspace_id", "default"))
+    scim_mutation = payload.path.startswith("/api/v1/scim/v2/")
+    if scim_mutation != (payload.executor_id == "scim-service"):
+        raise HTTPException(
+            status_code=422,
+            detail="SCIM mutations must name scim-service as executor; other routes must omit executor_id",
+        )
     try:
         created = approval_store.create(
             requester_id=str(principal["user_id"]), tenant_id=tenant_id,
             method=payload.method, path=payload.path, payload=payload.payload,
+            executor_id=payload.executor_id,
         )
     except (ValueError, TypeError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
