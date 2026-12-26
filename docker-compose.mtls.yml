@@ -1,0 +1,65 @@
+services:
+  nexora:
+    command:
+      - uvicorn
+      - nexora.main:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+      - --ssl-certfile
+      - /run/secrets/mtls/api-server.crt
+      - --ssl-keyfile
+      - /run/secrets/mtls/api-server.key
+      - --ssl-ca-certs
+      - /run/secrets/mtls/service-ca.crt
+      - --ssl-cert-reqs
+      - "2"
+    environment:
+      NEXORA_ZERO_TRUST_ENFORCE_MTLS: "true"
+      TRUSTED_PROXY_IPS: '["172.31.240.10/32"]'
+    volumes:
+      - ./secrets/mtls:/run/secrets/mtls:ro
+
+  caddy:
+    image: caddy:2.11-alpine
+    container_name: nexora-mtls-gateway
+    restart: unless-stopped
+    depends_on:
+      nexora:
+        condition: service_healthy
+    environment:
+      NEXORA_DOMAIN: ${NEXORA_DOMAIN:?Set NEXORA_DOMAIN in .env}
+      NEXORA_MTLS_PROXY_TOKEN: ${NEXORA_MTLS_PROXY_TOKEN:?Set a 32+ character proxy secret in .env}
+    ports:
+      - "443:443"
+    networks:
+      app_ingress:
+        ipv4_address: 172.31.240.10
+    volumes:
+      - ./deploy/mtls-gateway/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./secrets/mtls:/etc/caddy/mtls:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m,noexec,nosuid
+    pids_limit: 128
+    mem_limit: 256m
+    cpus: 1.0
+
+networks:
+  app_ingress:
+    ipam:
+      config:
+        - subnet: 172.31.240.0/24
+
+volumes:
+  caddy_data:
+  caddy_config:
