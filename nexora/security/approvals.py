@@ -8,6 +8,7 @@ import sqlite3
 import time
 import uuid
 from pathlib import Path
+from contextlib import contextmanager
 from typing import Any
 
 _APPROVAL_PATH = re.compile(r"^/api/v1/[A-Za-z0-9_./{}:-]{1,240}$")
@@ -51,6 +52,7 @@ class ApprovalStore:
             db.execute("CREATE INDEX IF NOT EXISTS idx_security_approvals_tenant_status "
                        "ON security_approvals(tenant_id,status,requested_at)")
 
+    @contextmanager
     def _db(self):
         db = sqlite3.connect(self.database_path, timeout=10)
         db.row_factory = sqlite3.Row
@@ -58,7 +60,11 @@ class ApprovalStore:
         db.execute("PRAGMA busy_timeout=10000")
         db.execute("PRAGMA journal_mode=WAL")
         db.execute("PRAGMA synchronous=FULL")
-        return db
+        try:
+            with db:
+                yield db
+        finally:
+            db.close()
 
     @staticmethod
     def _public(row: sqlite3.Row) -> dict[str, Any]:
