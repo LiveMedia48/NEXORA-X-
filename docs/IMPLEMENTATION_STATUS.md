@@ -199,3 +199,10 @@ Live extension execution still depends on an operator-provisioned digest-pinned 
 - Performance follow-through: optional profile-sized PostgreSQL connection pooling (`pip install -e '.[pool]'`), evidence-labelled accelerator adapter registry (`pip install -e '.[performance]'` for psutil/NVIDIA NVML support), bounded opt-in CPU, memory-copy and temporary-storage benchmark API, and light dashboard category tabs/filter/off-screen rendering are implemented on `feature/adaptive-performance-engine`.
 - Distributed execution uses the existing PostgreSQL `SKIP LOCKED` lease queue with per-node adaptive worker limits. Cluster-wide GPU/NPU-aware placement, global resource quotas, and cross-node telemetry aggregation are not implemented.
 - SQLite intentionally remains per-operation connection based; no SQLite connection pool is enabled.
+
+
+### Dashboard responsiveness follow-through
+
+- Gateway and physical-hardware inventory/approval reads are deferred until their dashboard sections approach the viewport; initial dashboard startup now loads only system status and the capability catalog.
+- Read-only GET requests initiated from a dashboard section are aborted when navigation filters hide that section. Aborted requests are treated as expected cancellation, not API errors. Mutating POST/PATCH/DELETE operations are not automatically cancelled.
+- This is request deferral and cancellation, not JavaScript bundle code-splitting. The dashboard still ships one static JavaScript bundle; no unsupported claim of dynamic import or background-job cancellation is made.

@@ -53,3 +53,11 @@ Run pytest -q tests/test_performance.py and the full CI matrix. Benchmarks must 
 - `POST /api/v1/performance/benchmark` runs a bounded host microbenchmark covering SHA-256 CPU throughput, in-memory copy throughput, and a 1 MiB temporary-file fsync. It reports local measurements, not cross-machine rankings or application-wide latency.
 - The dashboard uses a light neutral theme, category tabs that preserve hidden section form state, text filtering, and browser-native off-screen content rendering. No background polling is introduced.
 - Distributed workers share the optional PostgreSQL queue using transactional `FOR UPDATE SKIP LOCKED` claims and fenced leases. Each node independently limits worker count from local resources. This is distributed queue scheduling, not cluster-wide GPU-aware placement or global quota enforcement.
+
+
+## Dashboard request lifecycle
+
+- Startup performs only the lightweight system status and capability-catalog reads.
+- External gateway and physical hardware inventory/approval reads are deferred until their sections approach the viewport.
+- Read-only requests are associated with the initiating section and aborted if the user filters that section out. Mutating requests are deliberately not auto-aborted because the server may already have committed the operation.
+- This reduces unnecessary initial network traffic and avoids stale read responses during navigation. It is not route-level JavaScript code splitting.
