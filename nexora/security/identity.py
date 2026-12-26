@@ -875,7 +875,7 @@ class IdentityStore:
         now = _now()
         with self._db() as db:
             row = db.execute(
-                """SELECT u.*,s.session_id,s.expires_at,s.revoked_at
+                """SELECT u.*,s.session_id,s.expires_at,s.revoked_at,s.mfa_verified_at
                    FROM api_sessions s JOIN users u ON u.user_id=s.user_id
                    WHERE s.token_hash=?""", (token_hash,)
             ).fetchone()
