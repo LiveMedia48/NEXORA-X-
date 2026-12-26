@@ -409,7 +409,7 @@ def profile_from_manifest(data: dict[str, Any]) -> TechnologyProfile:
         raise ValueError("unknown manifest fields: " + ", ".join(sorted(unknown)[:20]))
     payload = dict(data)
     payload["compatibility_status"] = CompatibilityStatus(
-        payload.get("compatibility_status", CompatibilityStatus.EXPERIMENTAL))
+        payload.get("compatibility_status", CompatibilityStatus.UNKNOWN))
     payload["documentation_sources"] = tuple(
         source if isinstance(source, EvidenceSource) else EvidenceSource(**source)
         for source in payload.get("documentation_sources", ())
