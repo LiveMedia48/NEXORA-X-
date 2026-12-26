@@ -8,12 +8,13 @@ from __future__ import annotations
 
 import hashlib
 import re
-import sqlite3
 import threading
 import time
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
+
+from nexora.storage.database import sqlite3, connect
 
 
 _FINGERPRINT = re.compile(r"^[0-9a-f]{64}$")
@@ -48,7 +49,7 @@ class ZeroTrustEngine:
         self._initialize()
 
     def _connect(self) -> sqlite3.Connection:
-        db = sqlite3.connect(self.database_path, timeout=10, check_same_thread=False)
+        db = connect(self.database_path, timeout=10, check_same_thread=False)
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA foreign_keys=ON")
         db.execute("PRAGMA busy_timeout=10000")
