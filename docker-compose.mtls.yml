@@ -16,8 +16,11 @@ services:
       - --ssl-cert-reqs
       - "2"
     environment:
-      NEXORA_ZERO_TRUST_ENFORCE_MTLS: "true"
-      TRUSTED_PROXY_IPS: '["172.31.240.10/32"]'
+      - NEXORA_ZERO_TRUST_ENFORCE_MTLS=true
+      - TRUSTED_PROXY_IPS=["172.31.240.10/32"]
+    networks:
+      app_ingress: {}
+      protected_data: {}
     volumes:
       - ./secrets/mtls:/run/secrets/mtls:ro
     healthcheck:
