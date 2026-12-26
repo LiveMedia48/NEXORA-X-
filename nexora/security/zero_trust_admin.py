@@ -14,19 +14,77 @@ from pathlib import Path
 
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.asymmetric import (
+    dsa, ec, ed25519, ed448, padding, rsa,
+)
+from cryptography.x509.oid import ExtendedKeyUsageOID
+from datetime import datetime, timezone
 
 from nexora.config import settings
 from nexora.security.audit import audit_log
 from nexora.security.zero_trust import ZeroTrustEngine
 
 
-def certificate_fingerprint(certificate_path: str) -> str:
-    """Return the SHA-256 fingerprint of the leaf certificate's DER encoding."""
+def _load_certificate(certificate_path: str) -> x509.Certificate:
     raw = Path(certificate_path).read_bytes()
     try:
-        certificate = x509.load_pem_x509_certificate(raw)
+        return x509.load_pem_x509_certificate(raw)
     except ValueError:
-        certificate = x509.load_der_x509_certificate(raw)
+        return x509.load_der_x509_certificate(raw)
+
+
+def certificate_fingerprint(certificate_path: str) -> str:
+    """Return the SHA-256 fingerprint of the leaf certificate's DER encoding."""
+    return _load_certificate(certificate_path).fingerprint(hashes.SHA256()).hex()
+
+
+def verify_device_certificate(certificate_path: str, ca_certificate_path: str) -> str:
+    """Validate a device leaf certificate directly against the configured device CA."""
+    certificate = _load_certificate(certificate_path)
+    ca_certificate = _load_certificate(ca_certificate_path)
+    now = datetime.now(timezone.utc)
+    for item, label in ((certificate, "device certificate"), (ca_certificate, "device CA")):
+        if (item.not_valid_before.replace(tzinfo=timezone.utc) > now
+                or item.not_valid_after.replace(tzinfo=timezone.utc) <= now):
+            raise ValueError(f"The {label} is not currently valid")
+    try:
+        constraints = ca_certificate.extensions.get_extension_for_class(
+            x509.BasicConstraints
+        ).value
+        if not constraints.ca:
+            raise ValueError("The supplied certificate is not a CA certificate")
+        leaf_constraints = certificate.extensions.get_extension_for_class(
+            x509.BasicConstraints
+        ).value
+        if leaf_constraints.ca:
+            raise ValueError("A CA certificate cannot be enrolled as a device")
+        usage = certificate.extensions.get_extension_for_class(x509.KeyUsage).value
+        if not usage.digital_signature:
+            raise ValueError("Device certificate must permit digital signatures")
+        extended = certificate.extensions.get_extension_for_class(
+            x509.ExtendedKeyUsage
+        ).value
+        if ExtendedKeyUsageOID.CLIENT_AUTH not in extended:
+            raise ValueError("Device certificate must include clientAuth EKU")
+    except x509.ExtensionNotFound as exc:
+        raise ValueError("Device and CA certificates require BasicConstraints, KeyUsage and clientAuth extensions") from exc
+    if certificate.issuer != ca_certificate.subject:
+        raise ValueError("Device certificate was not issued by the supplied device CA")
+    public_key = ca_certificate.public_key()
+    signature = certificate.signature
+    signed_data = certificate.tbs_certificate_bytes
+    if isinstance(public_key, rsa.RSAPublicKey):
+        public_key.verify(signature, signed_data, padding.PKCS1v15(),
+                          certificate.signature_hash_algorithm)
+    elif isinstance(public_key, ec.EllipticCurvePublicKey):
+        public_key.verify(signature, signed_data,
+                          ec.ECDSA(certificate.signature_hash_algorithm))
+    elif isinstance(public_key, dsa.DSAPublicKey):
+        public_key.verify(signature, signed_data, certificate.signature_hash_algorithm)
+    elif isinstance(public_key, (ed25519.Ed25519PublicKey, ed448.Ed448PublicKey)):
+        public_key.verify(signature, signed_data)
+    else:
+        raise ValueError("Unsupported device CA public-key algorithm")
     return certificate.fingerprint(hashes.SHA256()).hex()
 
 
@@ -48,7 +106,9 @@ def build_parser() -> argparse.ArgumentParser:
     enroll = commands.add_parser("enroll", help="Enroll a device certificate")
     enroll.add_argument("--device-id", required=True)
     enroll.add_argument("--tenant-id", required=True)
-    enroll.add_argument("--certificate", required=True, help="PEM or DER leaf certificate file")
+    enroll.add_argument("--certificate", required=True, help="PEM or DER device leaf certificate")
+    enroll.add_argument("--ca-certificate", required=True,
+                        help="PEM or DER trusted device CA certificate")
     enroll.add_argument("--database")
 
     revoke = commands.add_parser("revoke", help="Revoke a device and its active sessions")
@@ -70,7 +130,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "enroll":
             if not 1 <= len(args.device_id) <= 128 or not 1 <= len(args.tenant_id) <= 128:
                 parser.error("device-id and tenant-id must contain 1 to 128 characters")
-            fingerprint = certificate_fingerprint(args.certificate)
+            fingerprint = verify_device_certificate(args.certificate, args.ca_certificate)
             actor = getpass.getuser()
             audit_log.record(actor, "zero_trust_device_enrollment_attempted",
                              args.device_id, outcome="attempted",
