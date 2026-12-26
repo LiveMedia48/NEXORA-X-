@@ -228,6 +228,21 @@ class HardwareAgentStore(_DB):
                 ORDER BY timestamp DESC LIMIT ?""",(self.workspace(),profile_id,limit)).fetchall()
         return [{"agent_id":r["agent_id"],"host_id":r["host_id"],"timestamp":r["timestamp"],
                  "metrics":json.loads(r["metrics_json"]),"received_at":r["received_at"]} for r in rows]
+
+    def latest_metric_values(self,profile_id,limit=100):
+        if not 1<=limit<=500: raise ValueError("limit must be between 1 and 500")
+        with self.db() as db:
+            rows=db.execute("""SELECT timestamp,metrics_json FROM hardware_telemetry_samples
+                WHERE workspace_id=? AND profile_id=? ORDER BY timestamp DESC LIMIT ?""",
+                (self.workspace(),profile_id,limit)).fetchall()
+        values={};observed_at={}
+        for row in rows:
+            for key,value in json.loads(row["metrics_json"]).items():
+                if key not in values:
+                    values[key]=value
+                    observed_at[key]=row["timestamp"]
+        return {"values":values,"observed_at":observed_at}
+
     def list_hosts(self,limit=100):
         if not 1<=limit<=500: raise ValueError("limit must be between 1 and 500")
         with self.db() as db:
