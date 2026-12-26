@@ -64,13 +64,31 @@ workspace/tenant equality, atomically binds the existing NEXORA bearer session
 to that device on first use, and evaluates device/session/role policy on every
 protected API request. A session cannot silently migrate to another device.
 Device revocation invalidates all policy sessions bound to that device.
-Sensitive administrator operations (user/role administration, workspace creation,
-AI provider probing, and model lifecycle changes) are classified as `manage`.
-The current middleware deliberately denies these actions until a separate,
-auditable approval workflow supplies a verified approval grant. This is
-fail-closed behavior, not an implemented approval UI/API; do not enable strict
-mode for an operational deployment that depends on these endpoints until that
-control plane has been delivered and qualified.
+Sensitive administrator operations (user/role administration, workspace
+creation, AI provider probing, research assessments, technology governance and
+model lifecycle changes) are classified as `manage`. These operations now use
+a persistent two-person approval control plane:
+
+1. An authenticated operator or administrator submits the exact HTTP method,
+   API path and JSON payload to `POST /api/v1/security/approvals`.
+2. A different administrator approves or rejects it through
+   `POST /api/v1/security/approvals/{approval_id}/decision`. The approver's
+   authenticated session must have completed MFA; accounts without a verified
+   MFA session cannot approve.
+3. The approving administrator repeats the exact operation with
+   `x-nexora-approval-id: <approval_id>`. The middleware compares the method,
+   path, workspace and canonical JSON payload digest, then consumes the grant
+   atomically before the route executes. Grants expire after 10 minutes and
+   cannot be reused, retargeted, cross workspaces or self-approved.
+
+List approvals with `GET /api/v1/security/approvals`. Approval records contain
+the request digest and metadata, not the request payload or submitted secrets.
+Approval attempts and decisions are written to the existing audit log. The
+approver must use a distinct administrator account enrolled in MFA; configure
+`MFA_ENCRYPTION_KEY` and enroll MFA before relying on this workflow. This is
+an application-level two-person approval control, not a substitute for
+phishing-resistant MFA, an independently secured management plane or external
+immutable audit storage.
 
 Login/bootstrap and other explicitly public authentication endpoints remain
 available for the initial authentication flow. Protected API calls require a
@@ -105,8 +123,7 @@ attempt, success, inventory-read and revocation events in the existing NEXORA
 audit log. Enroll only certificates issued by the CA configured at the mTLS
 gateway. Protect the policy
 database and its directory with OS-level permissions and backups. Never expose
-the CLI or its database to client computers. A dedicated remote control plane
-with strong administrator MFA and auditable approvals remains future work.
+the CLI or its database to client computers. A dedicated network-isolated management plane and external immutable audit storage remain deployment requirements.
 
 ## Production deployment gates
 
