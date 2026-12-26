@@ -173,3 +173,37 @@ def test_registered_protocols_appear_when_top_level_protocols_are_missing():
     d=build_adaptive_dashboard(profile(protocols=[],capabilities={"protocols":["SAE J1939","CAN"]}).to_dict())
     protocols=next(x for x in d["components"] if x["type"]=="protocol_inventory")
     assert protocols["items"]==["SAE J1939","CAN"]
+
+
+def test_remote_telemetry_merges_latest_value_per_metric(tmp_path):
+    from datetime import datetime,timezone,timedelta
+    from nexora.hardware.intelligence.persistence import HardwareAgentStore
+    store=HardwareAgentStore(str(tmp_path/"metric-history.db"))
+    token=set_current_workspace("workspace_metric_merge")
+    try:
+        now=datetime.now(timezone.utc)
+        store.ingest("agent-1","host-1","nonce_metric_000000001",[],[
+            {"profile_id":"device-1","timestamp":(now-timedelta(seconds=10)).isoformat(),
+             "metrics":{"engine_temperature":82.0}}],timestamp_epoch=int(now.timestamp()))
+        store.ingest("agent-1","host-1","nonce_metric_000000002",[],[
+            {"profile_id":"device-1","timestamp":now.isoformat(),
+             "metrics":{"engine_rpm":1800.0}}],timestamp_epoch=int(now.timestamp()))
+        latest=store.latest_metric_values("device-1")
+        assert latest["values"]=={"engine_rpm":1800.0,"engine_temperature":82.0}
+        assert set(latest["observed_at"])=={"engine_rpm","engine_temperature"}
+    finally:
+        reset_current_workspace(token)
+
+
+def test_per_metric_freshness_is_calculated_independently():
+    from datetime import datetime,timezone,timedelta
+    p=profile(identification_status="identified",capabilities={"telemetry":[
+        {"id":"engine_temperature","readable":True},{"id":"engine_rpm","readable":True}]})
+    now=datetime.now(timezone.utc)
+    d=build_adaptive_dashboard(p.to_dict(),
+        telemetry_values={"engine_temperature":85,"engine_rpm":1800},
+        telemetry_observed_at={"engine_temperature":(now-timedelta(minutes=8)).isoformat(),
+                               "engine_rpm":now.isoformat()})
+    metrics={x["capability_id"]:x for x in d["components"] if x["type"]=="telemetry_metric"}
+    assert metrics["engine_temperature"]["state"]=="stale"
+    assert metrics["engine_rpm"]["state"]=="live"
