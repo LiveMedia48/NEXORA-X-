@@ -126,7 +126,10 @@ class ApprovalStore:
             if row["expires_at"] <= now:
                 db.execute("UPDATE security_approvals SET status='expired' WHERE approval_id=?",
                            (approval_id,))
-                raise ValueError("Approval request has expired")
+                expired = db.execute(
+                    "SELECT * FROM security_approvals WHERE approval_id=?", (approval_id,)
+                ).fetchone()
+                return self._public(expired)
             status = "approved" if decision == "approve" else "rejected"
             db.execute(
                 """UPDATE security_approvals SET status=?,approver_id=?,decided_at=?,reason=?
