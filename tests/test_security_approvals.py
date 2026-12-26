@@ -1,8 +1,13 @@
 import time
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
 from nexora.security.approvals import ApprovalStore
+
+
+def fresh_mfa():
+    return datetime.now(timezone.utc).isoformat()
 
 
 def test_approval_is_bound_to_exact_request_and_single_use(tmp_path):
@@ -15,7 +20,7 @@ def test_approval_is_bound_to_exact_request_and_single_use(tmp_path):
     approved = store.decide(
         item["approval_id"], approver_id="reviewer", tenant_id="workspace-a",
         decision="approve", reason="Reviewed change and verified impact.",
-        approver_role="admin", mfa_verified=True,
+        approver_role="admin", mfa_verified=True, mfa_verified_at=fresh_mfa(),
     )
     assert approved["status"] == "approved"
     assert not store.consume(
@@ -67,7 +72,7 @@ def test_approval_requires_admin_with_mfa(tmp_path, role, mfa):
         store.decide(
             item["approval_id"], approver_id="reviewer", tenant_id="workspace-a",
             decision="approve", reason="Reviewed operation and impact.",
-            approver_role=role, mfa_verified=mfa,
+            approver_role=role, mfa_verified=mfa, mfa_verified_at=fresh_mfa(),
         )
 
 
@@ -87,4 +92,19 @@ def test_approval_cannot_cross_tenant_or_be_retargeted(tmp_path):
             requester_id="requester", tenant_id="workspace-a",
             method="POST", path="/api/v1/security/approvals",
             payload={},
+        )
+
+
+def test_approval_requires_recent_mfa_step_up(tmp_path):
+    store = ApprovalStore(str(tmp_path / "approvals.db"))
+    item = store.create(
+        requester_id="requester", tenant_id="workspace-a",
+        method="POST", path="/api/v1/example/resource", payload={},
+    )
+    with pytest.raises(PermissionError, match="five minutes"):
+        store.decide(
+            item["approval_id"], approver_id="reviewer", tenant_id="workspace-a",
+            decision="approve", reason="Reviewed operation and impact.",
+            approver_role="admin", mfa_verified=True,
+            mfa_verified_at=(datetime.now(timezone.utc) - timedelta(minutes=10)).isoformat(),
         )
