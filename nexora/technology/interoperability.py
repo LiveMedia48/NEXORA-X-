@@ -19,6 +19,7 @@ from typing import Any, Iterable
 
 class CompatibilityStatus(str, Enum):
     VERIFIED = "verified"
+    UNKNOWN = "unknown"
     PARTIAL = "partial"
     EXPERIMENTAL = "experimental"
     UNSUPPORTED = "unsupported"
@@ -63,7 +64,7 @@ class TechnologyProfile:
     driver_information: tuple[str, ...] = ()
     capability_manifest: dict[str, Any] = field(default_factory=dict)
     dependencies: tuple[str, ...] = ()
-    compatibility_status: CompatibilityStatus = CompatibilityStatus.EXPERIMENTAL
+    compatibility_status: CompatibilityStatus = CompatibilityStatus.UNKNOWN
     security_classification: str = "unknown"
     qualification_status: str = "unqualified"
     documentation_sources: tuple[EvidenceSource, ...] = ()
@@ -81,6 +82,16 @@ class TechnologyProfile:
             raise ValueError("unsupported security classification")
         if len(self.capability_manifest) > 128:
             raise ValueError("capability manifest contains too many entries")
+        if self.compatibility_status is CompatibilityStatus.VERIFIED:
+            evidence_ok = any(
+                item.verified and item.confidence >= 0.8
+                for item in self.documentation_sources
+            )
+            if not evidence_ok or self.qualification_status != "qualified" or not self.last_verification_date:
+                raise ValueError(
+                    "verified status requires verified documentation evidence, "
+                    "qualified status and a last_verification_date"
+                )
 
 
 class TechnologyRegistry:
