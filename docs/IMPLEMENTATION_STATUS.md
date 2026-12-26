@@ -216,3 +216,9 @@ Live extension execution still depends on an operator-provisioned digest-pinned 
 
  
 - Added short-lived PostgreSQL-backed worker-node resource heartbeats and an administrator-only cluster view. Each worker reports CPU/memory/profile/worker-limit telemetry at most once per 15 seconds; expired nodes are removed after the 45-second lease. This provides cross-node resource visibility, not remote control or GPU-aware placement.
+
+ 
+### Compatibility-state safety correction
+
+- Added an explicit UNKNOWN compatibility state and made it the default for unclassified technology profiles/manifests. Registration no longer implies experimental compatibility; only evidence-backed review can promote a profile.
+- PostgreSQL integration tests now release claimed leases before testing cluster-wide quotas, preventing cross-test state leakage. The Windows CI job explicitly clears the PostgreSQL URL because live PostgreSQL integration runs in its dedicated service-container job.

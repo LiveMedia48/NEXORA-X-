@@ -95,6 +95,12 @@ def test_concurrent_claims_do_not_duplicate_tasks(queue, workspace):
     ids = [item["task_id"] for item in claims if item]
     assert len(ids) == 12
     assert len(set(ids)) == 12
+    # Release every lease so later cluster-quota tests start from a clean state.
+    for index, claimed in enumerate(claims):
+        if claimed is not None:
+            assert queue.finish_queued_task(
+                claimed["task_id"], "parallel-" + str(index), "completed"
+            )
 
 
 def test_expired_lease_is_reclaimed_and_old_worker_is_fenced(queue, workspace):

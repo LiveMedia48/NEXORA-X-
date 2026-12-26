@@ -21,6 +21,7 @@ class CompatibilityStatus(str, Enum):
     VERIFIED = "verified"
     PARTIAL = "partial"
     EXPERIMENTAL = "experimental"
+    UNKNOWN = "unknown"
     UNSUPPORTED = "unsupported"
 
 
@@ -63,7 +64,7 @@ class TechnologyProfile:
     driver_information: tuple[str, ...] = ()
     capability_manifest: dict[str, Any] = field(default_factory=dict)
     dependencies: tuple[str, ...] = ()
-    compatibility_status: CompatibilityStatus = CompatibilityStatus.EXPERIMENTAL
+    compatibility_status: CompatibilityStatus = CompatibilityStatus.UNKNOWN
     security_classification: str = "unknown"
     qualification_status: str = "unqualified"
     documentation_sources: tuple[EvidenceSource, ...] = ()
@@ -308,7 +309,7 @@ def profile_from_manifest(data: dict[str, Any]) -> TechnologyProfile:
         raise ValueError("unknown manifest fields: " + ", ".join(sorted(unknown)[:20]))
     payload = dict(data)
     payload["compatibility_status"] = CompatibilityStatus(
-        payload.get("compatibility_status", CompatibilityStatus.EXPERIMENTAL))
+        payload.get("compatibility_status", CompatibilityStatus.UNKNOWN))
     payload["documentation_sources"] = tuple(
         source if isinstance(source, EvidenceSource) else EvidenceSource(**source)
         for source in payload.get("documentation_sources", ())

@@ -111,3 +111,16 @@ def test_profile_registration_api_is_admin_only_and_audited(monkeypatch):
     with pytest.raises(HTTPException) as error:
         api.register_technology_profile(payload, viewer_request)
     assert error.value.status_code == 403
+
+
+def test_unknown_is_the_safe_default_for_unclassified_profiles():
+    item = profile_from_manifest({
+        "profile_id": "unknown.vendor.device",
+        "manufacturer": "Unidentified",
+        "product_name": "Unclassified device",
+        "category": "hardware",
+    })
+    assert item.compatibility_status is CompatibilityStatus.UNKNOWN
+    registry = TechnologyRegistry()
+    registry.register(item)
+    assert registry.list(status=CompatibilityStatus.UNKNOWN)[0]["profile_id"] == item.profile_id

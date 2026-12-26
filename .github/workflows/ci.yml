@@ -230,7 +230,10 @@ jobs:
         run: .\scripts\setup.ps1
       - name: Run Windows test script
         shell: powershell
-        run: .\scripts\test.ps1
+        run: |
+          # PostgreSQL integration runs in its dedicated service-container job.
+          Remove-Item Env:POSTGRES_QUEUE_URL -ErrorAction SilentlyContinue
+          .\scripts\test.ps1
       - name: Verify Windows SQLite backup script
         shell: powershell
         run: .\scripts\backup.ps1
