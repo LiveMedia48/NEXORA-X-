@@ -77,12 +77,11 @@ def test_approval_cannot_cross_tenant_or_be_retargeted(tmp_path):
         requester_id="requester", tenant_id="workspace-a",
         method="POST", path="/api/v1/technology/profiles", payload={"name": "x"},
     )
-    with pytest.raises(PermissionError):
-        store.decide(
-            item["approval_id"], approver_id="reviewer", tenant_id="workspace-b",
-            decision="approve", reason="Reviewed change and impact.",
-            approver_role="admin", mfa_verified=True,
-        )
+    assert store.decide(
+        item["approval_id"], approver_id="reviewer", tenant_id="workspace-b",
+        decision="approve", reason="Reviewed change and impact.",
+        approver_role="admin", mfa_verified=True,
+    ) is None
     with pytest.raises(ValueError):
         store.create(
             requester_id="requester", tenant_id="workspace-a",
