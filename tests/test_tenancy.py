@@ -67,7 +67,7 @@ def test_workspace_data_and_user_administration_are_isolated(tmp_path, monkeypat
     assert [item["email"] for item in tenant_users.json()["items"]] == ["tenant-admin@example.test"]
     assert [item["email"] for item in default_users.json()["items"]] == ["default-admin@example.test"]
 
-    tenant_user_id = created.json()["owner"]["user_id"]
+    tenant_user_id = created["owner"]["user_id"]
     cross_tenant_role_change = client.patch(
         f"/api/v1/auth/users/{tenant_user_id}/role", headers=default_headers,
         json={"role": "viewer"}
