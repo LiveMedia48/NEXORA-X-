@@ -64,18 +64,18 @@ def build_adaptive_dashboard(profile: dict[str,Any], *, intent="", role="viewer"
             "source":item.get("source") or item.get("source_protocol"),
             "status":_status(item.get("status")),"data_binding":"telemetry."+key,
             "latest_value":(telemetry_values or {}).get(key),"state":"live" if key in (telemetry_values or {}) else "awaiting_live_telemetry"})
-    observed=None
-    if telemetry_observed_at:
-        try:
-            observed=datetime.fromisoformat(telemetry_observed_at.replace("Z","+00:00"))
-            if observed.tzinfo is None: observed=None
-        except (TypeError,ValueError): observed=None
-    age=(datetime.now(timezone.utc)-observed.astimezone(timezone.utc)).total_seconds() if observed else None
-    telemetry_state="live" if age is not None and 0 <= age <= telemetry_stale_after_seconds else "stale" if age is not None else "awaiting_live_telemetry"
     for item in telemetry:
         key=item["capability_id"]
-        item["state"]=telemetry_state if key in (telemetry_values or {}) else "awaiting_live_telemetry"
-        item["observed_at"]=telemetry_observed_at if key in (telemetry_values or {}) else None
+        stamp=(telemetry_observed_at or {}).get(key) if isinstance(telemetry_observed_at,dict) else telemetry_observed_at
+        observed=None
+        if stamp:
+            try:
+                observed=datetime.fromisoformat(stamp.replace("Z","+00:00"))
+                if observed.tzinfo is None: observed=None
+            except (TypeError,ValueError): observed=None
+        age=(datetime.now(timezone.utc)-observed.astimezone(timezone.utc)).total_seconds() if observed else None
+        item["state"]=("live" if 0 <= age <= telemetry_stale_after_seconds else "stale") if key in (telemetry_values or {}) and age is not None else "awaiting_live_telemetry"
+        item["observed_at"]=stamp if key in (telemetry_values or {}) else None
     components.extend(telemetry)
     for item in _records(caps,("operations","controls","functions")):
         key=str(item.get("id") or item.get("name") or "").strip()
