@@ -1,3 +1,4 @@
+import asyncio
 import json
 import secrets
 import time
@@ -29,8 +30,7 @@ def _profile():
         evidence=[],confidence=.8,identification_status="identified")
 
 
-@pytest.mark.asyncio
-async def test_signed_agent_ingestion_persists_only_declared_metrics(tmp_path,monkeypatch):
+def test_signed_agent_ingestion_persists_only_declared_metrics(tmp_path,monkeypatch):
     workspace=set_current_workspace("agent_api_workspace")
     try:
         kb=PersistentHardwareKnowledgeBase(str(tmp_path/"agent-api.db"))
@@ -49,17 +49,17 @@ async def test_signed_agent_ingestion_persists_only_declared_metrics(tmp_path,mo
         signature=sign_agent_request(secret,timestamp,nonce,body)
         request=SignedRequest({"x-nexora-agent":"client-1","x-nexora-timestamp":timestamp,
             "x-nexora-nonce":nonce,"x-nexora-signature":signature},body)
-        result=await api.ingest_remote_agent_report(request)
+        result=asyncio.run(api.ingest_remote_agent_report(request))
         assert result["accepted"] is True
         assert store.latest_telemetry("machine-1")[0]["metrics"]=={"engine_rpm":1850.0}
-        with pytest.raises(HTTPException,match=""):
-            await api.ingest_remote_agent_report(request)
+        with pytest.raises(HTTPException) as replay:
+            asyncio.run(api.ingest_remote_agent_report(request))
+        assert replay.value.status_code==422
     finally:
         reset_current_workspace(workspace)
 
 
-@pytest.mark.asyncio
-async def test_signed_agent_rejects_undeclared_telemetry_metric(tmp_path,monkeypatch):
+def test_signed_agent_rejects_undeclared_telemetry_metric(tmp_path,monkeypatch):
     workspace=set_current_workspace("agent_api_workspace_2")
     try:
         kb=PersistentHardwareKnowledgeBase(str(tmp_path/"agent-api-2.db"))
@@ -76,7 +76,7 @@ async def test_signed_agent_rejects_undeclared_telemetry_metric(tmp_path,monkeyp
         request=SignedRequest({"x-nexora-agent":"client-2","x-nexora-timestamp":timestamp,
             "x-nexora-nonce":nonce,"x-nexora-signature":sign_agent_request(secret,timestamp,nonce,body)},body)
         with pytest.raises(HTTPException) as error:
-            await api.ingest_remote_agent_report(request)
+            asyncio.run(api.ingest_remote_agent_report(request))
         assert error.value.status_code==422
     finally:
         reset_current_workspace(workspace)
