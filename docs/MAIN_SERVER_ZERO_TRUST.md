@@ -137,7 +137,8 @@ individual device certificates with `scripts/issue-device-certificate.sh`.
 Run the overlay only after reviewing the certificate, domain, firewall and
 Docker subnet configuration in its deployment guide.
 
-A network-isolated management plane, host firewall/VLAN policy, CA key
+Host firewall and VLAN segmentation steps are documented in
+`deploy/firewall/README.md`. A network-isolated management plane, CA key
 ceremony, certificate renewal/revocation operations, and external immutable
 audit storage remain deployment requirements.
 
