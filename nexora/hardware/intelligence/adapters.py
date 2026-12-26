@@ -38,6 +38,7 @@ PROTOCOLS: dict[str, ProtocolDescriptor] = {
     "opcua": ProtocolDescriptor("OPC UA", ("ethernet",), ("browse", "read", "write", "subscribe"), ("asyncua",), True),
     "scpi": ProtocolDescriptor("SCPI", ("ethernet", "serial", "usb"), ("identify", "measure", "configure"), (), True),
     "can": ProtocolDescriptor("CAN", ("can", "usb"), ("receive", "transmit"), ("python-can",), True),
+    "j1939-dbc": ProtocolDescriptor("SAE J1939 with DBC decoding", ("can", "usb-can"), ("receive-extended-frames", "decode-allowlisted-signals"), ("python-can", "cantools"), True),
     "osc": ProtocolDescriptor("OSC", ("wifi", "ethernet"), ("send", "receive"), ("python-osc",), True),
     "artnet": ProtocolDescriptor("Art-Net", ("wifi", "ethernet"), ("discover", "dmx-output"), (), True),
     "sacn": ProtocolDescriptor("sACN", ("wifi", "ethernet"), ("discover", "dmx-output"), (), True),
