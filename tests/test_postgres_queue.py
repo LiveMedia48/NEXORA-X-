@@ -108,10 +108,38 @@ def test_expired_lease_is_reclaimed_and_old_worker_is_fenced(queue, workspace):
             "UPDATE nexora_agent_tasks SET lease_expires_at=now()-interval '5 seconds' WHERE task_id=%s",
             (item["task_id"],),
         )
+    # Retry backoff prevents an immediate hot-loop after a crashed worker.
+    assert queue.claim_next_task("worker-new", lease_seconds=30) is None
+    with psycopg.connect(URL) as connection:
+        connection.execute("UPDATE nexora_agent_tasks SET available_at=now()-interval '1 second' WHERE task_id=%s", (item["task_id"],))
     second = queue.claim_next_task("worker-new", lease_seconds=30)
     assert second and second["task_id"] == item["task_id"] and second["attempts"] == 2
     assert not queue.finish_queued_task(item["task_id"], "worker-old", "completed", {"stale": True})
     assert queue.finish_queued_task(item["task_id"], "worker-new", "completed", {"fresh": True})
+
+
+def test_lease_renewal_and_expired_worker_cannot_commit(queue, workspace):
+    import psycopg
+    item = task()
+    queue.enqueue_task(item)
+    claim = queue.claim_next_task("worker-heartbeat", lease_seconds=30)
+    assert claim
+    assert queue.renew_lease(item["task_id"], "worker-heartbeat", lease_seconds=60)
+    with psycopg.connect(URL) as connection:
+        connection.execute("UPDATE nexora_agent_tasks SET lease_expires_at=now()-interval '1 second' WHERE task_id=%s", (item["task_id"],))
+    assert not queue.renew_lease(item["task_id"], "worker-heartbeat", lease_seconds=60)
+    assert not queue.finish_queued_task(item["task_id"], "worker-heartbeat", "completed", {"stale": True})
+
+
+def test_distributed_queue_lists_only_workspaces_with_pending_work(queue):
+    workspace_id = "tenant_" + uuid4().hex[:20]
+    token = set_current_workspace(workspace_id)
+    try:
+        item = task()
+        queue.enqueue_task(item)
+        assert workspace_id in queue.list_workspace_ids()
+    finally:
+        reset_current_workspace(token)
 
 
 def test_queue_health_check(queue, workspace):
