@@ -26,6 +26,11 @@ certificate/key with a publicly trusted certificate while retaining the
 Keep `secrets/mtls/private/*.key` offline after signing. Back up CA private
 keys separately from the server. The device CA private key is needed only for
 issuing and rotating device certificates; never mount it into Docker services.
+The Compose overlay mounts individual leaf certificates and only the private
+keys required by each service. It does not mount either CA signing key, any
+client device private key, or the Caddy gateway private key into the API
+container. A separate healthcheck client identity is used for the API's
+internal health probe.
 
 ## 2. Configure the proxy secret
 
