@@ -186,3 +186,33 @@ class QdrantVectorStore:
                 "embedding_models": models,
                 "has_unlabelled_vectors": bool(count and not models)}
 
+
+
+    def delete_document(self, *, owner_id: str, index_name: str, document_id: str,
+                        embedding_provider: str | None = None,
+                        embedding_model: str | None = None) -> bool:
+        """Delete matching points only when owner, index, document and model all match."""
+        collections = self._request("GET", "/collections").get("result", {}).get("collections", [])
+        matched = 0
+        for item in collections:
+            name = item.get("name", "")
+            if not isinstance(name, str) or not name.startswith(self.prefix + "_"):
+                continue
+            filters = [
+                {"key": "owner_id", "match": {"value": owner_id}},
+                {"key": "index_name", "match": {"value": index_name}},
+                {"key": "document_id", "match": {"value": document_id}},
+            ]
+            if embedding_provider is not None:
+                filters.append({"key": "embedding_provider", "match": {"value": embedding_provider}})
+            if embedding_model is not None:
+                filters.append({"key": "embedding_model", "match": {"value": embedding_model}})
+            count = self._request("POST", f"/collections/{name}/points/count", {
+                "exact": True, "filter": {"must": filters},
+            }).get("result", {}).get("count", 0)
+            if int(count):
+                self._request("POST", f"/collections/{name}/points/delete?wait=true", {
+                    "filter": {"must": filters},
+                })
+                matched += int(count)
+        return matched > 0

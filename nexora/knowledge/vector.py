@@ -15,7 +15,7 @@ from nexora.storage.sqlite import store
 
 _TAG = "nexora-vector-document"
 _MAX_DIMENSIONS = 4096
-_MAX_DOCUMENTS_SCANNED = 5000
+_MAX_DOCUMENTS_SCANNED = 50000
 
 
 def _owner(owner_id: str) -> str:
@@ -36,6 +36,24 @@ def _safe_metadata(metadata: dict[str, Any]) -> dict[str, Any]:
     if inspect(metadata):
         raise ValueError("metadata must not contain credentials or secret values")
     return metadata
+
+
+def _owner_notes(owner: str):
+    """Stream only this owner's vector notes in bounded keyset-paginated batches."""
+    required = [_TAG, f"owner:{owner}"]
+    if not hasattr(store, "list_notes_by_tags"):
+        yield from (note for note in store.list_notes()
+                    if set(required).issubset(set(note.get("tags", []))))
+        return
+    before_id = None
+    while True:
+        batch = store.list_notes_by_tags(required, limit=1000, before_id=before_id)
+        if not batch:
+            break
+        yield from batch
+        before_id = min(int(item["id"]) for item in batch)
+        if len(batch) < 1000:
+            break
 
 
 def _vector(value: list[float], *, expected_dimensions: int | None = None) -> list[float]:
@@ -83,7 +101,7 @@ def add_document(document_id: str, content: str, vector: list[float], *,
             content=content.strip(), vector=values, metadata=metadata,
             embedding_provider=embedding_provider, embedding_model=embedding_model,
         )
-    for note in store.list_notes():
+    for note in _owner_notes(owner):
         if _TAG not in note.get("tags", []) or f"owner:{owner}" not in note.get("tags", []):
             continue
         try:
@@ -133,13 +151,17 @@ def search(query_vector: list[float], *, owner_id: str, index_name: str = "defau
 
     candidates = []
     dimensions = None
-    for note in store.list_notes():
+    for note in _owner_notes(owner):
         tags = note.get("tags", [])
         if _TAG not in tags or f"owner:{owner}" not in tags:
             continue
         try:
             record = json.loads(note["body"])
             if record.get("index_name", "default") != index_name.strip():
+                continue
+            if embedding_provider is not None and record.get("embedding_provider") != embedding_provider:
+                continue
+            if embedding_model is not None and record.get("embedding_model") != embedding_model:
                 continue
             stored_vector = _vector(record.get("vector", []))
         except (ValueError, TypeError, KeyError):
@@ -192,7 +214,7 @@ def index_info(*, owner_id: str, index_name: str = "default",
     embedding_models: set[tuple[str, str]] = set()
     count = 0
     has_unlabelled = False
-    for note in store.list_notes():
+    for note in _owner_notes(owner):
         tags = note.get("tags", [])
         if _TAG not in tags or f"owner:{owner}" not in tags:
             continue
@@ -216,3 +238,36 @@ def index_info(*, owner_id: str, index_name: str = "default",
         "embedding_models": [{"provider": p, "model": m} for p, m in sorted(embedding_models)],
         "has_unlabelled_vectors": has_unlabelled,
     }
+
+
+def delete_document(document_id: str, *, owner_id: str, index_name: str = "default",
+                    embedding_provider: str | None = None,
+                    embedding_model: str | None = None) -> bool:
+    """Delete one vector document without crossing owner/index/model boundaries."""
+    owner = _owner(owner_id)
+    if not isinstance(document_id, str) or not document_id.strip() or len(document_id) > 160:
+        raise ValueError("document_id must contain 1 to 160 characters")
+    if not isinstance(index_name, str) or not index_name.strip() or len(index_name) > 80:
+        raise ValueError("index_name must contain 1 to 80 characters")
+    backend = os.getenv("NEXORA_VECTOR_BACKEND", "sqlite").strip().lower()
+    if backend == "qdrant":
+        from nexora.knowledge.qdrant import QdrantVectorStore
+        return QdrantVectorStore().delete_document(
+            owner_id=owner, index_name=index_name.strip(), document_id=document_id.strip(),
+            embedding_provider=embedding_provider, embedding_model=embedding_model)
+    if backend != "sqlite":
+        raise ValueError("NEXORA_VECTOR_BACKEND must be sqlite or qdrant")
+    notes = _owner_notes(owner)
+    removed = False
+    for note in notes:
+        try:
+            record = json.loads(note["body"])
+        except (ValueError, TypeError, KeyError):
+            continue
+        if (record.get("document_id") == document_id.strip()
+                and record.get("index_name", "default") == index_name.strip()
+                and (embedding_provider is None or record.get("embedding_provider") == embedding_provider)
+                and (embedding_model is None or record.get("embedding_model") == embedding_model)):
+            removed = bool(store.delete_note(int(note["id"]),
+                required_tags=[_TAG, f"owner:{owner}"])) or removed
+    return removed
