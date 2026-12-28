@@ -131,3 +131,28 @@ Likewise, a connector shape does not identify the command protocol. USB can expo
 Install the hardware extra, then run `nexora-hardware-discover --json`. The default report lists network interfaces, serial ports, USB HID devices and OS audio devices from local metadata. Use `--scan-bluetooth` only when you explicitly want a BLE advertisement scan; it does not pair or connect. Use `--probe-video` only when you explicitly want to open candidate UVC capture indices for identification; it reads no frames. No discovery mode sends device commands or writes.
 
 Network and RFCOMM JSON transports may declare a `read_only_commands` subset inside `command_allowlist`. These commands may be requested without the two-person physical-write approval; every other request remains approval-gated and still requires `allow_writes=true`. The allow-list only authorizes command identifiers, not arbitrary shell or code execution.
+
+
+## Bluetooth platform compatibility
+
+Bluetooth LE uses the optional Bleak GATT backend. Its current maintainer-tested
+platforms are Windows 11 build 22000 or later, Linux with BlueZ 5.55 or later,
+and macOS 10.15 or later. macOS uses CoreBluetooth and its peripheral identifier
+may be a host-specific UUID rather than a portable Bluetooth MAC address; use
+the identifier returned by discovery on that Mac. Android support is backend and
+runtime dependent and is not treated as a general desktop deployment target.
+
+Bluetooth Classic RFCOMM is a separate profile and is not provided by Bleak.
+NEXORA-X's socket transport checks whether the running Python/OS exposes
+`AF_BLUETOOTH` and RFCOMM support. Linux deployments normally require BlueZ,
+the Bluetooth service and appropriate adapter permissions. Windows and macOS
+must be qualified on the exact Python build, OS Bluetooth stack and device profile;
+if the native RFCOMM socket family is unavailable, install a reviewed platform or
+manufacturer adapter rather than assuming BLE support implies RFCOMM support.
+The RFCOMM channel must be known from the device's SPP/profile documentation.
+No platform is considered hardware-qualified merely because the Python module
+imports successfully.
+
+References:
+- Bleak supported platforms: https://bleak.readthedocs.io/en/stable/
+- Python socket Bluetooth address/protocol forms: https://docs.python.org/3/library/socket.html

@@ -191,3 +191,22 @@ Install the additional libraries through the existing `.[hardware]` extra. OSC, 
 ## Additional connectivity families
 
 See [Universal Hardware Connectivity](UNIVERSAL_HARDWARE_CONNECTIVITY.md) for Wi-Fi/Ethernet TCP/UDP JSON, Bluetooth Classic RFCOMM, USB HID, UVC video capture (including HDMI-to-USB capture cards), and read-only audio-input metering. These adapters require explicit operator-supplied endpoints and device profiles. HDMI output/CEC/EDID and proprietary USB/Bluetooth profiles are not inferred from connector type.
+
+
+## Runtime lifecycle, health supervision and safety interlocks
+
+See [Hardware Runtime](HARDWARE_RUNTIME.md) for the transport-independent lifecycle
+manager, bounded read-only health-probe retry policy, stale-health detection, and
+vendor adapter API contract. The runtime never retries an operation after an
+ambiguous transport failure: physical writes and motion commands are not assumed
+to be idempotent. Existing authenticated two-person approval records remain the
+authorization mechanism for physical writes. The optional `InterlockPolicy` adds
+fail-closed checks for trusted emergency-stop, guard, deadman and similar safety
+signals; it is not a certified safety controller and cannot replace hardware-rated
+interlocks.
+
+Vendor entry-point packages must now declare `API_VERSION = 1`, `VENDOR`, and
+`MODEL_FAMILY`, and implement the three driver methods. The example at
+`examples/hardware/vendor_plugin_template.py` demonstrates the versioned contract.
+Plugins are trusted executable Python code; install reviewed, pinned packages on
+dedicated hardware workers, not the public API process.
