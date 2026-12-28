@@ -12,6 +12,9 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import Field
 
 from nexora.api.routes import APIInput
+from nexora.future_intelligence.horizon import (
+    get_technology_concept, list_horizon_windows, list_technology_concepts,
+)
 from nexora.future_intelligence.engine import (
     assess_patent, create_patent_record, create_technology_record,
     transition_technology,
@@ -84,6 +87,48 @@ class PatentInput(APIInput):
     grant_number: str | None = Field(default=None, max_length=100)
     priority_date: str | None = None
     license_status: str = "unknown"
+
+
+@router.get("/horizon")
+def future_technology_horizon() -> dict[str, Any]:
+    """Return review windows spanning 2026-2076; windows are not predictions."""
+    return {
+        "start_year": 2026,
+        "end_year": 2076,
+        "planning_note": (
+            "These are adaptive review windows, not promised invention or deployment dates. "
+            "Reassess maturity, evidence, safety, standards and feasibility continuously."
+        ),
+        "windows": list_horizon_windows(),
+        "unknown_future_technology_supported": True,
+    }
+
+
+@router.get("/catalog")
+def future_technology_catalog(
+    domain: str | None = Query(default=None, max_length=80),
+    maturity: str | None = Query(default=None, max_length=20),
+    review_window: str | None = Query(default=None, max_length=11),
+) -> dict[str, Any]:
+    """List known and speculative technology areas with integration surfaces."""
+    try:
+        items = list_technology_concepts(domain, maturity, review_window)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {
+        "count": len(items),
+        "items": items,
+        "note": "Catalog entries are research-planning concepts, not claims of availability.",
+    }
+
+
+@router.get("/catalog/{technology_id}")
+def future_technology_catalog_item(technology_id: str) -> dict[str, Any]:
+    """Return one technology concept by stable catalogue ID."""
+    item = get_technology_concept(technology_id)
+    if item is None:
+        raise HTTPException(status_code=404, detail="Technology concept not found")
+    return item
 
 
 @router.get("/roadmap")
