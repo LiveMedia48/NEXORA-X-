@@ -1,0 +1,28 @@
+{
+    email {$ACME_EMAIL}
+    admin off
+}
+
+{$NEXORA_DOMAIN} {
+    encode zstd gzip
+
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "DENY"
+        Referrer-Policy "no-referrer"
+        -Server
+    }
+
+    reverse_proxy nexora:8000 {
+        health_uri /ready
+        health_interval 15s
+        health_timeout 4s
+        lb_try_duration 5s
+    }
+
+    log {
+        output stdout
+        format json
+    }
+}

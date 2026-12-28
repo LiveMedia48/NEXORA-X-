@@ -1,0 +1,21 @@
+groups:
+  - name: nexora-availability
+    rules:
+      - alert: NexoraTargetDown
+        expr: up{job="nexora"} == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: NEXORA-X metrics endpoint is unavailable
+      - alert: NexoraHighRequestLatency
+        expr: histogram_quantile(0.95, sum by (le) (rate(nexora_http_request_duration_seconds_bucket[5m]))) > 1
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: NEXORA-X p95 request latency is above one second
+      - alert: NexoraHighServerErrorRate
+        expr: sum(rate(nexora_http_requests_total{status=~"5.."}[5m])) / clamp_min(sum(rate(nexora_http_requests_total[5m])), 0.001) > 0.05
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: NEXORA-X server error rate exceeds five percent
