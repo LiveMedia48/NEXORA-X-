@@ -1,4 +1,4 @@
-# Security policy
+# NEXORA-X Security Policy
 
 ## Reporting a vulnerability
 
@@ -6,30 +6,34 @@ Do not publish passwords, API keys, access tokens, private data or a working exp
 
 If GitHub private vulnerability reporting is enabled for this repository, use the repository's Security → Advisories → Report a vulnerability flow. Otherwise, contact the maintainer through the GitHub profile and request a private disclosure channel.
 
-Include:
-- A concise impact description.
-- Affected commit, version and deployment mode.
-- Reproduction steps that do not expose real credentials or other users' data.
-- Suggested mitigation, if known.
+Include an impact description, affected commit/version and deployment mode, safe reproduction steps, and a suggested mitigation if known. Allow time for coordinated investigation and remediation before public disclosure.
 
-Please allow time for investigation and a coordinated fix before public disclosure.
+## Secure deployment baseline
 
-## Security boundaries
+- Set `APP_ENV=production`, configure a unique high-entropy `API_ACCESS_TOKEN`, and keep all secrets in a secret manager. Rotate exposed credentials immediately.
+- Use HTTPS for every non-local deployment. Do not expose unauthenticated development mode to an untrusted network.
+- Use the shortest practical session lifetime. Revoke sessions after password reset, account disable, role changes, and suspected compromise.
+- Use workspace-scoped authorization on every read and write. A workspace identifier supplied by a client is a selector, never proof of membership.
+- Require MFA for privileged accounts where operationally possible. Protect the MFA encryption key and recovery codes separately from the database.
+- Configure OIDC with a trusted issuer, HTTPS redirect URI, exact redirect allow-list, validated issuer/audience/nonce/state, and verified email claims. Never link identities based only on an unverified email.
+- Configure SAML with strict validation, signed assertions, trusted IdP certificates, replay protection, and exact ACS/entity identifiers. Keep the optional SAML dependency installed only where required.
+- Scope SCIM bearer tokens to one workspace, rotate them, and restrict role mapping to an explicit allow-list. SCIM must not silently grant administrator privileges.
+- Prefer Vault or another managed secret store. Never log secret values, authorization headers, cookies, recovery codes, or raw session tokens.
+- Parameterize SQL values. Allow-list dynamic SQL identifiers. Do not pass untrusted strings to shell commands; use argument vectors with `shell=False`.
+- Treat user-controlled URLs as SSRF boundaries. Enforce HTTPS and destination allow-lists; block loopback, private, link-local and metadata destinations after DNS resolution as well as before connection. Disable redirects or revalidate every redirect target.
+- Resolve user-controlled filesystem paths against a fixed root and reject traversal and symlink escapes.
+- Run extensions only with signed manifests, pinned sandbox images, least-privilege capabilities, disabled network, read-only filesystems, resource limits, and explicit host-broker authorization.
+- Use structured audit events with credential redaction. Keep logs access-controlled and retention-limited.
+- Use shared-store rate limiting in multi-worker deployments; process-local limits do not protect horizontally scaled services.
 
-- Never commit .env, credentials, private datasets, backup passphrases or production database files.
-- Development mode without API_ACCESS_TOKEN is intended for localhost only.
-- The current bearer token is a shared operator credential, not multi-user authentication.
-- Encrypted backup archives are supported when BACKUP_ENCRYPTION_PASSPHRASE is set; this does not encrypt live SQLite files. The static source audit is heuristic and does not replace expert review or penetration testing.
-- Simulators must never be treated as safety-certified physical control systems.
-## Authentication and account security
+## Security testing
 
-- Configure `APP_ENV=production` and a unique `API_ACCESS_TOKEN` before public deployment. The master token is an administrative service credential; keep it in a secret manager and rotate it if exposed.
-- Bootstrap the first administrator once through `POST /api/v1/auth/bootstrap`. In production, include the configured master bearer token in the Authorization header. The endpoint refuses all subsequent bootstrap attempts after an account exists.
-- User passwords are PBKDF2-HMAC-SHA256 hashed with per-user random salts. Bearer session tokens are random and only their SHA-256 hashes are stored.
-- Set `SESSION_TTL_HOURS` to the shortest practical lifetime. Users should log out when finished; administrators should disable compromised accounts to revoke all their active sessions.
-- Use HTTPS for all non-local deployments. Do not expose development mode without authentication to a public network.
-- Roles are workspace-scoped (admin/operator/viewer); each workspace's application records are stored in a separate SQLite database. User provisioning, role changes, account disable and last-active-admin safeguards are restricted to the authenticated workspace.
-- Workspace databases are created under the `DATABASE_PATH` sibling directory named `<database-stem>_workspaces`. Back up and restore with the full-workspace PowerShell scripts; copying only the central database omits tenant application records.
-- SAML SSO is not implemented. SCIM group-to-role mapping is supported through an explicit server-side allow-list. SCIM 2.0 Users and Groups provisioning is optional and requires a separate high-entropy `SCIM_TOKEN` scoped to one configured workspace. Group membership changes roles only when the operator explicitly configures the `SCIM_ROLE_MAPPING` JSON allow-list; admin elevation is opt-in and last-active-admin protection is enforced. Optional OpenID Connect SSO is available when configured with an HTTPS issuer/redirect URI and a strong `SESSION_SECRET`; only verified-email identities can be linked, and new users receive viewer role. Optional email verification can be enforced for newly created accounts with `REQUIRE_EMAIL_VERIFICATION=true`; SMTP delivery must be configured before enabling the policy. Verification tokens are hashed, single-use and expire after 30 minutes. Email password recovery also requires SMTP; reset tokens are hashed, expire after 15 minutes, are single-use and revoke active sessions after a successful reset. TOTP MFA is supported when `MFA_ENCRYPTION_KEY` is configured.
-- MFA secrets are encrypted with Fernet and recovery codes are stored as hashes. Preserve and back up `MFA_ENCRYPTION_KEY`; rotating or losing it without a controlled re-enrollment plan makes existing TOTP secrets unreadable. Recovery codes are displayed only once and each code is single-use.
-- Enabling MFA does not make the master `API_ACCESS_TOKEN` require a second factor. Treat that service credential as a separate high-privilege secret and store it in a secret manager.
+CI runs static analysis, dependency auditing, and CodeQL. Add regression tests for every confirmed vulnerability and preserve a safe reproducer that does not use production data or credentials. Static scanners are heuristic and do not replace a manual threat model, deployment review, or authorized penetration test.
+
+## Known limitations and operator responsibilities
+
+- Security helpers are defense-in-depth primitives. They do not automatically secure call sites that do not use them.
+- URL validation of DNS names alone cannot prevent DNS rebinding; enforce resolved-address checks at connection time or use a controlled egress proxy.
+- In-memory rate limiting is process-local. Use Redis or another shared atomic backend for multi-process deployments.
+- MFA enforcement, session policy, SSO trust configuration, SMTP recovery, Vault access policy, and workspace isolation must be verified against the actual deployment configuration.
+- Simulators and hardware adapters are not safety-certified physical control systems.

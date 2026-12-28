@@ -55,30 +55,37 @@ class _AuditVisitor(ast.NodeVisitor):
             if any(keyword.arg == "verify" and isinstance(keyword.value, ast.Constant)
                    and keyword.value.value is False for keyword in node.keywords):
                 self.add(node, "TLS001", "high", "TLS certificate verification is disabled.")
+        if name in {"sqlite3.Cursor.execute", "cursor.execute", "db.execute", "conn.execute"}:
+            first = node.args[0] if node.args else None
+            if isinstance(first, ast.JoinedStr):
+                self.add(node, "SQL001", "high", "SQL query is built with an f-string; use bound parameters.")
+            elif isinstance(first, ast.BinOp) and isinstance(first.op, (ast.Add, ast.Mod)):
+                self.add(node, "SQL001", "high", "SQL query is dynamically concatenated or interpolated; use bound parameters.")
+            elif isinstance(first, ast.Call) and self._dotted_name(first.func).endswith(".format"):
+                self.add(node, "SQL001", "high", "SQL query uses string formatting; use bound parameters.")
         self.generic_visit(node)
 
 
 def audit_source(source: str) -> dict[str, Any]:
-    if not source.strip():
+    if not isinstance(source, str) or not source.strip():
         raise ValueError("source must not be empty")
     if len(source.encode("utf-8")) > 1_000_000:
         raise ValueError("source must not exceed 1 MB")
-    findings: list[dict[str, Any]] = []
     try:
         tree = ast.parse(source)
     except SyntaxError as exc:
+        findings = [{
+            "rule": "PARSE001", "severity": "medium",
+            "line": exc.lineno or 1, "message": "Source could not be parsed; static checks were not run.",
+        }]
         return {
-            "parse_ok": False,
-            "findings": [{
-                "rule": "PARSE001", "severity": "medium",
-                "line": exc.lineno or 1, "message": "Source could not be parsed; static checks were not run.",
-            }],
+            "parse_ok": False, "findings": findings,
             "summary": {"high": 0, "medium": 1, "low": 0, "total": 1},
             "scope": "Static heuristics only; not a full security review.",
         }
     visitor = _AuditVisitor()
     visitor.visit(tree)
-    findings.extend(visitor.findings)
+    findings = list(visitor.findings)
     for line_number, line in enumerate(source.splitlines(), 1):
         if _SECRET_ASSIGNMENT.search(line):
             findings.append({
