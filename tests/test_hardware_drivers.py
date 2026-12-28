@@ -671,3 +671,126 @@ def test_network_read_only_commands_do_not_require_write_approval(monkeypatch):
             "endpoint": "192.0.2.46", "port": 9000,
             "settings": {"command_allowlist": ["status"], "read_only_commands": ["write"]}
         })
+
+
+def test_udp_json_rejects_non_object_and_non_finite_payload_before_sending(monkeypatch):
+    d = drivers.DeviceConfig.parse({
+        "id": "udp-strict", "domain": "edge-iot", "driver": "udp-json",
+        "endpoint": "192.0.2.32", "port": 9002,
+        "settings": {"command_allowlist": ["notify"], "allow_writes": True}
+    })
+    sent = []
+    class FakeSocket:
+        def __enter__(self): return self
+        def __exit__(self, *args): pass
+        def sendto(self, packet, address):
+            sent.append(packet)
+            return len(packet)
+    monkeypatch.setattr(drivers.socket, "socket", lambda *a, **k: FakeSocket())
+    impl = drivers._DRIVER_IMPL["udp-json"]
+    with pytest.raises(ValueError, match="object"):
+        impl.execute(d, "send", {"command": "notify", "data": [1, 2]}, True)
+    with pytest.raises(ValueError, match="finite JSON"):
+        impl.execute(d, "send", {"command": "notify", "data": {"level": float("nan")}}, True)
+    assert sent == []
+
+
+def test_bluetooth_rfcomm_rejects_duplicate_command_allowlist_and_read_only_unknown():
+    base = {
+        "id": "bt-invalid", "domain": "edge-iot", "driver": "bluetooth-rfcomm",
+        "endpoint": "AA:BB:CC:DD:EE:FF"
+    }
+    with pytest.raises(ValueError, match="unique identifiers"):
+        drivers.DeviceConfig.parse({**base, "settings": {"command_allowlist": ["status", "status"]}})
+    with pytest.raises(ValueError, match="unique subset"):
+        drivers.DeviceConfig.parse({**base, "settings": {
+            "command_allowlist": ["status"], "read_only_commands": ["unknown"]
+        }})
+
+
+def test_bluetooth_rfcomm_reads_fragmented_json_line(monkeypatch):
+    from nexora.hardware import transports
+    d = drivers.DeviceConfig.parse({
+        "id": "bt-fragmented", "domain": "edge-iot", "driver": "bluetooth-rfcomm",
+        "endpoint": "AA:BB:CC:DD:EE:FF",
+        "settings": {"channel": 2, "command_allowlist": ["status"], "read_only_commands": ["status"]}
+    })
+    class FakeSocket:
+        def __init__(self): self.chunks = iter([b'{"ready":', b'true}', b'\n'])
+        def settimeout(self, value): pass
+        def connect(self, address): pass
+        def sendall(self, packet): pass
+        def recv(self, size): return next(self.chunks, b"")
+        def close(self): pass
+    monkeypatch.setattr(transports.BluetoothRfcommDriver, "_socket", lambda self: FakeSocket())
+    result = transports.BluetoothRfcommDriver().execute(d, "request", {"command": "status"}, False)
+    assert result["response"] == {"ready": True}
+
+
+def test_udp_json_read_only_command_skips_write_approval(monkeypatch):
+    d = drivers.DeviceConfig.parse({
+        "id": "udp-readonly", "domain": "edge-iot", "driver": "udp-json",
+        "endpoint": "192.0.2.33", "port": 9003,
+        "settings": {
+            "command_allowlist": ["status", "set_level"],
+            "read_only_commands": ["status"],
+            "allow_writes": True
+        }
+    })
+    sent = []
+    class FakeSocket:
+        def __enter__(self): return self
+        def __exit__(self, *args): pass
+        def sendto(self, packet, address):
+            sent.append(packet)
+            return len(packet)
+    monkeypatch.setattr(drivers.socket, "socket", lambda *a, **k: FakeSocket())
+    impl = drivers._DRIVER_IMPL["udp-json"]
+    assert impl.execute(d, "send", {"command": "status"}, False)["delivery"] == "unconfirmed_udp_send"
+    with pytest.raises(PermissionError, match="approval"):
+        impl.execute(d, "send", {"command": "set_level"}, False)
+    assert len(sent) == 1
+
+
+def test_tcp_json_reads_fragmented_newline_terminated_response(monkeypatch):
+    from nexora.hardware import transports
+    d = drivers.DeviceConfig.parse({
+        "id": "tcp-fragmented", "domain": "edge-iot", "driver": "tcp-json",
+        "endpoint": "127.0.0.1", "port": 9004,
+        "settings": {"command_allowlist": ["status"], "read_only_commands": ["status"]}
+    })
+    class FakeSocket:
+        def __init__(self): self.chunks = iter([b'{"ready":', b'true}', b'\n'])
+        def __enter__(self): return self
+        def __exit__(self, *args): return False
+        def settimeout(self, value): pass
+        def sendall(self, packet): pass
+        def recv(self, size): return next(self.chunks, b"")
+    monkeypatch.setattr(transports.socket, "create_connection", lambda *a, **k: FakeSocket())
+    result = transports.TcpJsonDriver().execute(d, "request", {"command": "status"}, False)
+    assert result["response"] == {"ready": True}
+
+
+def test_tcp_json_rejects_non_finite_payload_and_unterminated_response(monkeypatch):
+    from nexora.hardware import transports
+    d = drivers.DeviceConfig.parse({
+        "id": "tcp-invalid", "domain": "edge-iot", "driver": "tcp-json",
+        "endpoint": "127.0.0.1", "port": 9005,
+        "settings": {"command_allowlist": ["status"], "read_only_commands": ["status"]}
+    })
+    opened = []
+    class FakeSocket:
+        def __enter__(self): return self
+        def __exit__(self, *args): return False
+        def settimeout(self, value): pass
+        def sendall(self, packet): pass
+        def recv(self, size): return b'{"ready":true}'
+    monkeypatch.setattr(transports.socket, "create_connection",
+                        lambda *a, **k: opened.append(True) or FakeSocket())
+    with pytest.raises(ValueError, match="finite JSON"):
+        transports.TcpJsonDriver().execute(
+            d, "request", {"command": "status", "data": {"value": float("nan")}}, False
+        )
+    assert opened == []
+    with pytest.raises(drivers.HardwareError, match="unterminated"):
+        transports.TcpJsonDriver().execute(d, "request", {"command": "status"}, False)
