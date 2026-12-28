@@ -27,7 +27,7 @@ async function updateSchedule(){try{const id=encodeURIComponent(document.getElem
 async function deleteSchedule(){try{const id=encodeURIComponent(document.getElementById('scheduleId').value.trim());if(!id)throw Error('Enter a scheduled job ID');show('scheduleResult',await call('/agents/schedules/'+id,null,'DELETE'))}catch(e){err(e)}}
 async function loadScheduleRuns(){try{const id=encodeURIComponent(document.getElementById('scheduleId').value.trim());if(!id)throw Error('Enter a scheduled job ID');show('scheduleResult',await call('/agents/schedules/'+id+'/runs'))}catch(e){err(e)}}
 document.querySelectorAll('[data-action]').forEach(button=>button.addEventListener('click',()=>{const action=button.dataset.action;if(typeof window[action]==='function')window[action]()}));
-loadStatus();loadDomains();loadBridges();loadHardware();loadHardwareApprovals();
+loadStatus();loadDomains();loadBridges();loadHardware();loadHardwareApprovals();loadBackupStatus();
 
 async function requestPasswordReset(){try{show('authStatus',await fetch(api+'/auth/password-reset/request',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:document.getElementById('loginEmail').value})}).then(async r=>{const d=await r.json();if(!r.ok)throw Error(d.detail||r.statusText);return d}))}catch(e){err(e)}}
 async function completePasswordReset(){try{show('authStatus',await fetch(api+'/auth/password-reset/confirm',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:document.getElementById('passwordResetToken').value,new_password:document.getElementById('newPassword').value})}).then(async r=>{const d=await r.json();if(!r.ok)throw Error(d.detail||r.statusText);return d}));document.getElementById('passwordResetToken').value='';document.getElementById('newPassword').value='';document.getElementById('loginPassword').value=''}catch(e){err(e)}}
@@ -117,3 +117,7 @@ async function searchResearchDiscovery(){try{const provider=document.getElementB
 async function importResearchDiscovery(){try{const provider=document.getElementById('researchDiscoveryProvider').value;const query=document.getElementById('researchDiscoveryQuery').value.trim();const external_id=document.getElementById('researchDiscoveryExternalId').value.trim();if(!query||!external_id)throw Error('Enter the search query and exact DOI/arXiv ID');show('researchDiscoveryImportResult',await call('/platform/research/discovery/import',{provider,query,external_id}));await loadResearchSources()}catch(e){err(e)}}
 
 async function probeAIProvider(){try{const provider=document.getElementById('aiProbeProvider').value;show('aiProbeResult',await call('/ai/providers/probe',{provider}))}catch(e){err(e)}}
+
+async function loadBackupStatus(){try{show('backupStatus',await call('/backups'))}catch(e){err(e)}}
+async function createWorkspaceBackup(){try{show('backupStatus',await call('/backups',{mode:'full'}));await loadBackupStatus()}catch(e){err(e)}}
+async function verifyWorkspaceBackup(){try{const id=document.getElementById('backupId').value.trim();if(!/^[0-9a-f]{32}$/.test(id))throw Error('Enter a valid 32-character backup ID');show('backupVerifyResult',await call('/backups/'+id+'/verify',{}))}catch(e){err(e)}}
