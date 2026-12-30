@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NEXORA-X Security Monitor</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,sans-serif;background:#10131b;color:#e8edf7}body{margin:0;padding:24px;max-width:1400px;margin-inline:auto}
+h1{margin:0 0 8px}p{color:#aeb9cc}.panel{background:#191f2b;border:1px solid #303b4e;border-radius:12px;padding:16px;margin:16px 0}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:end}.field{display:flex;flex-direction:column;gap:6px;min-width:180px;flex:1}
+input,select,button{background:#0f1520;color:#eef;border:1px solid #45536a;border-radius:7px;padding:10px}button{cursor:pointer;background:#263d5e}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}.metric{background:#101722;border-radius:8px;padding:14px}.metric strong{display:block;font-size:22px;margin-top:6px}
+.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;min-width:700px}th,td{text-align:left;padding:9px;border-bottom:1px solid #303b4e;font-size:13px;vertical-align:top}th{color:#aeb9cc}
+pre{white-space:pre-wrap;word-break:break-word;max-width:520px;margin:0}.status{font-weight:700}.ok{color:#6fe0a3}.bad{color:#ff8585}.muted{color:#aeb9cc}#message{min-height:1.5em;color:#ffc66d}
+</style></head><body>
+<h1>NEXORA-X Security Monitor</h1><p>Workspace-scoped endpoint inventory, received security events and audit integrity.</p>
+<section class="panel"><div class="row">
+<label class="field">API access token<input id="token" type="password" autocomplete="off" placeholder="Paste an authorized NEXORA-X user token"></label>
+<label class="field">Severity<select id="severity"><option value="">All severities</option><option>critical</option><option>high</option><option>medium</option><option>low</option><option>info</option></select></label>
+<label class="field">Node ID (optional)<input id="nodeId" placeholder="Filter by node UUID"></label><button id="refresh">Refresh now</button></div>
+<div id="message" role="status" aria-live="polite"></div></section>
+<section class="grid">
+<div class="metric">Connected nodes<strong id="online">—</strong></div><div class="metric">Registered nodes<strong id="nodes">—</strong></div>
+<div class="metric">Received events<strong id="events">—</strong></div><div class="metric">Audit chain<strong id="integrity" class="status">—</strong></div>
+<div class="metric">Archive pending<strong id="pending">—</strong></div></section>
+<section class="panel"><h2>Connected computers</h2><div class="table-wrap"><table><thead><tr><th>Computer</th><th>Platform</th><th>Status</th><th>Last heartbeat</th><th>Capabilities</th></tr></thead><tbody id="nodeRows"><tr><td colspan="5">Authenticate to load data.</td></tr></tbody></table></div></section>
+<section class="panel"><h2>Central security events</h2><div class="table-wrap"><table><thead><tr><th>Received (UTC)</th><th>Computer</th><th>Severity</th><th>Category / event</th><th>Source details</th><th>Integrity</th></tr></thead><tbody id="eventRows"><tr><td colspan="6">No events loaded.</td></tr></tbody></table></div></section>
+<script src="/security-dashboard.js" defer></script></body></html>
