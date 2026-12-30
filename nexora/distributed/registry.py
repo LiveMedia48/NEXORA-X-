@@ -2,7 +2,7 @@
 from __future__ import annotations
 import hashlib, hmac, json, secrets, threading
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -69,8 +69,25 @@ class NodeRegistry:
         with self._lock,self._db() as db:
             result=db.execute("""UPDATE distributed_nodes SET status='online',last_seen_at=?,cpu_percent=?,memory_percent=?,storage_free_bytes=?,network_rx_bytes=?,network_tx_bytes=? WHERE node_id=? AND status!='revoked'""",(self._now(),*values,node_id))
             return result.rowcount==1
+    def mark_stale(self, *, stale_after_seconds: int = 60, now: datetime | None = None) -> int:
+        """Mark nodes offline when their last authenticated heartbeat is stale."""
+        if not isinstance(stale_after_seconds, int) or not 20 <= stale_after_seconds <= 3600:
+            raise ValueError("stale_after_seconds must be between 20 and 3600")
+        current = now or datetime.now(timezone.utc)
+        if current.tzinfo is None:
+            raise ValueError("now must be timezone-aware")
+        cutoff = (current - timedelta(seconds=stale_after_seconds)).isoformat()
+        with self._lock, self._db() as db:
+            result = db.execute(
+                "UPDATE distributed_nodes SET status='offline' "
+                "WHERE status='online' AND last_seen_at IS NOT NULL AND last_seen_at < ?",
+                (cutoff,),
+            )
+            return result.rowcount
+
     def list_nodes(self,workspace_id):
         workspace_id=self._workspace(workspace_id)
+        self.mark_stale()
         with self._lock,self._db() as db: rows=db.execute("SELECT node_id,workspace_id,node_name,platform,architecture,roles_json,capabilities_json,status,registered_at,last_seen_at,cpu_percent,memory_percent,storage_free_bytes,network_rx_bytes,network_tx_bytes FROM distributed_nodes WHERE workspace_id=? ORDER BY registered_at DESC",(workspace_id,)).fetchall()
         result=[]
         for row in rows:
